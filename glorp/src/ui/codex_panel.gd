@@ -412,6 +412,9 @@ func close_panel() -> void:
 
 
 func is_entry_unread(entry_id: String) -> bool:
+	var e: Dictionary = CodexData.get_entry(entry_id)
+	if CodexData.is_always_discovered(e):
+		return false
 	return _unread_ids.has(entry_id) and GameState.codex.has(entry_id)
 
 
@@ -477,7 +480,7 @@ func _build_ui() -> void:
 	left_wrap.add_child(left_box)
 
 	_tabs_row = HBoxContainer.new()
-	_tabs_row.add_theme_constant_override("separation", 3)
+	_tabs_row.add_theme_constant_override("separation", 2)
 	left_box.add_child(_tabs_row)
 
 	left_box.add_child(UiTheme.make_divider(Color(0.72, 0.57, 0.27, 0.42)))
@@ -623,10 +626,14 @@ func _entries_in_category(cat: String) -> Array[Dictionary]:
 	return out
 
 
+func _is_discovered(entry: Dictionary) -> bool:
+	return CodexData.is_entry_discovered(entry, GameState.codex)
+
+
 func _count_discovered_total() -> int:
 	var n: int = 0
 	for e: Dictionary in CodexData.ENTRIES:
-		if GameState.codex.has(str(e["id"])):
+		if _is_discovered(e):
 			n += 1
 	return n
 
@@ -637,7 +644,7 @@ func _count_discovered_in(cat: String) -> Vector2i:
 	for e: Dictionary in CodexData.ENTRIES:
 		if str(e["category"]) == cat:
 			total += 1
-			if GameState.codex.has(str(e["id"])):
+			if _is_discovered(e):
 				disc += 1
 	return Vector2i(disc, total)
 
@@ -665,7 +672,8 @@ func _commit_viewed_unread(next_id: String) -> void:
 
 
 func _on_entry_unlocked(entry_id: String) -> void:
-	if CodexData.get_entry(entry_id).is_empty():
+	var e: Dictionary = CodexData.get_entry(entry_id)
+	if e.is_empty() or CodexData.is_always_discovered(e):
 		return
 	_unread_ids[entry_id] = true
 	if visible:
@@ -739,8 +747,8 @@ func _rebuild_tabs() -> void:
 		btn.text = "%s %d/%d" % [cat, counts.x, counts.y]
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.custom_minimum_size = Vector2(0.0, 20.0)
-		btn.add_theme_font_size_override("font_size", 8)
-		UiTheme.style_button(btn, CODEX_BLUE if is_sel else UiTheme.BRASS_BORDER, is_sel, 4, 1)
+		btn.add_theme_font_size_override("font_size", 7)
+		UiTheme.style_button(btn, CODEX_BLUE if is_sel else UiTheme.BRASS_BORDER, is_sel, 2, 1)
 		if is_sel:
 			btn.add_theme_color_override("font_color", CODEX_BLUE_SOFT)
 		var cat_copy: String = cat
@@ -770,7 +778,7 @@ func _rebuild_grid(entries: Array[Dictionary]) -> void:
 	for e: Dictionary in entries:
 		var id: String = str(e["id"])
 		var sprite_id: String = str(e["sprite"])
-		var disc: bool = GameState.codex.has(id)
+		var disc: bool = _is_discovered(e)
 		var sel: bool = (id == _selected_id)
 		var unread: bool = is_entry_unread(id)
 
@@ -876,15 +884,16 @@ func _refresh_detail() -> void:
 
 	var id: String = str(e["id"])
 	var sprite_id: String = str(e["sprite"])
-	var disc: bool = GameState.codex.has(id)
+	var disc: bool = _is_discovered(e)
 	var frames: Array[Texture2D] = _load_idle_frames(sprite_id)
 	var base_tex: Texture2D = frames[0] if not frames.is_empty() else null
 	var used: Rect2i = _compute_used_rect(sprite_id, frames)
 	var sil: Texture2D = _get_silhouette(sprite_id, base_tex)
 
-	var zone_id: String = str(e["zone"])
-	var zone_info: Dictionary = ZoneRegistry.get_zone(zone_id)
-	var zone_accent: Color = zone_info.get("accent", CODEX_BLUE) as Color
+	var zone_id: String = str(e.get("zone", ""))
+	var zone_info: Dictionary = ZoneRegistry.get_zone(zone_id) if zone_id != "" else {}
+	var fallback_accent: Color = e.get("accent", CODEX_BLUE) as Color
+	var zone_accent: Color = zone_info.get("accent", fallback_accent) as Color
 
 	_stage.set_subject(frames, sil, used, disc, zone_accent)
 
@@ -894,8 +903,13 @@ func _refresh_detail() -> void:
 		_detail_new_badge.visible = is_entry_unread(id)
 		_detail_role.text = str(e["role"])
 		_detail_role.visible = _detail_role.text != ""
-		_detail_zone.text = "Zona: %s" % ZoneRegistry.short_name(zone_id)
-		_detail_zone.add_theme_color_override("font_color", zone_accent)
+		if zone_id != "":
+			_detail_zone.text = "Zona: %s" % ZoneRegistry.short_name(zone_id)
+			_detail_zone.add_theme_color_override("font_color", zone_accent)
+			_detail_zone.visible = true
+		else:
+			_detail_zone.text = ""
+			_detail_zone.visible = false
 		_detail_text.text = str(e["text"])
 		_detail_text.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
 	else:
@@ -906,6 +920,7 @@ func _refresh_detail() -> void:
 		_detail_role.visible = false
 		_detail_zone.text = "Zona: ???"
 		_detail_zone.add_theme_color_override("font_color", Color("#646D82"))
+		_detail_zone.visible = true
 		_detail_text.text = "Sin descubrir"
 		_detail_text.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
 

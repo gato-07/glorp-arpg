@@ -8,8 +8,12 @@ signal created(id: String)
 const NAME_A: Array[String] = ["Glor", "Bib", "Mor", "Vex", "Ul", "Quin", "Tor", "Ez", "Nim", "Ror", "Yss", "Fan", "Dra", "Pel", "Ox"]
 const NAME_B: Array[String] = ["pio", "ula", "dred", "ina", "gorn", "eth", "obo", "wick", "ax", "ena", "ulf", "is", "ombra", "ez", "ana"]
 
+const STORY_LABEL: String = "Historia de origen · Opcional"
+
 var appearance: Dictionary = {}
 var weapon_id: String = ""
+var origin_story: String = ""
+var _story_btn: Button
 
 var _name_edit: LineEdit
 var _name_error: Label
@@ -126,7 +130,17 @@ func _ready() -> void:
 	bottom.add_theme_constant_override("separation", 12)
 	add_child(bottom)
 	bottom.add_child(TitleScreen.make_button("Volver", false, back_requested.emit, 92.0))
+	_story_btn = TitleScreen.make_button(STORY_LABEL, false, _open_story, 164.0, 8)
+	bottom.add_child(_story_btn)
 	bottom.add_child(TitleScreen.make_button("Comenzar", true, _submit, 128.0))
+	var story_editor := OriginStoryPanel.new()
+	story_editor.name = "OriginStoryPanel"
+	add_child(story_editor)
+	story_editor.saved.connect(func(story: String) -> void:
+		origin_story = story
+		_story_btn.text = "Historia de origen ✓" if story.strip_edges() != "" else STORY_LABEL
+		_story_btn.grab_focus())
+	story_editor.cancelled.connect(_story_btn.grab_focus)
 
 
 func _panel(r: Rect2) -> Panel:
@@ -333,8 +347,12 @@ func _submit() -> void:
 		SoundManager.play_sfx("ui_click", 0.0, -4.0)
 		_name_edit.grab_focus()
 		return
-	var id: String = SaveManager.create_character(_name_edit.text, appearance, weapon_id)
+	var id: String = SaveManager.create_character(_name_edit.text, appearance, weapon_id, origin_story)
 	if id == "":
 		_show_error("No se pudo guardar en el disco")
 		return
 	created.emit(id)
+
+
+func _open_story() -> void:
+	(get_node("OriginStoryPanel") as OriginStoryPanel).open(origin_story)

@@ -1,12 +1,22 @@
 class_name CodexData
 extends RefCounted
-## Fichas del códice. Solo lo justo: quién es, dónde está y qué hace en el juego.
-## La historia del mundo se escribirá con el usuario; no ampliar estos textos por cuenta propia.
+## Fichas del códice. Historia del mundo según docs/LORE.md (solo Canon).
 
-const CATEGORIES: Array[String] = ["Bastión", "Criaturas", "Jefes"]
+const CATEGORIES: Array[String] = ["Mundo", "Bastión", "Criaturas", "Jefes"]
 
-## id = tipo de enemigo o jefe, o id del NPC. `sprite` es el id para PixelArtFactory.
+## id = tipo de enemigo o jefe, id del NPC o ficha de mundo. `sprite` es el id para PixelArtFactory.
+## `always_discovered` marca fichas visibles desde el inicio sin depender de GameState.codex.
 const ENTRIES: Array[Dictionary] = [
+	{"id": "world_earth", "category": "Mundo", "name": "La Tierra, 2711", "role": "Registro planetario", "sprite": "lore_earth", "zone": "", "always_discovered": true, "accent": Color("#54A0DF"),
+		"text": "Planeta Tierra, año 2711. Sigue girando, que ya es bastante. Hoy casi nadie recuerda qué era este mundo ni para qué servían sus objetos, pero todos los usan con mucha seguridad."},
+	{"id": "world_asteroid", "category": "Mundo", "name": "El Asteroide", "role": "Incidente atmosférico", "sprite": "lore_asteroid", "zone": "", "always_discovered": true, "accent": Color("#74EB5E"),
+		"text": "Hace cientos de años pasó cerca de la Tierra, no chocó y dejó la atmósfera llena de polvo. De dónde venía y si fue casualidad: [CENSURADO]. No ha vuelto para pedir disculpas."},
+	{"id": "world_glorp", "category": "Mundo", "name": "El Glorp", "role": "Material particulado", "sprite": "lore_glorp", "zone": "", "always_discovered": true, "accent": Color("#4FE366"),
+		"text": "Al tocar el agua, el polvo del asteroide se vuelve viscoso; el equipo científico ([CENSURADO]) lo llamó glorp. Da energía y reacciones bizarras. No se recomienda lamerlo. Se recomendó tarde."},
+	{"id": "world_magic", "category": "Mundo", "name": "La Magia", "role": "Glorp en reacción", "sprite": "lore_magic", "zone": "", "always_discovered": true, "accent": Color("#42F5E6"),
+		"text": "Lo que se llama magia es glorp reaccionando al infundir cualquier objeto. Por eso magia y tecnología se cruzan en todas partes. La garantía no cubre efectos arcanos."},
+	{"id": "world_censorship", "category": "Mundo", "name": "Guerras y Censura", "role": "Expediente incompleto", "sprite": "lore_censorship", "zone": "", "always_discovered": true, "accent": Color("#CF3242"),
+		"text": "Tras el glorp llegaron las guerras y una censura meticulosa. Quién luchó, quién borró los archivos y si aún queda alguien haciéndolo es [CENSURADO]. El contexto se perdió."},
 	{"id": "merchant", "category": "Bastión", "name": "Bibb Tresbolsas", "role": "Mercader", "sprite": "npc_merchant", "zone": "hub",
 		"text": "Vende equipo y consumibles a cambio de Esquirlas. Renueva su género cuando subes de nivel o derrotas a un jefe."},
 	{"id": "trainer", "category": "Bastión", "name": "Orvelia, la Séptima Mano", "role": "Maestra", "sprite": "npc_trainer", "zone": "hub",
@@ -41,3 +51,13 @@ static func get_entry(id: String) -> Dictionary:
 		if e["id"] == id:
 			return e
 	return {}
+
+
+static func is_always_discovered(entry: Dictionary) -> bool:
+	return bool(entry.get("always_discovered", false))
+
+
+static func is_entry_discovered(entry: Dictionary, unlocked: Dictionary) -> bool:
+	if entry.is_empty():
+		return false
+	return is_always_discovered(entry) or unlocked.has(str(entry["id"]))

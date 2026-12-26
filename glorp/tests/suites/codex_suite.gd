@@ -8,10 +8,36 @@ var _check: Callable
 func run(tree: SceneTree, check: Callable) -> void:
 	_check = check
 	_test_altar_art_and_sfx(tree)
+	_test_world_entries_and_sprites()
 	await _test_mouse_click_rebuilds(tree)
 	await _test_panel_undiscovered_and_live_unlock(tree)
 	await _test_save_and_load(tree)
 	await _test_world_interact_size_and_overflow(tree)
+
+
+func _world_entries() -> Array[Dictionary]:
+	return CodexData.ENTRIES.filter(func(e: Dictionary) -> bool:
+		return str(e["category"]) == "Mundo"
+	)
+
+
+func _test_world_entries_and_sprites() -> void:
+	_check.call(not CodexData.CATEGORIES.is_empty() and CodexData.CATEGORIES[0] == "Mundo", "Mundo es la primera categoría del códice")
+	var worlds: Array[Dictionary] = _world_entries()
+	_check.call(worlds.size() == 5, "Mundo tiene exactamente 5 fichas (%d)" % worlds.size())
+	for e: Dictionary in worlds:
+		var eid: String = str(e["id"])
+		var sid: String = str(e["sprite"])
+		_check.call(CodexData.is_always_discovered(e), "Ficha '%s' está marcada always_discovered" % eid)
+		_check.call(str(e.get("zone", "")) == "", "Ficha '%s' no tiene zona absurda" % eid)
+		var spr: Texture2D = PixelArtFactory.get_sprite(sid)
+		_check.call(spr != null and spr.get_width() > 0 and spr.get_height() > 0, "Sprite '%s' existe" % sid)
+		if spr != null:
+			var used: Rect2i = spr.get_image().get_used_rect()
+			_check.call(used.size.x >= 12 and used.size.y >= 12, "Sprite '%s' no está vacío (%s)" % [sid, str(used)])
+		var frames: Array[Texture2D] = PixelArtFactory.get_animation_frames(sid, "idle")
+		var anim_diff: bool = frames.size() >= 2 and frames[0].get_image().get_data() != frames[frames.size() / 2].get_image().get_data()
+		_check.call(frames.size() >= 2 and anim_diff, "Sprite '%s' tiene animación no estática (%d frames)" % [sid, frames.size()])
 
 
 func _all_labels(node: Node, out: Array[Label]) -> Array[Label]:
@@ -74,6 +100,15 @@ func _test_mouse_click_rebuilds(tree: SceneTree) -> void:
 
 	var tabs: HBoxContainer = panel.get("_tabs_row") as HBoxContainer
 	var cards: GridContainer = panel.get("_cards_grid") as GridContainer
+	_check.call(tabs.get_child_count() == CodexData.CATEGORIES.size(), "Pestañas: existen las %d categorías" % CodexData.CATEGORIES.size())
+	for ti: int in range(tabs.get_child_count()):
+		var tbtn: Control = tabs.get_child(ti) as Control
+		_check.call(
+			tbtn.get_combined_minimum_size().x <= tbtn.size.x + 1.0,
+			"Pestaña '%s' cabe sin recortes (min=%.0f cur=%.0f)" % [(tbtn as Button).text, tbtn.get_combined_minimum_size().x, tbtn.size.x]
+		)
+	_check.call(panel.size.x <= 612.0 and panel.size.y <= 259.0, "Ratón: panel con 4 pestañas cabe en 612x259 (%.0fx%.0f)" % [panel.size.x, panel.size.y])
+
 	for i: int in range(CodexData.CATEGORIES.size()):
 		var category: String = CodexData.CATEGORIES[i]
 		await tree.process_frame
@@ -91,6 +126,14 @@ func _test_mouse_click_rebuilds(tree: SceneTree) -> void:
 			await _click_control(tree, card)
 			_check.call(str(panel.get("_selected_id")) == expected_id, "Ratón: selecciona ficha '%s'" % expected_id)
 			_check.call(cards.get_child_count() == entries.size(), "Ratón: sin fichas duplicadas tras '%s'" % expected_id)
+			if category == "Mundo":
+				var d_name: Label = panel.get("_detail_name") as Label
+				var d_zone: Label = panel.get("_detail_zone") as Label
+				var d_text: Label = panel.get("_detail_text") as Label
+				_check.call(
+					d_name.text == str(entries[j]["name"]) and d_text.text == str(entries[j]["text"]) and not d_zone.visible,
+					"Ratón: ficha de Mundo '%s' muestra su contenido sin zona" % expected_id
+				)
 
 			# La liberación se evalúa después del callback que también llama accept_event().
 			if j == 0:
@@ -153,8 +196,32 @@ func _test_panel_undiscovered_and_live_unlock(tree: SceneTree) -> void:
 	await tree.process_frame
 	await tree.process_frame
 
-	# Comprobar en todas las categorías que nada no descubierto filtra nombre, zona ni texto
+	var world_count: int = _world_entries().size()
+	var total_lbl: Label = panel.get("_total_label") as Label
+	_check.call(str(panel.get("_selected_category")) == "Mundo", "Partida nueva abre el códice en la categoría Mundo")
+	_check.call(total_lbl.text == "%d / %d" % [world_count, CodexData.ENTRIES.size()], "Recuento inicial cuenta solo Mundo (%s)" % total_lbl.text)
+	_check.call((gs.get("codex") as Dictionary).is_empty(), "Fichas de Mundo no ensucian GameState.codex")
+
+	# Todas las fichas de Mundo son legibles desde partida nueva, sin zona ni marca Nuevo
+	for e: Dictionary in _world_entries():
+		var eid: String = str(e["id"])
+		panel.select_entry(eid, false)
+		await tree.process_frame
+		var d_name: Label = panel.get("_detail_name") as Label
+		var d_zone: Label = panel.get("_detail_zone") as Label
+		var d_text: Label = panel.get("_detail_text") as Label
+		_check.call(
+			d_name.text == str(e["name"]) and d_text.text == str(e["text"]) and not d_zone.visible and not panel.is_entry_unread(eid),
+			"Mundo '%s' visible desde partida nueva sin zona ni marca Nuevo" % eid
+		)
+
+	# Comprobar en las categorías descubribles que nada no descubierto filtra nombre, zona ni texto
+	var discoverable_entries: Array[Dictionary] = CodexData.ENTRIES.filter(func(e: Dictionary) -> bool:
+		return not CodexData.is_always_discovered(e)
+	)
 	for cat: String in CodexData.CATEGORIES:
+		if cat == "Mundo":
+			continue
 		panel.select_category(cat, false)
 		await tree.process_frame
 		for e: Dictionary in CodexData.ENTRIES:
@@ -167,11 +234,11 @@ func _test_panel_undiscovered_and_live_unlock(tree: SceneTree) -> void:
 				var txt: String = lbl.text
 				if txt == "":
 					continue
-				for hidden_e: Dictionary in CodexData.ENTRIES:
+				for hidden_e: Dictionary in discoverable_entries:
 					var h_name: String = str(hidden_e["name"])
 					var h_text: String = str(hidden_e["text"])
 					var h_zone: String = ZoneRegistry.short_name(str(hidden_e["zone"]))
-					if txt.contains(h_name) or txt.contains(h_text) or txt.contains(h_zone):
+					if txt.contains(h_name) or txt.contains(h_text) or (h_zone != "" and txt.contains(h_zone)):
 						leaked = "%s en '%s'" % [str(hidden_e["id"]), txt]
 						break
 				if leaked != "":
@@ -189,7 +256,7 @@ func _test_panel_undiscovered_and_live_unlock(tree: SceneTree) -> void:
 		if lbl.is_visible_in_tree():
 			texts_after.append(lbl.text)
 	_check.call(texts_after.has("Bibb Tresbolsas"), "Descubrir actualiza el panel abierto con el nombre")
-	_check.call(texts_after.has("1 / %d" % CodexData.ENTRIES.size()), "Contador total actualizado a 1 / %d" % CodexData.ENTRIES.size())
+	_check.call(texts_after.has("%d / %d" % [world_count + 1, CodexData.ENTRIES.size()]), "Contador total actualizado a %d / %d" % [world_count + 1, CodexData.ENTRIES.size()])
 	_check.call(texts_after.has("Nuevo"), "Ficha recién descubierta muestra marca Nuevo")
 	_check.call(panel.is_entry_unread("merchant"), "merchant queda marcada como no leída mientras se ve por primera vez")
 
@@ -242,6 +309,29 @@ func _test_save_and_load(tree: SceneTree) -> void:
 		"Guardar y cargar conserva el códice (%s)" % str(loaded.keys())
 	)
 
+	# Partida antigua (con códice previo a "Mundo" y partida sin campo codex)
+	var world_count: int = _world_entries().size()
+	gs.call("load_dict", {"level": 5, "codex": ["merchant", "spore_crawler"]})
+	var panel := CodexPanel.new()
+	tree.root.add_child(panel)
+	panel.open_panel()
+	await tree.process_frame
+	var total_lbl: Label = panel.get("_total_label") as Label
+	_check.call(
+		total_lbl.text == "%d / %d" % [world_count + 2, CodexData.ENTRIES.size()],
+		"Partida antigua con codex previo muestra Mundo + guardados (%s)" % total_lbl.text
+	)
+	gs.call("load_dict", {"level": 4, "bosses": ["overworld"]})
+	panel.refresh()
+	await tree.process_frame
+	_check.call(
+		total_lbl.text == "%d / %d" % [world_count + 1, CodexData.ENTRIES.size()],
+		"Partida anterior al códice muestra Mundo + jefes derrotados (%s)" % total_lbl.text
+	)
+	panel.close_panel()
+	panel.free()
+	await tree.process_frame
+
 
 func _test_world_interact_size_and_overflow(tree: SceneTree) -> void:
 	var gs: Node = tree.root.get_node("GameState")
@@ -286,9 +376,10 @@ func _test_world_interact_size_and_overflow(tree: SceneTree) -> void:
 		_check.call(p.size.x <= 612.0 and p.size.y <= 259.0, "Códice cabe en 612x259 (actual: %.0fx%.0f)" % [p.size.x, p.size.y])
 		_check.call(screen.encloses(rect) and rect.end.y <= HUD.PANEL_BOTTOM + 1.0, "Códice dentro de pantalla y sobre la consola %s" % str(rect))
 
-		# Descubrir todas las fichas y comprobar que ninguna corta texto ni desborda
+		# Descubrir todas las fichas descubribles y comprobar que ninguna corta texto ni desborda
 		for e: Dictionary in CodexData.ENTRIES:
-			gs.call("discover_character", str(e["id"]))
+			if not CodexData.is_always_discovered(e):
+				gs.call("discover_character", str(e["id"]))
 		for e: Dictionary in CodexData.ENTRIES:
 			var eid: String = str(e["id"])
 			p.select_entry(eid, false)
@@ -301,7 +392,7 @@ func _test_world_interact_size_and_overflow(tree: SceneTree) -> void:
 			var text_fits: bool = detail_text.get_combined_minimum_size().y <= detail_text.size.y + 1.0
 			var name_fits: bool = detail_name.get_combined_minimum_size().x <= detail_name.size.x + 1.0
 			var role_fits: bool = detail_role.get_combined_minimum_size().x <= detail_role.size.x + 1.0
-			var zone_fits: bool = detail_zone.get_combined_minimum_size().x <= detail_zone.size.x + 1.0
+			var zone_fits: bool = (not detail_zone.visible) or (detail_zone.get_combined_minimum_size().x <= detail_zone.size.x + 1.0)
 			var size_ok: bool = p.size.x <= 612.0 and p.size.y <= 259.0
 			_check.call(
 				lines_ok and text_fits and name_fits and role_fits and zone_fits and size_ok,
@@ -314,6 +405,8 @@ func _test_world_interact_size_and_overflow(tree: SceneTree) -> void:
 					p.size.x, p.size.y,
 				]
 			)
+		var final_total: Label = p.get("_total_label") as Label
+		_check.call(final_total.text == "%d / %d" % [CodexData.ENTRIES.size(), CodexData.ENTRIES.size()], "Recuento completo alcanza %d / %d (%s)" % [CodexData.ENTRIES.size(), CodexData.ENTRIES.size(), final_total.text])
 
 		# Esc cierra el panel sin pausar
 		_press_action(tree, "pause")

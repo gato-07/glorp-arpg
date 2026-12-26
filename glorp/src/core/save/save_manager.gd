@@ -7,6 +7,7 @@ signal saved(id: String)
 
 const FORMAT_VERSION: int = 1
 const NAME_MAX: int = 16
+const STORY_MAX: int = 600
 const AUTOSAVE_SECONDS: float = 60.0
 ## Los cambios seguidos (comprar varias cosas, repartir puntos) se agrupan en una sola escritura.
 const DIRTY_DELAY: float = 1.5
@@ -108,6 +109,7 @@ func list_characters() -> Array[Dictionary]:
 			"bosses": _size_of(g.get("bosses")),
 			"deaths": _num(g.get("deaths"), 0),
 			"appearance": GameState.sanitize_appearance(g.get("appearance")),
+			"origin_story": clean_story(g.get("origin_story", "")),
 		})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["updated"]) > int(b["updated"]) if a["updated"] != b["updated"] else str(a["id"]) < str(b["id"]))
@@ -140,13 +142,26 @@ static func clean_name(raw: String) -> String:
 	return " ".join(parts)
 
 
+static func clean_story(raw: Variant) -> String:
+	if not raw is String:
+		return ""
+	var story: String = (raw as String).replace("\r\n", "\n").replace("\r", "\n")
+	var filtered: String = ""
+	for i: int in range(story.length()):
+		var code: int = story.unicode_at(i)
+		if code == 10 or code >= 32 and code != 127 and not (code >= 128 and code <= 159):
+			filtered += story.substr(i, 1)
+	return filtered.substr(0, STORY_MAX)
+
+
 ## Empieza una partida nueva con ese personaje y la guarda. Devuelve su id o "" si no se pudo.
-func create_character(char_name: String, appearance: Dictionary, start_weapon: String = "iron_blade_1h") -> String:
+func create_character(char_name: String, appearance: Dictionary, start_weapon: String = "iron_blade_1h", origin_story: String = "") -> String:
 	if name_problem(char_name) != "" or not START_WEAPONS.has(start_weapon):
 		return ""
 	var id: String = _new_id(char_name)
 	GameState.start_new_run(-1, start_weapon)
 	GameState.character_name = clean_name(char_name)
+	GameState.origin_story = clean_story(origin_story)
 	GameState.appearance = GameState.sanitize_appearance(appearance)
 	GameState.created_at = int(Time.get_unix_time_from_system())
 	current_id = id

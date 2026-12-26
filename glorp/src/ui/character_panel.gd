@@ -3,6 +3,7 @@ extends PanelContainer
 ## Hoja de personaje de solo lectura. Los puntos de atributo se gastan con la maestra del Bastión.
 
 signal closed()
+signal edit_origin_requested()
 
 const ATTRS: Array[Dictionary] = [
 	{"key": "strength", "label": "Fuerza", "color": Color("#E0D8C8")},
@@ -38,12 +39,14 @@ var _level_label: Label
 var _xp_bar: ProgressBar
 var _xp_label: Label
 var _note_label: Label
+var _story_label: Label
+var _story_button: Button
 var _values: Dictionary = {}
 
 
 func _ready() -> void:
 	visible = false
-	custom_minimum_size = Vector2(440.0, 220.0)
+	custom_minimum_size = Vector2(440.0, 268.0)
 	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, Color(0.050, 0.058, 0.090, 0.97), 10, 8))
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, UiTheme.TESLA_CYAN)
 
@@ -74,6 +77,22 @@ func _ready() -> void:
 	)
 	header.add_child(close_btn)
 	root.add_child(UiTheme.make_divider())
+	var story_row := HBoxContainer.new()
+	story_row.add_theme_constant_override("separation", 8)
+	root.add_child(story_row)
+	var story_title := _label("Origen", 9, UiTheme.BRASS_BRIGHT)
+	story_title.custom_minimum_size.x = 44.0
+	story_row.add_child(story_title)
+	_story_label = _label("Aún sin escribir. Tu historia empieza cuando quieras.", 8, UiTheme.TEXT_MUTED)
+	_story_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_story_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_story_label.custom_minimum_size.y = 26.0
+	_story_label.max_lines_visible = 2
+	_story_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+	_story_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	story_row.add_child(_story_label)
+	_story_button = TitleScreen.make_button("Escribir", false, edit_origin_requested.emit, 54.0, 8)
+	story_row.add_child(_story_button)
 
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -125,6 +144,11 @@ func _on_level_changed(_level: int, _xp: int, _xp_to_next: int, _unspent: int) -
 
 
 func refresh() -> void:
+	if _story_label != null:
+		# Aquí solo asoma el comienzo; entera se lee en el editor.
+		var story: String = GameState.origin_story.strip_edges()
+		_story_label.text = story.replace("\n", " ") if story != "" else "Aún sin escribir. Tu historia empieza cuando quieras."
+		_story_button.text = "Editar" if story != "" else "Escribir"
 	_level_label.text = "Nivel %d" % GameState.level
 	if GameState.character_name != "":
 		_level_label.text = "%s · Nivel %d" % [GameState.character_name, GameState.level]

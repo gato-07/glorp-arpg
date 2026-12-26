@@ -16,24 +16,33 @@ func run(tree: SceneTree, check: Callable) -> void:
 
 func _script(gs: Node, check: Callable) -> void:
 	var needed: Dictionary = {
-		"merchant": ["first", "return", "death", "veteran", "broke", "open", "buy", "buy_rare", "buy_potion", "poor", "full", "sold", "leave", "talk", "barks"],
-		"trainer": ["first", "return", "death", "veteran", "points", "open", "train", "empty", "leave", "talk", "barks"],
+		"merchant": ["first", "return", "death", "boss_eel", "boss_bonewright", "veteran", "broke", "open", "buy", "buy_rare", "buy_potion", "poor", "full", "sold", "leave", "talk", "barks"],
+		"trainer": ["first", "return", "death", "boss_eel", "boss_bonewright", "veteran", "points", "open", "train", "empty", "leave", "talk", "barks"],
 	}
 	for npc: String in needed:
 		var seen: Dictionary = {}
 		var fits: bool = true
 		for moment: String in NpcDialogue.LINES[npc]:
+			check.call(not (NpcDialogue.LINES[npc][moment] as Array).is_empty(), "%s tiene líneas de %s" % [npc, moment])
 			for line: String in NpcDialogue.LINES[npc][moment]:
+				check.call(not line.is_empty(), "%s/%s no tiene líneas vacías" % [npc, moment])
+				check.call(not seen.has(line), "%s repite línea: %s" % [npc, line.left(30)])
 				seen[line] = true
 				for page: String in DialogBox.paginate(line):
 					fits = fits and page.length() <= DialogBox.PAGE_CHARS + 14
 				check.call(" ".join(DialogBox.paginate(line)) == line, "Paginar no pierde texto: %s" % line.left(20))
+			if moment == "barks":
+				for line: String in NpcDialogue.LINES[npc][moment]:
+					check.call(line.length() <= 45, "%s bark cabe en 45 caracteres: %s" % [npc, line])
 		for moment: String in needed[npc]:
 			check.call(not (NpcDialogue.LINES[npc][moment] as Array).is_empty(), "%s tiene líneas de %s" % [npc, moment])
 		for boss: String in NpcDialogue.BOSS_BY_ZONE.values():
 			check.call(NpcDialogue.LINES[npc].has(boss), "%s comenta la caída de %s" % [npc, boss])
 		check.call(fits, "%s: toda página cabe en la viñeta" % npc)
 		check.call(seen.size() >= 40, "%s tiene un guion variado (%d líneas)" % [npc, seen.size()])
+		check.call(NpcDialogue.LINES[npc]["talk"].size() == 10, "%s tiene diez charlas" % npc)
+	check.call(NpcDialogue.BOSS_BY_ZONE["volt_marsh"] == "boss_eel", "volt_marsh usa boss_eel")
+	check.call(NpcDialogue.BOSS_BY_ZONE["bone_clockwork"] == "boss_bonewright", "bone_clockwork usa boss_bonewright")
 	for def: Dictionary in TrainerPanel.ATTR_ROWS:
 		check.call(NpcDialogue.LINES["trainer"].has("train_" + str(def["key"])), "Orvelia bendice %s" % def["key"])
 
@@ -51,6 +60,28 @@ func _script(gs: Node, check: Callable) -> void:
 	check.call(NpcDialogue.greeting_moment("merchant") == "boss_matriarch", "Comenta el jefe caído")
 	NpcDialogue.greeting("merchant")
 	check.call(NpcDialogue.greeting_moment("merchant") == "return", "Cada noticia se comenta una vez")
+	gs.call("start_new_run", 9007)
+	gs.set("unspent_attr_points", 0)
+	NpcDialogue.greeting("merchant")
+	NpcDialogue.greeting("trainer")
+	gs.get("defeated_bosses")["volt_marsh"] = true
+	check.call(NpcDialogue.greeting_moment("merchant") == "boss_eel", "Bibb comenta a la Anguila Madre")
+	NpcDialogue.greeting("merchant")
+	check.call(NpcDialogue.greeting_moment("merchant") == "return", "Bibb comenta a la Anguila Madre una vez")
+	check.call(NpcDialogue.greeting_moment("trainer") == "boss_eel", "Orvelia comenta a la Anguila Madre")
+	NpcDialogue.greeting("trainer")
+	check.call(NpcDialogue.greeting_moment("trainer") == "return", "Orvelia comenta a la Anguila Madre una vez")
+	gs.call("start_new_run", 9008)
+	gs.set("unspent_attr_points", 0)
+	NpcDialogue.greeting("merchant")
+	NpcDialogue.greeting("trainer")
+	gs.get("defeated_bosses")["bone_clockwork"] = true
+	check.call(NpcDialogue.greeting_moment("merchant") == "boss_bonewright", "Bibb comenta al Relojero de Hueso")
+	NpcDialogue.greeting("merchant")
+	check.call(NpcDialogue.greeting_moment("merchant") == "return", "Bibb comenta al Relojero de Hueso una vez")
+	check.call(NpcDialogue.greeting_moment("trainer") == "boss_bonewright", "Orvelia comenta al Relojero de Hueso")
+	NpcDialogue.greeting("trainer")
+	check.call(NpcDialogue.greeting_moment("trainer") == "return", "Orvelia comenta al Relojero de Hueso una vez")
 	gs.call("start_new_run", 9002)
 	check.call(NpcDialogue.greeting_moment("merchant") == "first", "Otra partida, otro primer encuentro")
 	gs.call("start_new_run", 9003)

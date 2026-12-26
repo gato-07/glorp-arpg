@@ -246,7 +246,7 @@ static func _apply_affixes(
 				var fw: String = RARE_FIRST[rng.randi_range(0, RARE_FIRST.size() - 1)]
 				var sw: String = RARE_SECOND[rng.randi_range(0, RARE_SECOND.size() - 1)]
 				inst.display_name = "%s %s" % [fw, sw]
-				inst.unique_effect_text = "Reliquia anómala forjada en la grieta de Petrichor."
+				inst.unique_effect_text = "Infundida con glorp de más. Se nota. Se huele."
 
 
 static func create_instance(

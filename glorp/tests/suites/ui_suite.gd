@@ -39,6 +39,40 @@ func _press(tree: SceneTree, action: String) -> void:
 	tree.root.push_input(ev)
 
 
+func _key(tree: SceneTree, key: Key, unicode: int = 0) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = key
+	ev.physical_keycode = key
+	ev.unicode = unicode
+	ev.pressed = true
+	tree.root.push_input(ev)
+	ev.pressed = false
+	tree.root.push_input(ev)
+
+
+func _click(tree: SceneTree, control: Control) -> void:
+	var at: Vector2 = control.get_global_transform_with_canvas() * (control.size * 0.5)
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	tree.root.push_input(motion, true)
+	await tree.process_frame
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.position = at
+	down.global_position = at
+	down.pressed = true
+	down.button_mask = MOUSE_BUTTON_MASK_LEFT
+	tree.root.push_input(down, true)
+	await tree.process_frame
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = at
+	up.global_position = at
+	tree.root.push_input(up, true)
+	await tree.process_frame
+
+
 func _test_title(tree: SceneTree) -> void:
 	var title: Control = (load("res://src/ui/title_screen.tscn") as PackedScene).instantiate() as Control
 	tree.root.add_child(title)
@@ -158,5 +192,68 @@ func _test_hud(tree: SceneTree) -> void:
 
 	bus.emit_signal("player_vitals_changed", 50.0, 200.0, 30.0, 60.0, 25.0)
 	_check.call((hud.get("_hp_label") as Label).text == "50/200" and (hud.get("_shield_label") as Label).visible, "HUD: vida y escudo legibles")
+	hud.call("_open_panel", hud.character_panel)
+	await tree.process_frame
+	var story_screen := Rect2(0.0, 0.0, 640.0, 360.0)
+	var story_rect := Rect2(hud.character_panel.position, hud.character_panel.size)
+	_check.call(story_screen.encloses(story_rect), "Personaje: historia dentro de 640x360")
+	hud.call("_open_origin_story")
+	await tree.process_frame
+	var editor: OriginStoryPanel = hud.origin_story_panel
+	_check.call(editor.visible and hud.character_panel.visible, "Historia: modal sobre personaje")
+	_check.call(story_screen.encloses(editor.get_global_rect()), "Historia: editor dentro de 640x360")
+	editor._edit.grab_focus()
+	for pair: Array in [[KEY_C, 99], [KEY_I, 105], [KEY_K, 107], [KEY_E, 101], [KEY_W, 119], [KEY_A, 97], [KEY_S, 115], [KEY_D, 100], [KEY_SPACE, 32], [KEY_M, 109]]:
+		_key(tree, pair[0], pair[1])
+	_check.call(editor._edit.text.contains("cikewasd m"), "Historia: teclas reales llegan al editor (%s)" % editor._edit.text)
+	_check.call(not hud.inventory_panel.visible and not hud.skill_tree_panel.visible, "Historia: letras no abren otros paneles")
+	_press(tree, "pause")
+	_check.call(not editor.visible and hud.character_panel.visible and not tree.paused, "Historia: Esc cierra solo el editor")
+	hud.call("_open_origin_story")
+	await tree.process_frame
+	var save_button: Button
+	for candidate: Node in editor.find_children("*", "Button", true, false):
+		if (candidate as Button).text == "Guardar":
+			save_button = candidate as Button
+	editor._edit.text = "Historia editada"
+	await _click(tree, save_button)
+	_check.call(not editor.visible and gs.origin_story == "Historia editada", "Historia: clic real en Guardar")
+	var has_cancel: bool = false
+	var cancel_button: Button
+	for candidate: Node in editor.find_children("*", "Button", true, false):
+		has_cancel = has_cancel or (candidate as Button).text == "Cancelar"
+		if (candidate as Button).text == "Cancelar":
+			cancel_button = candidate as Button
+	_check.call(has_cancel, "Historia: botón Cancelar disponible")
+	var before_cancel: String = gs.origin_story
+	hud.call("_open_origin_story")
+	await tree.process_frame
+	_check.call(editor.visible and tree.paused, "Historia: el juego espera mientras se escribe")
+	editor._edit.text = "descartar"
+	await _click(tree, cancel_button)
+	_check.call(not tree.paused, "Historia: al cerrar sigue el juego")
+	_check.call(not editor.visible and gs.origin_story == before_cancel and hud.character_panel.visible, "Historia: clic real en Cancelar conserva el personaje")
+	# Texto lleno: escribir en medio no se come el final, y pegar solo mete lo que cabe
+	editor.open("a".repeat(300) + "\n" + "z".repeat(299))
+	await tree.process_frame
+	editor._edit.set_caret_line(0)
+	editor._edit.set_caret_column(100)
+	editor._edit.insert_text_at_caret("ñu")
+	await tree.process_frame
+	_check.call(editor._edit.text == "a".repeat(300) + "\n" + "z".repeat(299), "Historia: llena, no borra lo ya escrito")
+	_check.call(editor._edit.get_caret_line() == 0 and editor._edit.get_caret_column() == 100, "Historia: llena, el cursor no salta")
+	editor.open("hola")
+	editor._edit.insert_text_at_caret("é".repeat(900))
+	await tree.process_frame
+	_check.call(editor._edit.text == "hola" + "é".repeat(596) and editor._counter.text == "600/600", "Historia: pegar de más se recorta (%s)" % editor._counter.text)
+	editor._edit.grab_focus()
+	_key(tree, KEY_TAB)
+	_check.call(tree.root.gui_get_focus_owner() is Button and (tree.root.gui_get_focus_owner() as Button).text == "Guardar", "Historia: Tab llega a Guardar")
+	editor.close()
+	gs.origin_story = "Larga historia de muchas palabras.\n".repeat(17)
+	hud.character_panel.refresh()
+	await tree.process_frame
+	await tree.process_frame
+	_check.call(story_screen.encloses(hud.character_panel.get_global_rect()) and hud.character_panel.size.y <= 300.0, "Personaje: una historia larga no estira la hoja (%s)" % hud.character_panel.size)
 	hud.free()
 	tree.paused = false

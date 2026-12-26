@@ -18,6 +18,7 @@ var current_shield: float = 0.0
 var run_seed: int = 0
 var merchant: MerchantStock = MerchantStock.new()
 var character_name: String = ""
+var origin_story: String = ""
 var appearance: Dictionary = HeroArt.default_appearance()
 var buffs: BuffState = BuffState.new()
 var defeated_bosses: Dictionary = {}
@@ -46,6 +47,7 @@ func _process(delta: float) -> void:
 ## Sin start_weapon se entrega el equipo de prueba habitual; con ella, solo esa arma.
 func start_new_run(seed_override: int = -1, start_weapon_id: String = "") -> void:
 	_initialized = true
+	origin_story = ""
 
 	if seed_override >= 0:
 		run_seed = seed_override
@@ -151,6 +153,7 @@ func to_dict() -> Dictionary:
 		"zones": discovered_zones.keys(), "bosses": defeated_bosses.keys(), "chests": opened_chests.keys(),
 		"codex": codex.keys(), "legend_pity": LegendaryOdds.pity,
 		"merchant": merchant.to_dict(), "appearance": appearance.duplicate(),
+		"origin_story": origin_story,
 		"play_time": play_time, "deaths": deaths,
 	}
 
@@ -178,6 +181,7 @@ func load_dict(d: Dictionary) -> void:
 	var saved_pity: Variant = d.get("legend_pity")
 	LegendaryOdds.pity = maxf(0.0, float(saved_pity)) if saved_pity is float or saved_pity is int else 0.0
 	appearance = sanitize_appearance(d.get("appearance"))
+	origin_story = SaveManager.clean_story(d.get("origin_story", ""))
 	skill_tree = _load_skills(d)
 	buffs = BuffState.new()
 

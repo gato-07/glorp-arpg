@@ -22,6 +22,7 @@ var dialog_box: DialogBox
 var codex_panel: CodexPanel
 var settings_panel: SettingsPanel
 var item_tooltip: ItemTooltip
+var origin_story_panel: OriginStoryPanel
 
 var _root: Control
 var _zone_banner: Control
@@ -309,6 +310,10 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if origin_story_panel != null and origin_story_panel.visible:
+		get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed("toggle_mute"):
 		_on_toggle_mute_pressed()
 		get_viewport().set_input_as_handled()
@@ -361,7 +366,7 @@ func is_modal_open() -> bool:
 	for p: Control in _panels():
 		if p != null and p.visible:
 			return true
-	return _pause_backdrop != null and _pause_backdrop.visible
+	return _pause_backdrop != null and _pause_backdrop.visible or origin_story_panel != null and origin_story_panel.visible
 
 
 func _close_panel(p: Control) -> void:
@@ -737,6 +742,26 @@ func _build_overlays_and_modals() -> void:
 	for p: Control in _panels():
 		p.visible = false
 		_root.add_child(p)
+	origin_story_panel = OriginStoryPanel.new()
+	origin_story_panel.name = "OriginStoryPanel"
+	_root.add_child(origin_story_panel)
+	character_panel.edit_origin_requested.connect(_open_origin_story)
+	origin_story_panel.saved.connect(_save_origin_story)
+	# Escribir lleva su tiempo: mientras tanto el juego espera.
+	origin_story_panel.cancelled.connect(func() -> void: get_tree().paused = false)
+
+
+func _open_origin_story() -> void:
+	get_tree().paused = true
+	origin_story_panel.open(GameState.origin_story)
+
+
+func _save_origin_story(story: String) -> void:
+	get_tree().paused = false
+	GameState.origin_story = SaveManager.clean_story(story)
+	character_panel.refresh()
+	if SaveManager.has_current():
+		SaveManager.save_current()
 
 
 func _build_pause_menu() -> void:

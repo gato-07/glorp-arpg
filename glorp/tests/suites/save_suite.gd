@@ -65,6 +65,9 @@ func _rules() -> void:
 		_check.call(_sm.name_problem(good) == "", "Nombre aceptado: '%s'" % good)
 	_check.call(_sm.create_character("a", {}) == "", "No se crea con nombre inválido")
 	_check.call(_sm.create_character("Ana", {}, "no_existe") == "", "No se crea con arma ajena a la lista")
+	_check.call(_sm.clean_story("á".repeat(605)).length() == SaveManager.STORY_MAX, "Historia: recorte al máximo")
+	_check.call(_sm.clean_story("A\r\nB\rC\u0001") == "A\nB\nC", "Historia: saltos normalizados y controles fuera")
+	_check.call(_sm.clean_story(42) == "", "Historia: tipo inválido queda vacío")
 	for id: String in ["", "../x", "a/b", "a.b", "C:x"]:
 		_check.call(not _sm.load_character(id) and not _sm.delete_character(id), "Id inseguro rechazado: '%s'" % id)
 
@@ -72,7 +75,8 @@ func _rules() -> void:
 func _round_trip() -> void:
 	var look: Dictionary = HeroArt.default_appearance()
 	look[HeroArt.get_option_ids()[0]] = 2
-	var id: String = _sm.create_character("Ñandú Real", look)
+	var story: String = "Ñandú dijo: \"¡sí!\"\r\nPrimera línea.\nSegunda línea."
+	var id: String = _sm.create_character("Ñandú Real", look, "iron_blade_1h", story)
 	_check.call(id != "" and _sm.current_id == id, "Se crea y queda activo")
 	_gs.gain_xp(5000)
 	_gs.spend_attribute_point("strength")
@@ -125,6 +129,7 @@ func _round_trip() -> void:
 	_check.call(is_equal_approx(_gs.current_hp, _gs.computed_stats.max_hp), "Cargar deja la vida llena")
 	_check.call(stats == str(_gs.computed_stats.max_hp) + "/" + str(_gs.computed_stats.max_mana), "Mismas estadísticas al cargar")
 	_check.call(typeof(_gs.level) == TYPE_INT and _gs.character_name == "Ñandú Real", "Nombre y tipos")
+	_check.call(_gs.origin_story == "Ñandú dijo: \"¡sí!\"\nPrimera línea.\nSegunda línea.", "Historia: ida y vuelta con acentos, comillas y líneas")
 	_gs.current_zone_id = "ashen_foundry"
 	var after: String = _print()
 	if after != before:
@@ -136,7 +141,19 @@ func _round_trip() -> void:
 	_check.call(not _gs.merchant.refresh_if_needed(), "Recargar no renueva la tienda")
 
 	var info: Dictionary = _sm.list_characters()[0]
-	_check.call(info["name"] == "Ñandú Real" and info["level"] == _gs.level and info["bosses"] == 1 and info["zone"] == "ashen_foundry", "Resumen de la tarjeta")
+	_check.call(info["name"] == "Ñandú Real" and info["level"] == _gs.level and info["bosses"] == 1 and info["zone"] == "ashen_foundry" and info["origin_story"] == _gs.origin_story, "Resumen de la tarjeta incluye historia")
+	_gs.start_new_run(100)
+	_check.call(_gs.origin_story == "", "Partida nueva limpia la historia")
+	var old_doc: Dictionary = _sm._read(_sm._path(id))
+	var old_game: Dictionary = old_doc["game"]
+	old_game.erase("origin_story")
+	old_doc["game"] = old_game
+	var old_file: FileAccess = FileAccess.open(_sm._path(id), FileAccess.WRITE)
+	old_file.store_string(JSON.stringify(old_doc))
+	old_file.close()
+	_check.call(_sm.load_character(id) and _gs.origin_story == "", "Historia: carga una partida antigua sin el campo")
+	_gs.load_dict({"origin_story": 42})
+	_check.call(_gs.origin_story == "", "Historia: un tipo inválido al cargar queda vacío")
 	_check.call(_sm.format_time(3725.0) == "1 h 02 min" and _sm.format_time(125.0) == "2 min", "Formato del tiempo")
 
 

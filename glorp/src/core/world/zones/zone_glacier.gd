@@ -10,7 +10,7 @@ const GATE: Array[String] = ["prop_arch", "prop_ice_spire", "prop_crystal"]
 
 static func build(seed_value: int) -> ZoneData:
 	var b: ZoneBuilder = ZoneBuilder.new({
-		"id": "crystal_glacier", "name": "Páramo Cristalino", "subtitle": "Glaciar Astral · %s" % ZoneBuilder.level_range("crystal_glacier"),
+		"id": "crystal_glacier", "name": "Páramo Cristalino", "subtitle": "Glaciar sin Descongelar · %s" % ZoneBuilder.level_range("crystal_glacier"),
 		"type": GameEnums.ZoneType.CRYSTAL_GLACIER, "boss": "boss_seraph", "salt": 0xC1A5,
 	}, seed_value, 148, 112)
 	var cy: int = 56

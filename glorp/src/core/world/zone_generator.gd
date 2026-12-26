@@ -57,7 +57,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	var zone: ZoneData = ZoneData.new()
 	zone.id = "hub"
 	zone.display_name = "Bastión de Petrichor"
-	zone.subtitle = "Santuario de Aether · Zona Segura"
+	zone.subtitle = "Planeta Tierra, año 2711 · Zona Segura"
 	zone.zone_type = GameEnums.ZoneType.HUB
 	zone.boss_type = ""
 	zone.zone_seed = seed_value

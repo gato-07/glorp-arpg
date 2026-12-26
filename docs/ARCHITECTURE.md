@@ -70,6 +70,12 @@ La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `
 - `ItemArt` (`item_art_recipes.gd`): un icono por objeto base; `PixelArtFactory.get_instance_icon(item)` añade variaciones por rareza, afijos y `visual_seed`.
 - Un consumible nuevo se define con `ItemData.use_effect` / `use_params`, que interpreta `ConsumableEffects`.
 
+## Historia y textos
+
+- La historia del mundo vive en `docs/LORE.md`: canon, tono y lo que sigue abierto. Los textos del juego no pueden contradecirla ni cerrar lo abierto.
+- Códice, categoría «Mundo»: fichas con `always_discovered` en `codex_data.gd`; sus dibujos están en `src/render/lore_art.gd`.
+- Historia de origen: `GameState.origin_story` (hasta `SaveManager.STORY_MAX` caracteres), saneada con `SaveManager.clean_story()`. Se escribe en `OriginStoryPanel`, al crear el personaje o desde su hoja.
+
 ## Audio
 
 - `SoundManager`: buses `Master`/`Music`/`SFX`, `set_bus_volume(bus, 0..1)`, `get_bus_volume(bus)`, silencio y guardado en `user://settings.cfg`. Síntesis de SFX en `src/core/audio/sfx_synth.gd`.
