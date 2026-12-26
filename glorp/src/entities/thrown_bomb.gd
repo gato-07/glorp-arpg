@@ -9,6 +9,17 @@ var params: Dictionary = {}
 var icon_id: String = ""
 var damage: float = 20.0
 var from: Vector2 = Vector2.ZERO
+## Lo que el dibujo usa de params, para la red.
+var net_radius: float:
+	get:
+		return float(params.get("radius", 20.0))
+	set(v):
+		params["radius"] = v
+var net_color: Color:
+	get:
+		return params.get("color", Color.WHITE)
+	set(v):
+		params["color"] = v
 
 
 func _start() -> void:

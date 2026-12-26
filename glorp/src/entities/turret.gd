@@ -1,7 +1,6 @@
 class_name TurretEntity
 extends Node2D
 
-const PROJECTILE_SCENE: PackedScene = preload("res://src/entities/projectile.tscn")
 const FIRE_RANGE: float = 145.0
 const FIRE_INTERVAL: float = 0.62
 const CHAIN_JUMP_RANGE: float = 88.0
@@ -31,6 +30,8 @@ var _thrown_from: Vector2 = Vector2.INF
 var _landed: bool = false
 var _aim: Vector2 = Vector2.RIGHT
 var _has_texture: bool = false
+## Distinto de 0: es la de ese compañero y aquí solo se dibuja.
+var ghost_of: int = 0
 
 var _sprite: Sprite2D = null
 var _idle_frames: Array[Texture2D] = []
@@ -38,7 +39,9 @@ var _attack_frames: Array[Texture2D] = []
 
 
 func _ready() -> void:
-	add_to_group("turrets")
+	if ghost_of == 0:
+		add_to_group("turrets")
+		Net.ghosts.track(self)
 	_ensure_nodes()
 	_load_frames()
 	_update_animation(0.0)
@@ -109,7 +112,22 @@ func _load_frames() -> void:
 		_sprite.texture = tex
 
 
+func _ghost_step(delta: float) -> void:
+	_anim_time += delta
+	_remaining -= delta
+	if not _landed and _anim_time >= DROP_TIME:
+		_landed = true
+		_recoil_scale = Vector2(1.35, 0.6)
+	_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
+	_recoil_scale = _recoil_scale.lerp(Vector2.ONE, clampf(delta * 14.0, 0.0, 1.0))
+	_update_animation(delta)
+	queue_redraw()
+
+
 func _physics_process(delta: float) -> void:
+	if ghost_of != 0:
+		_ghost_step(delta)
+		return
 	if _expired:
 		return
 
@@ -209,7 +227,7 @@ func _launch(muzzle_pos: Vector2, dir: Vector2) -> void:
 	var shot_dmg: float = _damage * (stats.crit_multiplier if is_crit and stats != null else 1.0)
 	var leech: float = (stats.life_leech * 0.5) if stats != null else 0.0
 
-	var proj: Projectile = PROJECTILE_SCENE.instantiate() as Projectile
+	var proj: Projectile = Projectile.new()
 	var wr: Node = get_tree().get_first_node_in_group("world_root")
 	if proj != null:
 		var layer: Node = get_parent()
@@ -232,6 +250,7 @@ func _launch(muzzle_pos: Vector2, dir: Vector2) -> void:
 			)
 			proj.configure_player_bonus(is_crit, leech)
 			proj.hit_source = PlayerPassives.SRC_INDIRECT
+			NetFx.emit_shot(proj)
 			if wr != null and wr.has_method("get_current_zone"):
 				var z: Variant = wr.call("get_current_zone")
 				if z is RefCounted:

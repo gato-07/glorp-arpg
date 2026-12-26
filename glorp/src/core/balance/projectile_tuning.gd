@@ -32,6 +32,11 @@ const ENEMY_CHASE: float = 0.50
 const PLAYER_CHASE: float = 0.40
 
 
+## ¿Es un proyectil de jugador? (los que llegan por la red se comprueban)
+static func is_known(sprite_id: String) -> bool:
+	return PLAYER_MULT.has(sprite_id) or sprite_id == "proj_ice"
+
+
 static func tuned_speed(raw: float, from_player: bool, sprite_id: String, zone_tier: int, player_speed: float) -> float:
 	var extra: float = maxf(0.0, player_speed - PLAYER_BASE_SPEED)
 	if from_player:

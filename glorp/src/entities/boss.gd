@@ -5,7 +5,6 @@ extends CharacterBody2D
 
 signal boss_killed(boss_pos: Vector2)
 
-const PROJECTILE_SCENE: PackedScene = preload("res://src/entities/projectile.tscn")
 const ACTIVATE_RANGE: float = 175.0
 const FLOATERS: Array[String] = ["boss_seraph", "boss_archon"]
 ## Ataques cuyo sostén se reproduce entero de principio a fin en vez de repetirse.
@@ -87,6 +86,15 @@ var status: StatusEffects = StatusEffects.new(self, true)
 var _anims: Dictionary = {}
 var _art_pending: Array[PackedStringArray] = []
 var _is_set_up: bool = false
+
+## Sala: ver Enemy. La marioneta dibuja lo que manda el anfitrión y juzga los peligros para su jugador.
+var net_id: int = 0
+var puppet: bool = false
+var net_last_hitter: int = 1
+var _target: Node2D = null
+var _glide: Glide = null
+var _shown_anim: String = "sleep"
+var _shown_frame: int = 0
 
 
 func _ready() -> void:
@@ -199,7 +207,8 @@ func aura_now() -> Color:
 
 
 func get_player() -> Node2D:
-	return get_tree().get_first_node_in_group("player") as Node2D
+	_target = Targets.pick(self, _target)
+	return _target
 
 
 func aim_at(player: Node2D) -> Vector2:
@@ -208,6 +217,7 @@ func aim_at(player: Node2D) -> Vector2:
 
 
 func sfx(id: String, volume_db: float) -> void:
+	Net.world.foe_event(self, "sfx", [id, volume_db])
 	SoundManager.play_sfx(id, 0.08, volume_db)
 
 
@@ -218,6 +228,7 @@ func burst(at: Vector2, color: Color, radius: float) -> void:
 
 
 func shake(strength: float) -> void:
+	Net.world.foe_event(self, "shake", [strength])
 	var wr: Node = _get_world_root()
 	if wr != null and wr.has_method("add_shake"):
 		wr.call("add_shake", strength)
@@ -231,10 +242,12 @@ func lightning(points: Array[Vector2]) -> void:
 
 ## Onda que sale del jefe; solo adorno.
 func wave(color: Color, radius: float) -> void:
+	Net.world.foe_event(self, "wave", [color, radius])
 	_layer.add_wave(global_position, radius, color)
 
 
 func leave_ghost(color: Color, life: float = 0.28) -> void:
+	Net.world.foe_event(self, "ghost", [color, life])
 	if _sprite.texture != null:
 		_layer.add_ghost(_sprite.texture, global_position + _sprite.position, _sprite.offset, _sprite.flip_h, color, life)
 
@@ -374,6 +387,8 @@ func _preload_step() -> void:
 
 func _show_frame(anim: String, idx: int) -> void:
 	var frames: Array = _frames(anim)
+	_shown_anim = anim
+	_shown_frame = idx
 	var tex: Texture2D = frames[clampi(idx, 0, frames.size() - 1)] as Texture2D
 	if _sprite.texture != tex:
 		_sprite.texture = tex
@@ -434,7 +449,10 @@ func _animate(delta: float, move_ratio: float) -> void:
 		_show_frame("walk", int(_walk_phase * 8.0))
 	else:
 		_show_frame("idle", int(_anim_time * CreatureArt.loop_fps(boss_type, false)) % 8)
+	_pose_sprite(delta)
 
+
+func _pose_sprite(delta: float) -> void:
 	_squash = _squash.lerp(Vector2.ONE, clampf(delta * 11.0, 0.0, 1.0))
 	_jolt = _jolt.move_toward(Vector2.ZERO, delta * 30.0)
 	_sprite.scale = _squash
@@ -465,6 +483,9 @@ func _draw() -> void:
 func _physics_process(delta: float) -> void:
 	if _dead:
 		return
+	if puppet:
+		_puppet_step(delta)
+		return
 	if not _is_set_up:
 		setup(boss_level, boss_type)
 	if status.any_active():
@@ -482,7 +503,7 @@ func _physics_process(delta: float) -> void:
 	# Los peligros, y el jefe mientras vuela hacia ellos, no se ralentizan: el aviso no miente.
 	_tick_hold(delta)
 	_tick_leap(delta)
-	_update_hazards(delta, player_node)
+	_update_hazards(delta)
 	if _dead:
 		return
 	_brain.tick(delta, player_node)
@@ -712,6 +733,7 @@ func _add_hazard(pos: Vector2, radius: float, duration: float, dmg: float, dmg_t
 	var full: Dictionary = {"style": str(_data["style"])}
 	full.merge(extra, true)
 	_layer.add(pos, radius, duration, dmg, dmg_type, color, full)
+	Net.world.foe_event(self, "hazard", [pos, radius, duration, dmg, dmg_type, color, full])
 
 
 func queue_proj(delay: float, dir: Vector2, speed: float, dmg: float, dmg_type: int, sprite_id: String) -> void:
@@ -734,8 +756,9 @@ func _update_queued_actions(delta: float, player_node: Node2D) -> void:
 				_brain.run_action(act, player_node)
 
 
-func _update_hazards(delta: float, player_node: Node2D) -> void:
-	var blown: Array[Dictionary] = _layer.advance(delta, player_node)
+# Cada equipo juzga si el golpe del suelo alcanza a su propio jugador.
+func _update_hazards(delta: float) -> void:
+	var blown: Array[Dictionary] = _layer.advance(delta, Targets.local(get_tree()))
 	if blown.is_empty():
 		return
 	var jolt: float = 0.0
@@ -756,24 +779,16 @@ func _effects_layer() -> Node:
 
 
 func _spawn_proj(dir: Vector2, speed: float, dmg: float, dmg_type: int, sprite_id: String) -> void:
-	var layer: Node = _effects_layer()
-	if layer == null:
-		return
-	var proj: Projectile = PROJECTILE_SCENE.instantiate() as Projectile
-	layer.add_child(proj)
-	proj.setup(global_position + Vector2(0.0, -10.0), dir, speed, dmg, dmg_type, false, sprite_id, 2.6, false)
-	proj.world_zone = _zone()
+	var wr: WorldRoot = _get_world_root() as WorldRoot
+	if wr != null:
+		wr.spawn_foe_projectile(global_position + Vector2(0.0, -10.0), dir, speed, dmg, dmg_type, sprite_id, 2.6)
 
 
 func spawn_gear(dir: Vector2, speed: float, dmg: float) -> void:
-	var layer: Node = _effects_layer()
-	if layer == null:
-		return
-	var gear := BoneGear.new()
-	layer.add_child(gear)
-	var tuned: float = Projectile.tuned_speed_for(speed, false, "proj_gear")
-	gear.life = BoneGear.LIFE * speed / tuned # mismo recorrido, como en Projectile
-	gear.setup(global_position + dir * 14.0, dir * tuned, dmg, _zone())
+	var wr: WorldRoot = _get_world_root() as WorldRoot
+	if wr != null:
+		var tuned: float = Projectile.tuned_speed_for(speed, false, "proj_gear")
+		wr.spawn_foe_gear(global_position + dir * 14.0, dir * tuned, dmg, BoneGear.LIFE * speed / tuned) # mismo recorrido, como en Projectile
 
 
 ## Al morir no deja nada suyo en el campo: avisos, zonas, proyectiles, engranajes ni esbirros.
@@ -798,7 +813,7 @@ func _clear_field() -> void:
 func take_damage(amount: float, damage_type: int, is_crit: bool = false, source: int = PlayerPassives.SRC_DIRECT) -> float:
 	if _dead or amount <= 0.0:
 		return 0.0
-	if not _activated:
+	if not _activated and not puppet:
 		_activate()
 
 	var passives: PlayerPassives = PlayerPassives.of(get_tree())
@@ -819,6 +834,11 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 		passives.on_hit_landed(is_crit, source)
 		if hp > final_dmg:
 			passives.after_hit(self, final_dmg, damage_type, is_crit, source)
+	net_last_hitter = Net.my_id()
+	if puppet:
+		_show_damage(final_dmg, Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type), is_crit)
+		Net.world.send_hit(self, final_dmg, damage_type, is_crit, false)
+		return final_dmg
 	_try_stagger(final_dmg)
 	_lose_hp(final_dmg, Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type), is_crit)
 	return final_dmg
@@ -826,13 +846,26 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 
 ## Daño en el tiempo: sin crítico y sin activar efectos de golpe.
 func take_dot_damage(amount: float, _damage_type: int, color: Color) -> void:
-	if not _dead and amount > 0.0:
+	if _dead or amount <= 0.0:
+		return
+	if puppet:
+		_show_damage(amount, color, false) # la vida la lleva el anfitrión
+	else:
 		_lose_hp(amount, color, false)
 
 
-func _lose_hp(amount: float, color: Color, is_crit: bool) -> void:
+func _lose_hp(amount: float, color: Color, is_crit: bool, show: bool = true) -> void:
 	hp = maxf(0.0, hp - amount)
 	EventBus.boss_hp_changed.emit(hp, max_hp)
+	if show:
+		_show_damage(amount, color, is_crit)
+	if hp > 0.0 and not _phase2 and hp <= max_hp * 0.5:
+		_trigger_phase_two()
+	if hp <= 0.0:
+		_die()
+
+
+func _show_damage(amount: float, color: Color, is_crit: bool) -> void:
 	var txt: String = ("%d!" if is_crit else "%d") % maxi(1, int(round(amount)))
 	var wr: Node = _get_world_root()
 	if wr != null and wr.has_method("spawn_floating_text"):
@@ -840,33 +873,125 @@ func _lose_hp(amount: float, color: Color, is_crit: bool) -> void:
 	else:
 		EventBus.floating_text_requested.emit(global_position + Vector2(0.0, -26.0), txt, color)
 
-	if hp > 0.0 and not _phase2 and hp <= max_hp * 0.5:
-		_trigger_phase_two()
-	if hp <= 0.0:
-		_die()
-
 
 func _die() -> void:
 	if _dead:
 		return
 	_dead = true
+	Net.world.foe_died(self, net_last_hitter, global_position, Vector2.ZERO)
+	_fall(net_last_hitter == Net.my_id())
+
+
+# Lo que cada equipo hace al caer el jefe: experiencia y botín para todos; los efectos de matar,
+# solo para quien dio el último golpe.
+func _fall(mine: bool) -> void:
 	_clear_field()
 	var death_pos: Vector2 = global_position
 	SoundManager.play_sfx("boss_die", 0.03, -3.5)
 	GameState.gain_xp(xp_reward)
-	EventBus.enemy_killed_by_player.emit(death_pos)
-	var passives: PlayerPassives = PlayerPassives.of(get_tree())
-	if passives != null:
-		passives.on_kill(self)
+	if mine:
+		EventBus.enemy_killed_by_player.emit(death_pos)
+		var passives: PlayerPassives = PlayerPassives.of(get_tree())
+		if passives != null:
+			passives.on_kill(self)
 	EventBus.boss_hp_changed.emit(0.0, max_hp)
 	EventBus.boss_defeated.emit(boss_name)
 	var wr: Node = _get_world_root()
 	if wr != null and wr.has_method("spawn_burst"):
-		wr.call("spawn_burst", death_pos + Vector2(0.0, -10.0), Color("#FFD94A"), 46.0)
-		wr.call("spawn_burst", death_pos + Vector2(0.0, -10.0), _phase2_color, 34.0)
+		NetFx.local(func() -> void:
+			wr.call("spawn_burst", death_pos + Vector2(0.0, -10.0), Color("#FFD94A"), 46.0)
+			wr.call("spawn_burst", death_pos + Vector2(0.0, -10.0), _phase2_color, 34.0))
 	if wr != null and wr.has_method("spawn_boss_death_fx"):
 		wr.call("spawn_boss_death_fx", death_pos + Vector2(0.0, -10.0), boss_type, _phase2_color)
 	if wr != null and wr.has_method("add_shake"):
 		wr.call("add_shake", 6.8)
 	boss_killed.emit(death_pos)
 	queue_free()
+
+
+# --- Sala: marioneta y golpes ajenos -----------------------------------------------------
+
+## Estado visible para los invitados.
+func net_state() -> Array:
+	return [
+		global_position, _shown_anim, _shown_frame, _sprite.flip_h, _height, hp, _activated, _phase2, _second_look,
+		_sprite.modulate, status.slow_time > 0.0, status.dot_bits(), _brain.net_state(),
+	]
+
+
+func net_apply(d: Array) -> void:
+	if _dead or d.size() != 13 or not (d[0] is Vector2 and d[1] is String and d[2] is int and d[4] is float and d[5] is float and d[9] is Color and d[11] is int and d[12] is Array):
+		return
+	if not (d[0] as Vector2).is_finite() or not (_anims.has(d[1]) or CreatureArt.anims_of(boss_type).has(d[1])):
+		return
+	if _glide == null:
+		_glide = Glide.new()
+	_glide.push(d[0])
+	if not _activated and d[6] == true:
+		_activate()
+	if not _phase2 and d[7] == true:
+		_phase2 = true
+		EventBus.toast_message.emit(_phase2_toast, _phase2_color)
+	_second_look = d[8] == true
+	_show_frame(d[1], d[2])
+	_sprite.flip_h = d[3] == true
+	_height = d[4]
+	if d[5] != hp:
+		hp = clampf(d[5], 0.0, max_hp)
+		EventBus.boss_hp_changed.emit(hp, max_hp)
+	_sprite.modulate = d[9]
+	status.mirror(d[10] == true, false, d[11])
+	_brain.net_apply(d[12])
+
+
+func _puppet_step(delta: float) -> void:
+	if status.any_active():
+		status.tick(delta)
+	_sprite.self_modulate = status.tint()
+	_preload_step()
+	_anim_time += delta
+	if _glide != null:
+		global_position = _glide.step(delta)
+		velocity = _glide.velocity
+	if _flash_timer > 0.0:
+		_flash_timer = maxf(0.0, _flash_timer - delta)
+		_sprite.modulate = Color(2.4, 2.4, 2.4) if _flash_timer > 0.0 else Color.WHITE
+	_layer.advance(delta, Targets.local(get_tree()))
+	_brain.puppet_tick(delta)
+	_pose_sprite(delta)
+	queue_redraw()
+
+
+## Aviso del anfitrión sobre este jefe.
+func net_event(kind: String, args: Array) -> void:
+	match kind:
+		"hazard":
+			_layer.add.callv(args)
+		"wave":
+			_layer.add_wave(global_position, float(args[1]), args[0] as Color)
+		"ghost":
+			if _sprite.texture != null:
+				_layer.add_ghost(_sprite.texture, global_position + _sprite.position, _sprite.offset, _sprite.flip_h, args[0] as Color, float(args[1]))
+
+
+func net_die(mine: bool, at: Vector2, _push: Vector2) -> void:
+	if _dead:
+		return
+	_dead = true
+	global_position = at
+	_fall(mine)
+
+
+## Golpe de un invitado, ya calculado con sus pasivas.
+func net_take_hit(amount: float, damage_type: int, is_crit: bool, _blocked: bool, peer_id: int) -> void:
+	if _dead:
+		return
+	if not _activated:
+		_activate()
+	net_last_hitter = peer_id
+	_flash_timer = 0.09
+	if is_crit or amount > max_hp * 0.03:
+		_hurt_timer = 0.18
+		_squash = Vector2(1.08, 0.94)
+	_try_stagger(amount)
+	_lose_hp(amount, GameEnums.damage_type_color(damage_type), is_crit, false)

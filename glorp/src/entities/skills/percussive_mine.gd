@@ -23,6 +23,11 @@ func _start() -> void:
 	add_to_group("skill_mines")
 
 
+func _ghost_step(delta: float) -> void:
+	if _leap >= 0.0:
+		_leap = minf(LEAP_TIME, _leap + delta)
+
+
 func _step(delta: float) -> void:
 	if not _landed and elapsed >= ARM_TIME * 0.75 + arm_delay:
 		_landed = true

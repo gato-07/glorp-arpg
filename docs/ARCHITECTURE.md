@@ -27,6 +27,7 @@ glorp-arpg/
     │   ├── render/
     │   │   └── pixel_art_factory.gd  # Sprites, animaciones multi-frame, biomas, 6 bosses, shadow_clone e iconos
     │   ├── entities/          # Player (7 estilos de arma + 12 skills), ShadowCloneEntity, TurretEntity, BossEntity (6 bosses, un cerebro por jefe en bosses/), Enemy, Projectile (boomerang), LootDrop, WorldInteractable
+    │   ├── net/               # Cooperativo: Net (autoload), NetWorld, RemotePlayer, NetFx, SkillGhosts, RoomCode, LanDiscovery, PortMapper
     │   ├── world/             # WorldRoot (partículas por bioma + VFX + bosses por zona), ZoneRenderer (props animados + halos aditivos), FloatingText
     │   └── ui/                # UiTheme, TitleScreen, HUD (toggle mute + estilo arma), SkillTreePanel (6 árboles), InventoryPanel, CharacterPanel, MinimapOverlay, WaypointModal (7 zonas), CodexPanel, ZoneTransition, ItemTooltip
     └── tests/
@@ -51,6 +52,7 @@ La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `
 ## Lobby, comercio y maestra
 
 - `hub` (48×32): bazar de **Bibb Tresbolsas** (`Kind.MERCHANT` → `ShopPanel`) y patio de **Orvelia, la Séptima Mano** (`Kind.TRAINER` → `TrainerPanel`, único lugar donde se gastan puntos de atributo).
+- Cámara de la **Sala cooperativa** al noreste (`Kind.ROOM` → `RoomPanel`, arte en `room_art.gd`): crear, buscar en la red local o entrar con código.
 - Diálogo: hablar con un NPC emite `EventBus.dialog_requested(id)` → viñeta `DialogBox`, cuyas opciones emiten `shop_requested` / `trainer_requested`. Textos según contexto en `src/core/npc/npc_dialogue.gd`; voces en `npc_voice.gd`.
 - `src/core/shop/merchant_stock.gd`: precios, ofertas y reposición (al subir de nivel o derrotar un jefe).
 - NPCs y mobiliario del lobby: `src/render/npc_art.gd`.
@@ -126,6 +128,20 @@ Al rango máximo cada nodo gana un efecto propio. Texto en `skill_masteries.gd`;
 
 Altar del lobby (`Kind.CODEX`) → `CodexPanel`. Las fichas son datos en `CodexData.ENTRIES`; se descubren con `GameState.discover_character(id)` al hablar con un NPC, herir a una criatura o despertar a un jefe.
 
+## Cooperativo (hasta 4)
+
+P2P con ENet: uno abre la sala (anfitrión) y los demás se conectan a él; los mensajes entre invitados pasan por el anfitrión. Sin sala, `Net.is_online()` es false y todo funciona como en solitario.
+
+- **Quién manda.** El anfitrión simula zonas, enemigos y jefes. Cada equipo simula a su jugador: golpes, defensas, botín y guardado son suyos (`GameState` y el grupo `player` son siempre el jugador local). Los demás son `RemotePlayer` (grupo `remote_players`).
+- `net_manager.gd` (autoload `Net`): sesión, plazas, versión (`PROTOCOL`: súbela al cambiar cualquier mensaje), posturas a 20 Hz y reenvío.
+- `net_world.gd` (`Net.world`): viajes en grupo y todo lo de los enemigos. Cada carga de zona sube la *época*; lo que llega con otra época se descarta. En los invitados, `Enemy` y `BossEntity` son marionetas (`puppet`): sus golpes, empujones y estados se mandan al anfitrión.
+- `net_fx.gd`: efectos instantáneos. `VfxArcane.play`, `VfxForge.play`, `spawn_burst` y los proyectiles se anuncian solos; lo que cada equipo ya hace por su cuenta va dentro de `NetFx.local(...)`.
+- `skill_ghosts.gd`: entidades que perduran. **Una `SkillEntity` nueva necesita su fila en `SkillGhosts.TYPES`** con las variables que usa su dibujo; `net_fx_suite` lanza todas las activas y avisa si falta alguna. Su `_draw` debe usar `owner_node()`, no `player_node()`.
+- Todo lo que llega se valida por tipo, tamaño y rango. Nada de objetos ni rutas por la red.
+- Reglas: +60 % de vida por compañero (jefes +80 %), experiencia para todos, botín propio de cada uno, quien cae se levanta a los 6 s en la entrada y, si caen todos, vuelven al Bastión. En sala no hay pausa.
+- Conexión: puerto UDP 24847 (o 24849, 24851…), anuncio local por UDP 24848 y apertura del router por UPnP. El código de sala es la IPv4 y el puerto: no hay servidores de terceros.
+- Pruebas: `net_suite` y `net_boss_suite` lanzan invitados en procesos aparte (`tests/tools/net_probe.gd`); `net_link_suite` cubre código, red local y router falso.
+
 ## Cómo ejecutar el juego y los tests
 
 ```powershell
@@ -138,7 +154,7 @@ Altar del lobby (`Kind.CODEX`) → `CodexPanel`. Las fichas son datos en `CodexD
 # Reimportar caché de clases e imports
 & 'E:\T3\Godot_v4.8-stable_win64_console.exe' --headless --path 'E:\T3\arpg\glorp-arpg\glorp' --import
 
-# Correr todas las suites en paralelo (~1 min, no toca tus ajustes)
+# Correr todas las suites en paralelo (~2 min, no toca tus ajustes)
 powershell -ExecutionPolicy Bypass -File E:\T3\arpg\glorp-arpg\glorp\tests\run_parallel.ps1
 
 # Correr toda la suite en un solo proceso

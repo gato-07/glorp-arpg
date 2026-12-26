@@ -76,6 +76,8 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 
 	# Rincón del códice: cámara tranquila al oeste del santuario
 	_carve_rect(zone, Rect2i(8, 3, 9, 5), ZoneData.TileType.FLOOR)
+	# Cámara cooperativa: simétrica al este del santuario, aislada del patio de armas
+	_carve_rect(zone, Rect2i(30, 3, 9, 5), ZoneData.TileType.FLOOR)
 
 	# Esquinas achaflanadas de los dos patios y pilares que los separan de la plaza
 	var piers: Array[Vector2i] = [
@@ -99,12 +101,14 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 				zone.set_tile(plaza_center.x + dx, plaza_center.y + dy, ZoneData.TileType.PATH)
 
 	_carve_rect(zone, Rect2i(11, 6, 11, 2), ZoneData.TileType.PATH)
+	_carve_rect(zone, Rect2i(25, 6, 11, 2), ZoneData.TileType.PATH)
 
-	# Runas solo donde señalan algo: fuente, portal y punto de control
+	# Runas solo donde señalan algo: fuente, portal, punto de control y sala cooperativa
 	var accent_tiles: Array[Vector2i] = [
 		Vector2i(23, 14), Vector2i(21, 16), Vector2i(25, 16), Vector2i(23, 18),
 		Vector2i(22, 6), Vector2i(24, 6),
 		Vector2i(26, 21), Vector2i(28, 21), Vector2i(27, 20), Vector2i(27, 22),
+		Vector2i(33, 5), Vector2i(37, 5),
 	]
 
 	var portal_tile: Vector2i = Vector2i(23, 5)
@@ -116,6 +120,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	zone.merchant_tile = Vector2i(9, 15)
 	zone.trainer_tile = Vector2i(37, 14)
 	zone.codex_tile = Vector2i(11, 5)
+	zone.room_tile = Vector2i(35, 5)
 
 	zone.portals.append({
 		"tile": portal_tile,
@@ -132,6 +137,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		zone.merchant_tile,
 		zone.trainer_tile,
 		zone.codex_tile,
+		zone.room_tile,
 		portal_tile,
 	]
 	var blocked: Array[Vector2i] = key_tiles.duplicate()
@@ -155,6 +161,12 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		{"tile": Vector2i(14, 4), "prop_id": "prop_lamp"},
 		{"tile": Vector2i(8, 7), "prop_id": "prop_pillar"},
 		{"tile": Vector2i(16, 7), "prop_id": "prop_pillar"},
+		# Cámara de la sala cooperativa
+		{"tile": Vector2i(32, 4), "prop_id": "prop_brazier"},
+		{"tile": Vector2i(38, 4), "prop_id": "prop_brazier"},
+		{"tile": Vector2i(30, 4), "prop_id": "prop_pylon"},
+		{"tile": Vector2i(30, 7), "prop_id": "prop_pillar"},
+		{"tile": Vector2i(38, 7), "prop_id": "prop_pillar"},
 		# Plaza
 		{"tile": Vector2i(19, 12), "prop_id": "prop_lamp"},
 		{"tile": Vector2i(27, 12), "prop_id": "prop_lamp"},

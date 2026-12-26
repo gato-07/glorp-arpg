@@ -15,6 +15,17 @@ var length: float = 150.0
 var damage: float = 24.0
 var stun: float = 0.5
 var forks: bool = false
+## Las erupciones en plano, para la red: x, y, instante, x e y anteriores, rama.
+var net_steps: PackedFloat32Array:
+	get:
+		var flat := PackedFloat32Array()
+		for s: Dictionary in _steps:
+			flat.append_array([s["p"].x, s["p"].y, s["t"], s["from"].x, s["from"].y, 1.0 if s["fork"] else 0.0])
+		return flat
+	set(flat):
+		_steps.clear()
+		for i: int in range(0, flat.size() - 5, 6):
+			_steps.append({"p": Vector2(flat[i], flat[i + 1]), "t": flat[i + 2], "from": Vector2(flat[i + 3], flat[i + 4]), "fork": flat[i + 5] > 0.5})
 
 ## Erupciones: {p: desplazamiento, t: instante, from: punto anterior, fork: bool}
 var _steps: Array[Dictionary] = []
@@ -69,6 +80,11 @@ func _step(_delta: float) -> void:
 		else:
 			VfxForge.play("dust", here, {"ramp": "dust", "radius": 16.0, "amount": 6, "life": 0.36})
 		shake(1.8)
+		_done += 1
+
+
+func _ghost_step(_delta: float) -> void:
+	while _done < _steps.size() and elapsed >= float(_steps[_done]["t"]):
 		_done += 1
 
 

@@ -35,6 +35,11 @@ func extend_life(seconds: float, cap: float) -> void:
 	life += extra
 
 
+func _ghost_step(delta: float) -> void:
+	_kick = maxf(0.0, _kick - delta)
+	_beam_time = maxf(0.0, _beam_time - delta)
+
+
 func _step(delta: float) -> void:
 	var player: Player = player_node()
 	if player == null:

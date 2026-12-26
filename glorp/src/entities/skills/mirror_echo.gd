@@ -98,7 +98,7 @@ func _draw_frame(step: float) -> void:
 		for i: int in range(4):
 			var y: float = -28.0 + 7.0 * float(i) + bob
 			ArcaneInk.line(self, Vector2(-5.0, y + 3.0), Vector2(5.0, y - 3.0), Color(VfxArcane.ASTRAL[(i + int(step * 10.0)) % 3] as Color, 0.55), 2)
-	var player: Player = player_node()
+	var player: Node2D = owner_node()
 	if player != null:
 		# Hilo punteado hasta el jugador
 		var goal: Vector2 = to_local(player.global_position) + Vector2(0.0, -8.0)

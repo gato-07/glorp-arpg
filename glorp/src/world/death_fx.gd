@@ -114,6 +114,8 @@ func active_count() -> int:
 
 
 func _hit_stop(time_scale: float, real_ms: int) -> void:
+	if Net.is_online(): # frenaría a toda la sala
+		return
 	Engine.time_scale = time_scale
 	_slow_until_ms = Time.get_ticks_msec() + real_ms
 	_slowing = true

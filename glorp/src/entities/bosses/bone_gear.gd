@@ -80,7 +80,7 @@ func _physics_process(delta: float) -> void:
 func _shatter() -> void:
 	var wr: Node = get_tree().get_first_node_in_group("world_root")
 	if wr != null and wr.has_method("spawn_burst"):
-		wr.call("spawn_burst", global_position, Color("#FFE69A"), 14.0)
+		NetFx.local(wr.call.bind("spawn_burst", global_position, Color("#FFE69A"), 14.0))
 	queue_free()
 
 

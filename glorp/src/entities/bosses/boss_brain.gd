@@ -41,6 +41,20 @@ func run_action(_act: Dictionary, _player: Node2D) -> void:
 	pass
 
 
+## Sala: lo que el dibujo de este jefe necesita además de su postura.
+func net_state() -> Array:
+	return []
+
+
+func net_apply(_data: Array) -> void:
+	pass
+
+
+## Paso de la marioneta en un invitado: solo dibujo.
+func puppet_tick(_delta: float) -> void:
+	pass
+
+
 func ring_of(count: int, base: float, speed: float, dmg: float, dmg_type: int, sprite: String, delay: float = 0.0) -> void:
 	for i: int in range(count):
 		boss.queue_proj(delay, Vector2.from_angle(base + TAU * float(i) / float(count)), speed, dmg, dmg_type, sprite)

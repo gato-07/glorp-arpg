@@ -1,0 +1,190 @@
+class_name NetProbe
+extends Node
+## Mando a distancia para las pruebas de sala: el anfitrión ordena acciones al otro proceso y lee
+## el resultado. Vive en /root/NetProbe en los dos lados.
+
+var _answers: Dictionary = {}
+var _next: int = 1
+var seen: Dictionary = {}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	EventBus.boss_spawned.connect(func(n: String, _s: String, _h: float, _m: float) -> void: seen["boss_spawned"] = n)
+	EventBus.boss_defeated.connect(func(n: String) -> void: seen["boss_defeated"] = n)
+	EventBus.enemy_killed_by_player.connect(func(_p: Vector2) -> void: seen["kills"] = int(seen.get("kills", 0)) + 1)
+
+
+## Pide al invitado que ejecute uno de los métodos de abajo. null si no contesta en 6 s.
+func ask(peer_id: int, method: String, args: Array = []) -> Variant:
+	var id: int = _next
+	_next += 1
+	_order.rpc_id(peer_id, id, method, args)
+	var until: int = Time.get_ticks_msec() + 6000
+	while not _answers.has(id) and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	return _answers.get(id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _order(id: int, method: String, args: Array) -> void:
+	_answer.rpc_id(1, id, callv(method, args))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _answer(id: int, value: Variant) -> void:
+	_answers[id] = value
+
+
+func world() -> WorldRoot:
+	return get_tree().get_first_node_in_group("world_root") as WorldRoot
+
+
+func status() -> Dictionary:
+	var w: WorldRoot = world()
+	var foes: Array = get_tree().get_nodes_in_group("enemies").filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
+	return {
+		"state": Net.state, "zone": w.current_zone.id, "tiles": hash(w.current_zone.tiles), "ready": Net.world.loaded_epoch == Net.world.epoch,
+		"foes": foes.size(), "pos": w.get_player().global_position, "hp": GameState.current_hp, "xp": GameState.xp + GameState.level * 100000,
+		"down": w.get_player().is_down(), "members": Net.members().size(), "allies": Net.allies(), "seed": GameState.run_seed,
+		"bosses": GameState.defeated_bosses.keys(), "seen": seen, "loot": get_tree().get_nodes_in_group("loot_drops").size(),
+		"level": Net.world.zone_level(w.current_zone.id), "paused": get_tree().paused,
+	}
+
+
+func put(at: Vector2) -> bool:
+	world().get_player().global_position = at
+	return true
+
+
+func foe(id: int) -> Dictionary:
+	var f: Node2D = Net.world._live(id)
+	if f == null:
+		return {}
+	var layer: HazardLayer = f.get("_layer") as HazardLayer
+	return {
+		"pos": f.global_position, "hp": f.get("hp"), "max": f.get("max_hp"), "puppet": f.get("puppet"), "anim": f.get("_shown_anim"),
+		"slow": (f.get("status") as StatusEffects).slow_time, "hazards": layer.warnings.size() + layer.zones.size() if layer != null else 0,
+		"phase2": f.get("_second_look") == true, "state": f.get("_state"),
+	}
+
+
+func hit(id: int, amount: float) -> float:
+	var f: Node2D = Net.world._live(id)
+	return float(f.call("take_damage", amount, GameEnums.DamageType.PHYSICAL)) if f != null else -1.0
+
+
+func slow(id: int) -> bool:
+	(Net.world._live(id).get("status") as StatusEffects).apply_slow(0.5, 5.0)
+	return true
+
+
+func push(id: int, impulse: Vector2) -> bool:
+	Net.world._live(id).call("apply_knockback", impulse)
+	return true
+
+
+## Pega a menudo hasta tumbar al jugador, saltándose la invulnerabilidad entre golpes.
+func fall() -> bool:
+	var p: Player = world().get_player()
+	for i: int in range(60):
+		p.set("_invuln_timer", 0.0)
+		p.receive_damage(99999.0, GameEnums.DamageType.PHYSICAL)
+		if p.is_down():
+			return true
+	return false
+
+
+func travel(zone_id: String) -> bool:
+	EventBus.zone_transition_requested.emit(zone_id, "default")
+	return true
+
+
+func projectiles() -> int:
+	return world().get_effects_layer().get_children().filter(func(n: Node) -> bool: return n is Projectile or n is BoneGear).size()
+
+
+## Lo que se ve de los demás: entidades y disparos ajenos.
+func sights() -> Dictionary:
+	var types: Array = []
+	for mine: Dictionary in Net.ghosts._ghosts.values():
+		for g: Dictionary in mine.values():
+			types.append(g["type"])
+	return {"ghosts": types, "shots": world().get_effects_layer().get_children().filter(func(n: Node) -> bool: return n is Projectile and (n as Projectile).ghost).size(),
+		"fx": get_tree().get_node_count_in_group("forge_fx")}
+
+
+## Planta un tótem, dispara y echa humo como si lanzara habilidades.
+func show_off() -> bool:
+	var p: Player = world().get_player()
+	var totem := WarTotem.new()
+	totem.life = 3.0
+	totem.position = p.global_position
+	p.get_parent().add_child(totem)
+	p.spawn_projectile(p.global_position + Vector2(0.0, -6.0), Vector2.UP, 40.0, 0.0, GameEnums.DamageType.PHYSICAL, "proj_arcane", 3.0, true, false, 0.0)
+	VfxForge.play("smoke", p.global_position, {"life": 3.0, "follow": p})
+	return true
+
+
+## Aguanta la pelea sin caer: el jefe no debe acabar con la prueba.
+func tough() -> bool:
+	GameState.computed_stats.max_hp = 1.0e6
+	GameState.current_hp = 1.0e6
+	return true
+
+
+func heal() -> bool:
+	GameState.full_heal()
+	return true
+
+
+func leave() -> bool:
+	(func() -> void: Net.leave_room()).call_deferred()
+	return true
+
+
+# --- Montaje ----------------------------------------------------------------------------
+
+## Partida nueva con su mundo, sin tocar red local ni router.
+static func boot(tree: SceneTree, run_seed: int, hero: String) -> NetProbe:
+	Net.open_to_network = false
+	GameState.start_new_run(run_seed)
+	GameState.character_name = hero
+	var wr: Node = (load("res://src/world/world_root.tscn") as PackedScene).instantiate()
+	tree.root.add_child(wr)
+	var probe := NetProbe.new()
+	probe.name = "NetProbe"
+	tree.root.add_child(probe)
+	return probe
+
+
+## Lanza otra copia del juego que entra en la sala. Devuelve su PID.
+static func launch_guest(port: int, hero: String, protocol: int = Net.PROTOCOL) -> int:
+	DirAccess.remove_absolute(guest_log(hero)) # el de otra pasada engañaría a la prueba
+	return OS.create_process(OS.get_executable_path(), [
+		"--headless", "--path", ProjectSettings.globalize_path("res://"), "--log-file", guest_log(hero),
+		"--script", "res://tests/tools/net_guest.gd", "--", str(port), hero, str(protocol),
+	])
+
+
+static func guest_log(hero: String) -> String:
+	return ProjectSettings.globalize_path("user://guest_%s.log" % hero)
+
+
+## Errores de script que dejó escritos el invitado.
+static func guest_errors(hero: String) -> String:
+	var text: String = FileAccess.get_file_as_string(guest_log(hero))
+	var bad: PackedStringArray = []
+	for line: String in text.split("\n"):
+		if line.contains("SCRIPT ERROR") or line.contains("ERROR:") and not line.contains("ObjectDB") and not line.contains("resources still in use"):
+			bad.append(line)
+	return "\n".join(bad.slice(0, 5)) if text != "" else "sin registro del invitado"
+
+
+static func wait_until(tree: SceneTree, cond: Callable, seconds: float) -> bool:
+	var until: int = Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < until:
+		if bool(await cond.call()):
+			return true
+		await tree.process_frame
+	return false

@@ -65,6 +65,7 @@ static func play(near: Node, p_kind: String, pos: Vector2, opts: Dictionary = {}
 		fx.set(k, opts[k])
 	fx.position = pos.round()
 	(world.call("get_effects_layer") as Node).add_child(fx)
+	NetFx.emit_vfx("arcane", p_kind, pos, opts)
 	return fx
 
 

@@ -142,6 +142,23 @@ func on_phase_two() -> void:
 	boss.summon("volt_leech", Vector2(44.0, -12.0))
 
 
+func net_state() -> Array:
+	return [_submerged, _sweep_time, _sweep_dir]
+
+
+func net_apply(data: Array) -> void:
+	if data.size() == 3 and data.all(func(v: Variant) -> bool: return v is float and is_finite(v)):
+		_submerged = data[0]
+		_sweep_time = data[1]
+		_sweep_dir = data[2]
+
+
+func puppet_tick(delta: float) -> void:
+	_time += delta
+	_sweep_time = maxf(0.0, _sweep_time - delta)
+	_follow()
+
+
 # --- Cuerpo ---------------------------------------------------------------------
 
 func _follow() -> void:

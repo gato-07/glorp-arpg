@@ -4,12 +4,17 @@ extends Node2D
 
 var life: float = 5.0
 var elapsed: float = 0.0
+## Distinto de 0: es la entidad de ese compañero y aquí solo se dibuja (la mueve SkillGhosts).
+var ghost_of: int = 0
 
 
 func _ready() -> void:
 	EventBus.zone_changed.connect(_on_zone_changed)
+	if ghost_of != 0:
+		return
 	EventBus.player_died.connect(_on_zone_changed.bind("", ""))
 	_start()
+	Net.ghosts.track(self)
 
 
 func _on_zone_changed(_zone_id: String, _zone_name: String) -> void:
@@ -18,6 +23,11 @@ func _on_zone_changed(_zone_id: String, _zone_name: String) -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_queued_for_deletion():
+		return
+	if ghost_of != 0:
+		elapsed = minf(elapsed + delta, life)
+		_ghost_step(delta)
+		queue_redraw()
 		return
 	elapsed += delta
 	_step(delta)
@@ -37,6 +47,11 @@ func _step(_delta: float) -> void:
 
 
 func _finish() -> void:
+	pass
+
+
+## Lo único que avanza un fantasma por su cuenta entre dos avisos de su dueño.
+func _ghost_step(_delta: float) -> void:
 	pass
 
 
@@ -82,6 +97,11 @@ func shake(strength: float) -> void:
 
 func player_node() -> Player:
 	return get_tree().get_first_node_in_group("player") as Player
+
+
+## Quien la lanzó, visto desde este equipo.
+func owner_node() -> Node2D:
+	return player_node() if ghost_of == 0 else Net.remote(ghost_of)
 
 
 func draw_shadow(radius: float) -> void:

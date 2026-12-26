@@ -15,11 +15,13 @@ var inventory_panel: InventoryPanel
 var character_panel: CharacterPanel
 var skill_tree_panel: SkillTreePanel
 var minimap_overlay: MinimapOverlay
+var party_strip: PartyStrip
 var waypoint_modal: WaypointModal
 var shop_panel: ShopPanel
 var trainer_panel: TrainerPanel
 var dialog_box: DialogBox
 var codex_panel: CodexPanel
+var room_panel: RoomPanel
 var settings_panel: SettingsPanel
 var item_tooltip: ItemTooltip
 var origin_story_panel: OriginStoryPanel
@@ -285,6 +287,7 @@ func _process(delta: float) -> void:
 
 	_top_row.visible = not _panel_covers_top_row()
 	_buff_strip.visible = not _panels().any(func(p: Control) -> bool: return p.visible and p.position.x < 151.0 and p.position.y < 69.0)
+	party_strip.visible = not is_modal_open()
 	_toast_box.position.y = 4.0 if is_modal_open() and not _boss_container.visible else 42.0
 
 	var idx: int = _active_toasts.size() - 1
@@ -312,6 +315,16 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if origin_story_panel != null and origin_story_panel.visible:
 		get_viewport().set_input_as_handled()
+		return
+
+	# Mientras se escribe en un campo de texto, los atajos del juego no se disparan.
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	if focus_owner is LineEdit or focus_owner is TextEdit:
+		if event.is_action_pressed("pause"):
+			_handle_escape()
+			get_viewport().set_input_as_handled()
+		elif event is InputEventKey:
+			get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed("toggle_mute"):
@@ -351,7 +364,7 @@ func bind_world(zone: ZoneData, player: Node2D) -> void:
 
 
 func _panels() -> Array[Control]:
-	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel]
+	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel]
 
 
 # Un panel alto ocupa la franja superior: se oculta para no dejar iconos a medias.
@@ -468,7 +481,8 @@ func _set_paused(paused: bool) -> void:
 	_pause_panel.visible = paused
 	item_tooltip.hide_tooltip()
 	_hide_skill_tooltip()
-	get_tree().paused = paused
+	# En una sala el mundo no espera: el menú se abre con la partida en marcha.
+	get_tree().paused = paused and not Net.is_online()
 
 
 func _open_settings() -> void:
@@ -731,6 +745,10 @@ func _build_overlays_and_modals() -> void:
 	_root.add_child(minimap_overlay)
 	minimap_overlay.position = Vector2(634.0 - MinimapOverlay.MAP_WIDTH, 38.0)
 
+	party_strip = PartyStrip.new()
+	_root.add_child(party_strip)
+	party_strip.position = Vector2(7.0, 72.0)
+
 	inventory_panel = InventoryPanel.new()
 	character_panel = CharacterPanel.new()
 	skill_tree_panel = SkillTreePanel.new()
@@ -739,6 +757,7 @@ func _build_overlays_and_modals() -> void:
 	trainer_panel = TrainerPanel.new()
 	dialog_box = DialogBox.new()
 	codex_panel = CodexPanel.new()
+	room_panel = RoomPanel.new()
 	for p: Control in _panels():
 		p.visible = false
 		_root.add_child(p)
@@ -752,7 +771,7 @@ func _build_overlays_and_modals() -> void:
 
 
 func _open_origin_story() -> void:
-	get_tree().paused = true
+	get_tree().paused = not Net.is_online()
 	origin_story_panel.open(GameState.origin_story)
 
 
@@ -840,6 +859,8 @@ func _connect_signals() -> void:
 	if not EventBus.codex_requested.is_connected(_on_codex_requested):
 		EventBus.codex_requested.connect(_on_codex_requested)
 		EventBus.codex_entry_unlocked.connect(_on_codex_entry_unlocked)
+	if not EventBus.room_requested.is_connected(_on_room_requested):
+		EventBus.room_requested.connect(_on_room_requested)
 	if not EventBus.shop_requested.is_connected(_on_shop_requested):
 		EventBus.shop_requested.connect(_on_shop_requested)
 	if not EventBus.trainer_requested.is_connected(_on_trainer_requested):
@@ -882,6 +903,8 @@ func _disconnect_signals() -> void:
 	if EventBus.codex_requested.is_connected(_on_codex_requested):
 		EventBus.codex_requested.disconnect(_on_codex_requested)
 		EventBus.codex_entry_unlocked.disconnect(_on_codex_entry_unlocked)
+	if EventBus.room_requested.is_connected(_on_room_requested):
+		EventBus.room_requested.disconnect(_on_room_requested)
 	if EventBus.shop_requested.is_connected(_on_shop_requested):
 		EventBus.shop_requested.disconnect(_on_shop_requested)
 	if EventBus.trainer_requested.is_connected(_on_trainer_requested):
@@ -966,6 +989,10 @@ func _on_dialog_requested(npc_id: String) -> void:
 
 func _on_codex_requested() -> void:
 	_open_panel(codex_panel)
+
+
+func _on_room_requested() -> void:
+	_open_panel(room_panel)
 
 
 func _on_codex_entry_unlocked(id: String) -> void:
@@ -1221,6 +1248,7 @@ func _hide_skill_tooltip() -> void:
 func _on_return_to_title() -> void:
 	SoundManager.play_sfx("ui_click")
 	SaveManager.save_current()
+	Net.leave_room()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://src/ui/title_screen.tscn")
 

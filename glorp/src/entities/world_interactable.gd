@@ -1,7 +1,7 @@
 class_name WorldInteractable
 extends Area2D
 
-enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX }
+enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM }
 
 signal interacted(interactable: WorldInteractable)
 
@@ -43,6 +43,11 @@ var _bark_panel: PanelContainer = null
 var _bark_wait: float = 0.0
 var _bark_left: float = 0.0
 var _codex_body: StaticBody2D = null
+var _room_body: StaticBody2D = null
+var _room_sig: String = ""
+var _room_active: bool = false
+## Permite inyectar un doble de Net en las pruebas sin alterar el autoload.
+var net_ref: Node = null
 
 
 func _ready() -> void:
@@ -57,6 +62,12 @@ func _ready() -> void:
 		input_event.connect(_on_input_event)
 	if _configured:
 		_apply_visuals()
+
+
+func _exit_tree() -> void:
+	var n: Node = _net()
+	if n != null and n.has_signal("session_changed") and n.is_connected("session_changed", _refresh_room_frames):
+		n.disconnect("session_changed", _refresh_room_frames)
 
 
 func setup(
@@ -274,6 +285,8 @@ func _apply_visuals() -> void:
 		_setup_npc(float(tex.get_height()) if tex != null else 32.0)
 	elif kind == Kind.CODEX:
 		_setup_codex()
+	elif kind == Kind.ROOM:
+		_setup_room()
 
 	_prompt_label.text = "[E] " + ("Hablar" if is_npc() else label_text)
 	_prompt_panel.reset_size()
@@ -282,7 +295,7 @@ func _apply_visuals() -> void:
 	if is_npc():
 		# Sobre el nombre: debajo taparía al jugador
 		_prompt_panel.position.y = -float(_sprite.texture.get_height()) - 12.0 - panel_size.y
-	elif kind == Kind.CODEX and tex != null:
+	elif (kind == Kind.CODEX or kind == Kind.ROOM) and tex != null:
 		_prompt_panel.position.y = -float(tex.get_height()) - 4.0 - panel_size.y
 	queue_redraw()
 
@@ -305,6 +318,72 @@ func _setup_codex() -> void:
 	_collision.position = Vector2(0.0, -14.0)
 
 
+func _net() -> Node:
+	return net_ref if net_ref != null else Net
+
+
+func _setup_room() -> void:
+	_room_sig = ""
+	_refresh_room_frames()
+	var n: Node = _net()
+	if n != null and n.has_signal("session_changed") and not n.is_connected("session_changed", _refresh_room_frames):
+		n.connect("session_changed", _refresh_room_frames)
+	if _room_body != null:
+		return
+	_room_body = StaticBody2D.new()
+	_room_body.collision_layer = 1
+	_room_body.collision_mask = 0
+	var col := CollisionShape2D.new()
+	var shape := CircleShape2D.new()
+	shape.radius = 9.0
+	col.shape = shape
+	col.position = Vector2(0.0, -2.0)
+	_room_body.add_child(col)
+	add_child(_room_body)
+	(_collision.shape as CircleShape2D).radius = 20.0
+	_collision.position = Vector2(0.0, -10.0)
+
+
+## Enciende tantos pedestales como jugadores haya en sala, con el color de cada plaza.
+func _refresh_room_frames() -> void:
+	if kind != Kind.ROOM:
+		return
+	var colors: Array[Color] = []
+	var n: Node = _net()
+	if n != null and bool(n.call("is_online")):
+		var raw_members: Variant = n.call("members")
+		if raw_members is Array:
+			for m_var: Variant in raw_members as Array:
+				if colors.size() >= 4:
+					break
+				if m_var is Dictionary:
+					var pid: int = int((m_var as Dictionary).get("id", 0))
+					var c_var: Variant = n.call("member_color", pid)
+					colors.append(c_var as Color if c_var is Color else _accent_color())
+	var sig: String = RoomArt.color_signature(colors)
+	if sig == _room_sig and _anims.has("idle"):
+		return
+	_room_sig = sig
+	_room_active = not colors.is_empty()
+	_anims["idle"] = RoomArt.get_frames_for_colors(colors)
+	if _sprite != null and not (_anims["idle"] as Array).is_empty():
+		_sprite.texture = (_anims["idle"] as Array)[0] as Texture2D
+
+
+## Permite a los tests o cambios de red forzar la comprobación de estado en un doble de Net.
+func set_net(n: Node) -> void:
+	var old: Node = _net()
+	if old != null and old.has_signal("session_changed") and old.is_connected("session_changed", _refresh_room_frames):
+		old.disconnect("session_changed", _refresh_room_frames)
+	net_ref = n
+	if kind == Kind.ROOM and is_node_ready():
+		var cur: Node = _net()
+		if cur != null and cur.has_signal("session_changed") and not cur.is_connected("session_changed", _refresh_room_frames):
+			cur.connect("session_changed", _refresh_room_frames)
+		_room_sig = ""
+		_refresh_room_frames()
+
+
 func _draw() -> void:
 	var glow_col: Color = _accent_color()
 	if is_npc():
@@ -314,10 +393,16 @@ func _draw() -> void:
 		_draw_company()
 		return
 	if not (kind == Kind.CHEST and opened):
-		var pulse: float = 0.22 + 0.12 * sin(_time * 3.0)
-		draw_set_transform(Vector2(0.0, 0.0), 0.0, Vector2(1.0, 0.55))
-		draw_circle(Vector2.ZERO, 11.0, Color(glow_col.r, glow_col.g, glow_col.b, pulse))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if kind == Kind.ROOM:
+			var base_a: float = (0.20 + 0.12 * sin(_time * 3.2)) if _room_active else (0.08 + 0.04 * sin(_time * 1.8))
+			draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.50))
+			draw_circle(Vector2.ZERO, 24.0 if _room_active else 21.0, Color(glow_col.r, glow_col.g, glow_col.b, base_a))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			var pulse: float = 0.22 + 0.12 * sin(_time * 3.0)
+			draw_set_transform(Vector2(0.0, 0.0), 0.0, Vector2(1.0, 0.55))
+			draw_circle(Vector2.ZERO, 11.0, Color(glow_col.r, glow_col.g, glow_col.b, pulse))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not _has_texture:
 		draw_rect(Rect2(Vector2(-6.0, -14.0), Vector2(12.0, 14.0)), glow_col)
 
@@ -364,6 +449,8 @@ func _accent_color() -> Color:
 			return Color("#7FE0B0")
 		Kind.CODEX:
 			return Color("#8FB8FF")
+		Kind.ROOM:
+			return Color("#52F2C8")
 		_:
 			return Color("#42F5E6")
 
@@ -379,6 +466,15 @@ func _process(delta: float) -> void:
 		if not frames.is_empty():
 			_anim_time += delta
 			_sprite.texture = frames[int(_anim_time * 6.0) % frames.size()]
+		_sprite.scale = Vector2.ONE
+		queue_redraw()
+	elif kind == Kind.ROOM and _sprite != null:
+		_refresh_room_frames()
+		var frames: Array = _anims.get("idle", [])
+		if not frames.is_empty():
+			_anim_time += delta
+			var fps: float = 7.5 if _room_active else 4.5
+			_sprite.texture = frames[int(_anim_time * fps) % frames.size()]
 		_sprite.scale = Vector2.ONE
 		queue_redraw()
 	elif _sprite != null:
@@ -458,6 +554,9 @@ func activate(_player: Node2D) -> void:
 		Kind.CODEX:
 			SoundManager.play_sfx("ui_click", 0.06, -8.0)
 			EventBus.codex_requested.emit()
+		Kind.ROOM:
+			SoundManager.play_sfx("ui_click", 0.06, -8.0)
+			EventBus.room_requested.emit()
 		Kind.CHEST:
 			opened = true
 			SoundManager.play_sfx("ui_click", 0.06, -8.0)

@@ -70,6 +70,8 @@ var refs: Array = []
 
 var _step: int = -1
 var _trail: Array = []
+## Lo manda un compañero: el remate de la estela ya llega por su lado.
+var _remote: bool = false
 
 
 # --- Lanzamiento ----------------------------------------------------------------
@@ -90,6 +92,7 @@ static func play(p_kind: String, at: Vector2, opts: Dictionary = {}) -> VfxForge
 	if opts.has("points"):
 		fx.points.assign(opts["points"] as Array)
 	fx.salt = randi() % 9973
+	fx._remote = NetFx.hushed
 	fx.position = at.round()
 	var parent: Node = world.call("get_effects_layer") as Node
 	if bool(opts.get("ground", false)):
@@ -97,6 +100,7 @@ static func play(p_kind: String, at: Vector2, opts: Dictionary = {}) -> VfxForge
 		fx.z_index = -1
 	parent.add_child(fx)
 	fx.reset_physics_interpolation()
+	NetFx.emit_vfx("forge", p_kind, at, opts)
 	return fx
 
 
@@ -755,7 +759,8 @@ func _track() -> void:
 			if refs[i] != null:
 				var last: Vector2 = spots[0]
 				refs[i] = null
-				VfxForge.play("spark", last, {"ramp": "gold" if gold else "jade", "radius": 8.0, "amount": 5, "life": 0.22})
+				if not _remote:
+					VfxForge.play("spark", last, {"ramp": "gold" if gold else "jade", "radius": 8.0, "amount": 5, "life": 0.22})
 			spots.pop_back()
 	if not alive and age > 0.1 and _trail.all(func(s: Array) -> bool: return s.is_empty()):
 		age = life

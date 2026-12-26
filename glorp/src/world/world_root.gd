@@ -34,6 +34,7 @@ var _transition_queued: bool = false
 var _transition: ZoneTransition = null
 var _hazards: ZoneHazards = null
 var _sleep_timer: float = 0.0
+var _spawn_point: Vector2 = Vector2.ZERO
 
 
 class _AmbientParticles:
@@ -330,18 +331,17 @@ func _process(delta: float) -> void:
 
 
 ## Apaga a los enemigos lejanos y enciende a los que se acercan. Los jefes no duermen; tampoco quien
-## arrastre un efecto de daño o de control.
+## arrastre un efecto de daño o de control. En una sala cuenta el jugador más cercano.
 func _update_enemy_sleep() -> void:
 	if _player == null or not is_instance_valid(_player):
 		return
-	var from: Vector2 = _player.global_position
 	for node: Node in get_tree().get_nodes_in_group("enemies"):
 		var enemy: Enemy = node as Enemy
 		if enemy == null:
 			continue
 		var asleep: bool = enemy.process_mode == Node.PROCESS_MODE_DISABLED
 		var limit: float = WAKE_DIST if asleep else SLEEP_DIST
-		var far: bool = enemy.global_position.distance_squared_to(from) > limit * limit and not enemy.status.any_active()
+		var far: bool = Targets.nearest_sq(get_tree(), enemy.global_position) > limit * limit and not enemy.status.any_active()
 		if far != asleep:
 			enemy.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
 			enemy.visible = not far
@@ -389,7 +389,20 @@ func _on_zone_transition_requested(target_zone_id: String, spawn_tag: String) ->
 	# Volver al Bastión tras morir no puede perderse aunque la pantalla aún se esté destapando
 	if _transition_queued or (_transition != null and _transition.is_playing() and spawn_tag != "respawn"):
 		return
+	if Net.world.handle_travel(target_zone_id, spawn_tag):
+		return
+	begin_travel(target_zone_id, spawn_tag)
+
+
+func can_travel() -> bool:
+	return not _transition_queued and not _transition.is_playing()
+
+
+## Corre la cortina y carga la zona. En una sala lo decide NetWorld para todo el grupo a la vez.
+func begin_travel(target_zone_id: String, spawn_tag: String) -> void:
 	_transition_queued = true
+	if get_tree().paused and not _transition.is_playing():
+		get_tree().paused = false # alguien entró en la sala con el menú de pausa abierto
 	# "respawn" al morir, "default" al viajar desde un punto de control, "from_*" por un portal
 	var kind: String = "death" if spawn_tag == "respawn" else ("waypoint" if spawn_tag == "default" else "portal")
 	_transition.play(target_zone_id, kind, _perform_zone_transition.bind(target_zone_id, spawn_tag))
@@ -401,20 +414,22 @@ func _perform_zone_transition(target_zone_id: String, spawn_tag: String) -> void
 
 
 func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
-	if GameState.run_seed != _cached_run_seed:
+	var world_seed: int = Net.world.world_seed()
+	if world_seed != _cached_run_seed:
 		zone_cache.clear()
-		_cached_run_seed = GameState.run_seed
+		_cached_run_seed = world_seed
 
 	if zone_cache.has(zone_id):
 		current_zone = zone_cache[zone_id] as ZoneData
 	else:
 		var hash_offset: int = absi(zone_id.hash()) % 9973
-		current_zone = ZoneGenerator.generate_zone(zone_id, GameState.run_seed + hash_offset)
+		current_zone = ZoneGenerator.generate_zone(zone_id, world_seed + hash_offset)
 		zone_cache[zone_id] = current_zone
 
 	GameState.discover_zone(current_zone.id)
 	GameState.current_zone_id = current_zone.id
 
+	Net.world.zone_clearing()
 	_clear_dynamic_entities()
 	_zone_renderer.build_zone(current_zone, _y_sort_world)
 
@@ -423,6 +438,9 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 	if _player != null:
 		_player.global_position = spawn_world
 		_player.velocity = Vector2.ZERO
+		if _player.is_down():
+			_player.revive(spawn_world)
+	_spawn_point = spawn_world
 	if _camera != null:
 		_camera.global_position = _compute_camera_target()
 		_camera.offset = Vector2.ZERO
@@ -432,7 +450,8 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 
 	_spawn_interactables(current_zone)
 	var zone_level: int = _compute_zone_level(current_zone.id)
-	_spawn_enemy_packs(current_zone, zone_level)
+	if not Net.is_client(): # al invitado se los manda el anfitrión
+		_spawn_enemy_packs(current_zone, zone_level)
 	_spawn_boss_if_needed(current_zone, zone_level)
 	_hazards.build(current_zone, zone_level)
 	_update_enemy_sleep()
@@ -444,6 +463,7 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 		_hud.call("bind_world", current_zone, _player)
 
 	EventBus.zone_changed.emit(current_zone.id, current_zone.display_name)
+	Net.world.zone_loaded()
 
 
 func _resolve_spawn_tile(zone: ZoneData, spawn_tag: String) -> Vector2i:
@@ -455,7 +475,7 @@ func _resolve_spawn_tile(zone: ZoneData, spawn_tag: String) -> Vector2i:
 
 
 func _compute_zone_level(zone_id: String) -> int:
-	return ZoneRegistry.level_for(zone_id, GameState.level)
+	return Net.world.zone_level(zone_id)
 
 
 func _zone_tier() -> int:
@@ -484,6 +504,8 @@ func _spawn_interactables(zone: ZoneData) -> void:
 
 	if zone.codex_tile.x >= 0:
 		_add_interactable(WorldInteractable.Kind.CODEX, "Códice", "codex_altar", zone.tile_to_world(zone.codex_tile))
+	if zone.room_tile.x >= 0:
+		_add_interactable(WorldInteractable.Kind.ROOM, "Sala cooperativa", "coop_altar", zone.tile_to_world(zone.room_tile))
 
 	if zone.waypoint_tile.x >= 0 and zone.waypoint_tile.y >= 0:
 		_add_interactable(
@@ -525,7 +547,7 @@ func _spawn_interactables(zone: ZoneData) -> void:
 
 	for ch_tile: Vector2i in zone.chests:
 		var chest_key: String = zone.chest_key(ch_tile)
-		var already_open: bool = GameState.opened_chests.has(chest_key)
+		var already_open: bool = Net.world.opened_chests().has(chest_key)
 		var inter: WorldInteractable = _add_interactable(
 			WorldInteractable.Kind.CHEST,
 			"Cofre Ancestral",
@@ -589,16 +611,71 @@ func spawn_enemy(
 	_y_sort_world.add_child(enemy)
 	enemy.setup(enemy_type, level, is_champion)
 	ZoneDifficulty.apply(enemy, _zone_tier())
+	Net.world.scale_foe(enemy, false)
 	enemy.died.connect(_on_enemy_died)
 	_dynamic_entities.append(enemy)
+	Net.world.register(enemy)
 	return enemy
+
+
+## Marioneta de un enemigo o jefe que simula el anfitrión.
+## d: [id, es jefe, tipo, nivel, campeón, vida máxima, vida, posición]
+func spawn_puppet(d: Array) -> Node2D:
+	var foe: Node2D = null
+	if bool(d[1]):
+		var boss: BossEntity = BOSS_SCENE.instantiate() as BossEntity
+		boss.puppet = true
+		boss.setup(int(d[3]), str(d[2]))
+		boss.boss_killed.connect(_on_boss_killed, CONNECT_DEFERRED)
+		foe = boss
+	else:
+		var enemy: Enemy = ENEMY_SCENE.instantiate() as Enemy
+		enemy.puppet = true
+		enemy.setup(str(d[2]), int(d[3]), bool(d[4]))
+		enemy.died.connect(_on_enemy_died)
+		foe = enemy
+	foe.set("net_id", int(d[0]))
+	foe.set("max_hp", maxf(1.0, float(d[5])))
+	foe.set("hp", clampf(float(d[6]), 0.0, float(foe.get("max_hp"))))
+	foe.position = d[7] as Vector2
+	_y_sort_world.add_child(foe)
+	_dynamic_entities.append(foe)
+	return foe
+
+
+## Añade un personaje al mundo con el orden de profundidad de los demás.
+func add_actor(actor: Node2D) -> void:
+	_y_sort_world.add_child(actor)
+
+
+## Punto de entrada de la zona actual: donde vuelve a levantarse quien cae en una sala.
+func get_spawn_point() -> Vector2:
+	return _spawn_point
+
+
+## Disparo enemigo. Cada equipo mueve su copia y solo hiere a su propio jugador.
+func spawn_foe_projectile(origin: Vector2, dir: Vector2, speed: float, dmg: float, dmg_type: int, sprite_id: String, lifetime: float) -> void:
+	var proj: Projectile = Projectile.new()
+	_effects_layer.add_child(proj)
+	proj.setup(origin, dir, speed, dmg, dmg_type, false, sprite_id, lifetime, false)
+	proj.world_zone = current_zone
+	Net.world.foe_event(null, "proj", [origin, dir, speed, dmg, dmg_type, sprite_id, lifetime])
+
+
+## vel y life ya vienen ajustadas por quien lo lanza.
+func spawn_foe_gear(origin: Vector2, vel: Vector2, dmg: float, life: float) -> void:
+	var gear := BoneGear.new()
+	_effects_layer.add_child(gear)
+	gear.life = life
+	gear.setup(origin, vel, dmg, current_zone)
+	Net.world.foe_event(null, "gear", [origin, vel, dmg, life])
 
 
 func _spawn_boss_if_needed(zone: ZoneData, zone_level: int) -> void:
 	if zone.boss_spawn.x < 0 or zone.boss_spawn.y < 0:
 		return
 	var b_pos: Vector2 = zone.tile_to_world(zone.boss_spawn)
-	if GameState.defeated_bosses.has(zone.id):
+	if Net.world.is_boss_defeated(zone.id):
 		if zone.id == "dungeon_boss":
 			_add_interactable(
 				WorldInteractable.Kind.PORTAL,
@@ -609,6 +686,8 @@ func _spawn_boss_if_needed(zone: ZoneData, zone_level: int) -> void:
 				"default"
 			)
 		return
+	if Net.is_client():
+		return
 
 	var b_type: String = zone.boss_type if zone.boss_type != "" else "boss_archon"
 	var boss: BossEntity = BOSS_SCENE.instantiate() as BossEntity
@@ -618,9 +697,11 @@ func _spawn_boss_if_needed(zone: ZoneData, zone_level: int) -> void:
 	_y_sort_world.add_child(boss)
 	boss.setup(maxi(2, zone_level), b_type)
 	ZoneDifficulty.apply(boss, _zone_tier(), true)
+	Net.world.scale_foe(boss, true)
 	# Diferido, igual que el botín de los enemigos: suele morir dentro de una señal de física
 	boss.boss_killed.connect(_on_boss_killed, CONNECT_DEFERRED)
 	_dynamic_entities.append(boss)
+	Net.world.register(boss)
 
 
 func _get_loot_tree_points() -> Dictionary:
@@ -679,7 +760,7 @@ func _on_boss_killed(boss_pos: Vector2) -> void:
 func _on_chest_opened(inter: WorldInteractable) -> void:
 	if inter.has_meta("chest_key"):
 		var key: String = str(inter.get_meta("chest_key"))
-		GameState.opened_chests[key] = true
+		Net.world.opened_chests()[key] = true
 	var lvl: int = maxi(1, GameState.level)
 	var tree_pts: Dictionary = _get_loot_tree_points()
 	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("chest", lvl, null, tree_pts, _zone_tier())
@@ -742,6 +823,7 @@ func spawn_floating_text(world_pos: Vector2, text_value: String, color: Color, i
 func spawn_chain_lightning(points: Array[Vector2]) -> void:
 	if _effects_layer == null or points.size() < 2:
 		return
+	NetFx.emit("chain", [PackedVector2Array(points)])
 	var jagged: PackedVector2Array = PackedVector2Array()
 	jagged.append(points[0])
 	for i: int in range(points.size() - 1):
@@ -778,6 +860,7 @@ func spawn_chain_lightning(points: Array[Vector2]) -> void:
 func spawn_slash_arc(origin: Vector2, dir: Vector2, radius: float, color: Color) -> void:
 	if _effects_layer == null:
 		return
+	NetFx.emit("slash", [origin, dir, radius, color])
 	var base_ang: float = dir.angle()
 	var pts: PackedVector2Array = PackedVector2Array()
 	var steps: int = 10
@@ -806,6 +889,7 @@ func spawn_slash_arc(origin: Vector2, dir: Vector2, radius: float, color: Color)
 func spawn_burst(world_pos: Vector2, color: Color, radius: float) -> void:
 	if _effects_layer == null:
 		return
+	NetFx.emit("burst", [world_pos, color, radius])
 	var pts: PackedVector2Array = PackedVector2Array()
 	var segs: int = 18
 	for i: int in range(segs + 1):
@@ -915,6 +999,7 @@ func spawn_shadow_clone(world_pos: Vector2, damage: float, duration: float = 10.
 func spawn_beam_effect(from_pos: Vector2, to_pos: Vector2, color: Color) -> void:
 	if _effects_layer == null:
 		return
+	NetFx.emit("beam", [from_pos, to_pos, color])
 	var pts: PackedVector2Array = PackedVector2Array([from_pos, to_pos])
 
 	var outer: Line2D = Line2D.new()

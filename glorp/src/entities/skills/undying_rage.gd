@@ -12,10 +12,13 @@ var damage: float = 30.0
 var ratio: float = 0.60
 var stored: float = 0.0
 var on_demand: bool = false
+## Vida máxima de quien la lanzó: mide las llamas.
+var max_hp: float = 1.0
 
 
 func _start() -> void:
 	process_physics_priority = 10
+	max_hp = GameState.computed_stats.max_hp
 	_hold()
 	if on_demand:
 		var player: Player = player_node()
@@ -79,7 +82,7 @@ func _finish() -> void:
 func _draw() -> void:
 	var frame: int = int(elapsed * VfxForge.FPS)
 	var left: float = clampf(1.0 - elapsed / life, 0.0, 1.0)
-	var heat: float = clampf(stored / maxf(1.0, GameState.computed_stats.max_hp), 0.0, 1.0)
+	var heat: float = clampf(stored / maxf(1.0, max_hp), 0.0, 1.0)
 	# Reloj de brasas en el suelo: dieciséis muescas que se apagan
 	for i: int in range(16):
 		var a: float = -PI * 0.5 + TAU * float(i) / 16.0

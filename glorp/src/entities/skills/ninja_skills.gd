@@ -191,8 +191,7 @@ static func swap(ctx: SkillContext) -> bool:
 		ctx.deploy(bomb, there)
 	else:
 		ctx.player.teleport(there)
-		target.global_position = from
-		target.reset_physics_interpolation()
+		target.call("net_place", from)
 		ctx.deploy(bomb, from)
 	for p: Vector2 in [from, there]:
 		VfxForge.play("sigil", p, {"ramp": "violet" if p == from else "jade", "radius": 20.0, "life": 0.4, "ground": true})

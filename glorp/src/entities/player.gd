@@ -1,7 +1,6 @@
 class_name Player
 extends CharacterBody2D
 
-const PROJECTILE_SCENE: PackedScene = preload("res://src/entities/projectile.tscn")
 const INTERACT_RANGE: float = 42.0
 const DASH_SPEED: float = 340.0
 const DASH_DURATION: float = 0.18
@@ -10,6 +9,7 @@ const BASE_ATTACK_CD: float = 0.34
 const BASE_ATTACK_RANGE: float = 44.0
 const BASE_DASH_CD: float = 1.8
 const DEATH_TIME: float = 1.25
+const COOP_DOWN_TIME: float = 6.0
 const HURT_TIME: float = 0.22
 ## Animación del cuerpo para cada estilo de arma.
 const STYLE_ANIMS: Dictionary = {
@@ -98,6 +98,8 @@ var _forced_from: Vector2 = Vector2.ZERO
 var _forced_to: Vector2 = Vector2.ZERO
 var _forced_arc: float = 0.0
 var _forced_on_arrive: Callable = Callable()
+## En una sala, segundos que faltan para levantarse tras caer.
+var _down_left: float = 0.0
 
 
 func _ready() -> void:
@@ -237,7 +239,7 @@ func _refresh_equipped_weapons() -> void:
 	_has_main_tex = main_tex != null
 	_main_hand_sprite.texture = main_tex
 	_main_hand_sprite.visible = _has_main_tex
-	var main_s: float = 1.10 if _is_two_hand else 0.85
+	var main_s: float = main_hand_scale(_is_two_hand)
 	_main_hand_sprite.scale = Vector2(main_s, main_s)
 	var main_icon: String = main_item.base_data.icon_id if main_item != null and main_item.base_data != null else ""
 	_main_is_gun = main_item != null and main_item.base_data != null and main_item.base_data.attack_style == GameEnums.WeaponAttackStyle.BURST_SHOT
@@ -256,8 +258,16 @@ func _refresh_equipped_weapons() -> void:
 	_has_off_tex = off_tex != null
 	_off_hand_sprite.texture = off_tex
 	_off_hand_sprite.visible = _has_off_tex
-	var off_s: float = 0.82 if _off_is_weapon else 0.78
+	var off_s: float = off_hand_scale(_off_is_weapon)
 	_off_hand_sprite.scale = Vector2(off_s, off_s)
+
+
+static func main_hand_scale(two_hand: bool) -> float:
+	return 1.10 if two_hand else 0.85
+
+
+static func off_hand_scale(weapon: bool) -> float:
+	return 0.82 if weapon else 0.78
 
 
 func _sync_skill_durations() -> void:
@@ -318,9 +328,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(-5.0, -14.0), Vector2(10.0, 14.0)), body_col)
 
 	if _warcry_timer > 0.0:
-		var wc_frame: int = int(_anim_time * 10.0)
-		VfxForge.ring(self, Vector2(0.0, 1.0), 13.0 + float(wc_frame % 2), 2.0, Color(1.0, 0.55, 0.22, clampf(_warcry_timer * 2.0, 0.0, 0.8)), 2, wc_frame)
-		VfxForge.flames(self, Vector2(0.0, 1.0), 9.0, 7.0, VfxForge.RAMPS["ember"], wc_frame, clampf(_warcry_timer, 0.0, 0.75))
+		draw_warcry(self, _anim_time, _warcry_timer)
 
 	if _whirlwind_timer > 0.0:
 		OrcSkills.draw_whirlwind(self, _whirlwind_radius, _whirlwind_angle, _anim_time, _whirlwind_pull)
@@ -337,9 +345,20 @@ func _draw() -> void:
 		draw_arc(Vector2(0.0, 1.0), 9.0, _anim_time * 4.0, _anim_time * 4.0 + PI, 12, Color("#48E59B"), 1.4)
 
 	if GameState.current_shield > 0.0:
-		var pulse: float = 0.55 + 0.25 * sin(_anim_time * 5.0)
-		draw_arc(Vector2(0.0, -7.0), 12.0, 0.0, TAU, 24, Color(1.0, 0.95, 0.68, pulse), 1.4)
-		draw_circle(Vector2(0.0, -7.0), 11.5, Color(1.0, 0.96, 0.72, 0.12))
+		draw_shield(self, _anim_time)
+
+
+## Auras que también dibuja la figura de un compañero.
+static func draw_warcry(ci: CanvasItem, time: float, left: float) -> void:
+	var f: int = int(time * 10.0)
+	VfxForge.ring(ci, Vector2(0.0, 1.0), 13.0 + float(f % 2), 2.0, Color(1.0, 0.55, 0.22, clampf(left * 2.0, 0.0, 0.8)), 2, f)
+	VfxForge.flames(ci, Vector2(0.0, 1.0), 9.0, 7.0, VfxForge.RAMPS["ember"], f, clampf(left, 0.0, 0.75))
+
+
+static func draw_shield(ci: CanvasItem, time: float) -> void:
+	var pulse: float = 0.55 + 0.25 * sin(time * 5.0)
+	ci.draw_arc(Vector2(0.0, -7.0), 12.0, 0.0, TAU, 24, Color(1.0, 0.95, 0.68, pulse), 1.4)
+	ci.draw_circle(Vector2(0.0, -7.0), 11.5, Color(1.0, 0.96, 0.72, 0.12))
 
 
 func _notification(what: int) -> void:
@@ -415,6 +434,11 @@ func _physics_process(delta: float) -> void:
 	_anim_time += delta
 	if _death_timer > 0.0:
 		_tick_death(delta)
+		return
+	if _down_left > 0.0:
+		_down_left -= delta
+		if _down_left <= 0.0:
+			revive((_get_world_root() as WorldRoot).get_spawn_point())
 		return
 	_tick_cooldowns(delta)
 	_tick_passive_regen(delta)
@@ -678,13 +702,58 @@ func _tick_death(delta: float) -> void:
 
 
 func _finish_death() -> void:
+	if Net.is_online():
+		# El grupo sigue: se levanta en la entrada de la zona. Si caen todos, NetWorld los devuelve.
+		_down_left = COOP_DOWN_TIME
+		EventBus.toast_message.emit("Caíste. Te levantas en la entrada en %d s" % int(COOP_DOWN_TIME), Color("#FF8C42"))
+		return
+	_reset_after_death()
+	EventBus.toast_message.emit("¡Caíste! Resurgiste en Petrichor", Color("#FF8C42"))
+	EventBus.zone_transition_requested.emit("hub", "respawn")
+
+
+func _reset_after_death() -> void:
 	GameState.full_heal()
 	_invuln_timer = 1.0
 	_hurt_timer = 0.0
 	_idle_time = 0.0
-	EventBus.toast_message.emit("¡Caíste! Resurgiste en Petrichor", Color("#FF8C42"))
-	EventBus.zone_transition_requested.emit("hub", "respawn")
+	_death_timer = 0.0
+	_down_left = 0.0
 	_respawning = false
+
+
+## Fuera de combate, desde el golpe mortal hasta levantarse.
+func is_down() -> bool:
+	return _respawning
+
+
+func revive(at: Vector2) -> void:
+	global_position = at
+	_reset_after_death()
+	_invuln_timer = 2.0
+
+
+## Lo que un compañero necesita para dibujarme; el orden lo define RemotePlayer.
+func net_pose() -> PackedFloat32Array:
+	var flags: int = 0
+	for f: Array in [
+		[_sprite.flip_h, RemotePlayer.F_FLIP], [is_stealthed(), RemotePlayer.F_HIDDEN], [_respawning, RemotePlayer.F_DOWN],
+		[_whirlwind_timer > 0.0, RemotePlayer.F_WHIRL], [_warcry_timer > 0.0, RemotePlayer.F_WARCRY],
+		[GameState.current_shield > 0.0, RemotePlayer.F_SHIELD], [_dash_timer > 0.0 or _forced_time > 0.0, RemotePlayer.F_DASH],
+		[_whirlwind_pull, RemotePlayer.F_PULL], [_main_hand_sprite.z_index == 0, RemotePlayer.F_MAIN_BEHIND],
+	]:
+		if bool(f[0]):
+			flags |= int(f[1])
+	var m: Color = _sprite.modulate
+	var out := PackedFloat32Array([
+		global_position.x, global_position.y, float(_anim_frames.keys().find(_shown_anim)), float(_shown_frame), float(flags),
+		_sprite.position.x, _sprite.position.y, _sprite.rotation, _sprite.scale.x, _sprite.scale.y, m.r, m.g, m.b, m.a,
+	])
+	for spr: Sprite2D in [_main_hand_sprite, _off_hand_sprite]:
+		out.append_array([spr.position.x, spr.position.y, spr.rotation, 1.0 if spr.flip_h else 0.0, spr.offset.x, spr.offset.y])
+	var max_hp: float = GameState.computed_stats.max_hp
+	out.append_array([_whirlwind_angle, _whirlwind_radius, 0.0 if _respawning else GameState.current_hp / maxf(1.0, max_hp)])
+	return out
 
 
 func _tick_cooldowns(delta: float) -> void:
@@ -748,7 +817,7 @@ func spawn_projectile(
 	is_crit: bool,
 	leech: float
 ) -> Projectile:
-	var proj: Projectile = PROJECTILE_SCENE.instantiate() as Projectile
+	var proj: Projectile = Projectile.new()
 	if proj == null:
 		return null
 	var wr: Node = _get_world_root()
@@ -767,6 +836,7 @@ func spawn_projectile(
 		var z: Variant = wr.call("get_current_zone")
 		if z is RefCounted:
 			proj.world_zone = z as RefCounted
+	NetFx.emit_shot(proj)
 	return proj
 
 

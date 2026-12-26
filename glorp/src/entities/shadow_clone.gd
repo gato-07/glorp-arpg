@@ -23,6 +23,8 @@ var _facing_left: bool = false
 var _moving: bool = false
 var _expired: bool = false
 var _has_texture: bool = false
+## Distinto de 0: es el de ese compañero y aquí solo se dibuja.
+var ghost_of: int = 0
 var _split_from: Vector2 = Vector2.INF
 var _guardian: bool = false
 var _slashes: int = 0
@@ -34,9 +36,11 @@ var _attack_frames: Array[Texture2D] = []
 
 
 func _ready() -> void:
-	add_to_group("shadow_clones")
+	if ghost_of == 0:
+		add_to_group("shadow_clones")
+		_orbit_speed = 1.9 if (get_instance_id() & 1) == 0 else -1.9
+		Net.ghosts.track(self)
 	_orbit_angle = randf_range(0.0, TAU)
-	_orbit_speed = 1.9 if (get_instance_id() & 1) == 0 else -1.9
 	_ensure_nodes()
 	_load_frames()
 	_update_animation()
@@ -89,7 +93,8 @@ func _ensure_nodes() -> void:
 
 func _load_anim_list(anim_name: String) -> Array[Texture2D]:
 	var result: Array[Texture2D] = []
-	var raw: Array = PixelArtFactory.get_shadow_frames(GameState.appearance, anim_name)
+	var remote: RemotePlayer = Net.remote(ghost_of) if ghost_of != 0 else null
+	var raw: Array = PixelArtFactory.get_shadow_frames(remote.appearance() if remote != null else GameState.appearance, anim_name)
 	for f: Variant in raw:
 		if f is Texture2D:
 			result.append(f as Texture2D)
@@ -108,7 +113,19 @@ func _load_frames() -> void:
 		_sprite.position = Vector2(0.0, -float(tex.get_height()) * 0.5 + 2.0)
 
 
+func _ghost_step(delta: float) -> void:
+	_anim_time += delta
+	_remaining -= delta
+	_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
+	_lunge_offset = _lunge_offset.lerp(Vector2.ZERO, clampf(delta * 14.0, 0.0, 1.0))
+	_update_animation()
+	queue_redraw()
+
+
 func _physics_process(delta: float) -> void:
+	if ghost_of != 0:
+		_ghost_step(delta)
+		return
 	if _expired:
 		return
 

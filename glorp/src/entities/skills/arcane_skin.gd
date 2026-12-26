@@ -58,6 +58,8 @@ func _on_body(body: Node2D) -> void:
 		return
 	_hits += 1
 	_just_hit = true
+	if _proj.ghost:
+		return
 	var fx: Dictionary = {"mastered": mastered, "dir": _heading(), "radius": 26.0}
 	VfxArcane.play(self, {"hammer": "hammer_hit", "lance": "lance_hit"}.get(kind, "bolt_hit") as String, global_position, fx)
 	VfxArcane.shake(self, 1.6 if kind == "hammer" else 0.8)
@@ -73,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	global_rotation = 0.0
 	_age += delta
 	if _proj.is_queued_for_deletion():
-		if not _just_hit:
+		if not _just_hit and not _proj.ghost:
 			VfxArcane.play(self, "fizzle", global_position, {"colors": _colors()})
 		set_physics_process(false)
 		return

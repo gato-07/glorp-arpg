@@ -180,6 +180,11 @@ func _draw() -> void:
 		draw_rect(Rect2(pl_pos.x - 1.0, pl_pos.y - 1.0, 3.0, 3.0), Color("#6CFF6E"), true)
 		draw_rect(Rect2(pl_pos.x, pl_pos.y, 1.0, 1.0), Color("#FFFDF0"), true)
 
+	for ally: Dictionary in Net.allies():
+		var spot: Vector2 = _pinned(_tile_center(origin_x, origin_y, zone_ref.world_to_tile(ally["pos"]), cell), inner)
+		draw_rect(Rect2(spot.x - 2.0, spot.y - 2.0, 5.0, 5.0), Color(0.02, 0.02, 0.04, 0.90), true)
+		draw_rect(Rect2(spot.x - 1.0, spot.y - 1.0, 3.0, 3.0), Color("#73737A") if ally["down"] else ally["color"], true)
+
 
 func _get_zone_width() -> int:
 	return zone_ref.width if zone_ref != null else 0

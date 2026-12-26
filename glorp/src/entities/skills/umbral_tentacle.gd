@@ -21,6 +21,11 @@ func _start() -> void:
 	UnderPaint.attach(self)
 
 
+func _ghost_step(delta: float) -> void:
+	_lash_anim = maxf(0.0, _lash_anim - delta)
+	_lash_cd -= delta
+
+
 func _step(delta: float) -> void:
 	_lash_anim = maxf(0.0, _lash_anim - delta)
 	_lash_cd -= delta

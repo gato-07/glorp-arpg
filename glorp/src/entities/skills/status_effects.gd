@@ -28,11 +28,64 @@ func _init(p_owner: Node2D, p_is_boss: bool = false) -> void:
 	is_boss = p_is_boss
 
 
+## En un invitado el estado se muestra aquí, pero quien lo sufre es el enemigo del anfitrión.
+func _forward(kind: String, args: Array) -> void:
+	if _owner.get("puppet") == true:
+		Net.world.send_status(_owner, kind, args)
+
+
+## Estado que pide un invitado; los datos no son de fiar. Devuelve false si no valen.
+static func apply_remote(to: StatusEffects, kind: String, args: Array) -> bool:
+	for i: int in range(args.size()):
+		if not (args[i] is float or args[i] is int or (i == 0 and args[i] is String)) or args[i] is float and not is_finite(args[i]):
+			return false
+	if args.is_empty() or (args[0] is String) != (kind == "dot"):
+		return false
+	match kind:
+		"slow":
+			if args.size() == 2:
+				to.apply_slow(clampf(args[0], 0.0, 0.85), clampf(args[1], 0.0, 10.0))
+				return true
+		"freeze":
+			if args.size() == 1:
+				to.apply_freeze(clampf(args[0], 0.0, 5.0))
+				return true
+		"dot":
+			if args.size() == 6 and DOT_COLORS.has(args[0]):
+				to.apply_dot(args[0], clampf(args[1], 0.0, NetWorld.MAX_HIT), clampf(args[2], 0.0, 20.0), clampi(args[3], 0, GameEnums.DamageType.size() - 1), clampi(args[4], 1, 10), clampi(args[5], 0, 10))
+				return true
+	return false
+
+
+## Lo que otro jugador le hizo a esta marioneta, según el anfitrión: solo se ve, no hiere.
+func mirror(slowed: bool, frozen: bool, dot_bits: int) -> void:
+	if slowed and slow_time < 0.15:
+		slow_time = 0.15
+		slow_amount = maxf(slow_amount, 0.2)
+	if frozen:
+		freeze_time = maxf(freeze_time, 0.15)
+	var ids: Array = DOT_COLORS.keys()
+	for i: int in range(ids.size()):
+		if dot_bits & (1 << i) != 0 and not dots.has(ids[i]):
+			dots[ids[i]] = {"dps": 0.0, "time": 0.2, "tick": TICK, "type": 0, "stacks": 1, "spread": 0}
+
+
+func dot_bits() -> int:
+	var bits: int = 0
+	var ids: Array = DOT_COLORS.keys()
+	for i: int in range(ids.size()):
+		if dots.has(ids[i]):
+			bits |= 1 << i
+	return bits
+
+
 func apply_slow(amount: float, duration: float) -> void:
+	_forward("slow", [amount, duration])
 	_set_slow(amount * (BOSS_SLOW_FACTOR if is_boss else 1.0), duration)
 
 
 func apply_freeze(duration: float) -> void:
+	_forward("freeze", [duration])
 	if is_boss:
 		_set_slow(BOSS_FREEZE_SLOW, duration)
 	else:
@@ -47,6 +100,7 @@ func _set_slow(amount: float, duration: float) -> void:
 
 ## Reaplicar refresca la duración; cada pila añade su dps hasta max_stacks.
 func apply_dot(id: String, dps: float, duration: float, dmg_type: int, max_stacks: int = 1, spread: int = 0) -> void:
+	_forward("dot", [id, dps, duration, dmg_type, max_stacks, spread])
 	var cur: Dictionary = dots.get(id, {}) as Dictionary
 	if cur.is_empty():
 		dots[id] = {"dps": dps, "time": duration, "tick": TICK, "type": dmg_type, "stacks": 1, "spread": spread}

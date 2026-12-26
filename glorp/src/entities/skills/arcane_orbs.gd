@@ -11,6 +11,11 @@ var _time: float = 0.0
 ## Maestría: 0..1, cuánto se ha abierto la órbita tras lanzar una habilidad.
 var _flare: float = 0.0
 var _hit_until: Dictionary = {}
+var _count: int = 0
+var _mastered: bool = false
+## Distinto de 0: son los de ese compañero y aquí solo se dibujan.
+var ghost_of: int = 0
+var _tracked: bool = false
 
 
 func orb_offset(i: int, count: int, lag: float = 0.0) -> Vector2:
@@ -25,10 +30,23 @@ func _flaring() -> bool:
 
 
 func _physics_process(delta: float) -> void:
-	var count: int = GameState.get_tag_rank("arcane_orbs")
+	if ghost_of != 0:
+		_time += delta * (1.0 + _flare)
+		queue_redraw()
+		return
+	_count = GameState.get_tag_rank("arcane_orbs")
+	_mastered = GameState.is_mastered("mage_orbs")
+	var count: int = _count
 	visible = count > 0
 	if count <= 0:
+		if _tracked:
+			_tracked = false
+			Net.ghosts.untrack(self)
 		return
+	if _tracked != Net.ghosts.active():
+		_tracked = not _tracked
+		if _tracked:
+			Net.ghosts.track(self)
 	var open: bool = _flaring()
 	_flare = move_toward(_flare, 1.0 if open else 0.0, delta * 6.0)
 	_time += delta * (2.0 if open else 1.0)
@@ -48,8 +66,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var count: int = GameState.get_tag_rank("arcane_orbs")
-	var mastered: bool = GameState.is_mastered("mage_orbs")
+	var count: int = _count
+	var mastered: bool = _mastered
 	var step: float = floorf(_time * 20.0)
 	for i: int in range(count):
 		for k: int in range(6, 0, -1):

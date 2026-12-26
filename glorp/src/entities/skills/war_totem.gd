@@ -19,6 +19,10 @@ func _start() -> void:
 	add_to_group("war_totems")
 
 
+func _ghost_step(delta: float) -> void:
+	_stomp_in -= delta
+
+
 func _step(delta: float) -> void:
 	if not _landed and elapsed >= DROP_TIME:
 		_landed = true

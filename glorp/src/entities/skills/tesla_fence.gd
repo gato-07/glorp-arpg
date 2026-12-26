@@ -30,6 +30,10 @@ func end_b() -> Vector2:
 	return global_position + half
 
 
+func _ghost_step(delta: float) -> void:
+	_flare = maxf(0.0, _flare - delta)
+
+
 func _step(delta: float) -> void:
 	_zap_sfx = maxf(0.0, _zap_sfx - delta)
 	_flare = maxf(0.0, _flare - delta)

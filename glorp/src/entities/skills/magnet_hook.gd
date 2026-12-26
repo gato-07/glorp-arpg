@@ -123,7 +123,7 @@ func _pull_player(player: Player, to: Vector2) -> void:
 
 
 func _draw() -> void:
-	var player: Player = player_node()
+	var player: Node2D = owner_node()
 	if player == null:
 		return
 	var from: Vector2 = to_local(player.global_position) + Vector2(0.0, -8.0)

@@ -27,6 +27,10 @@ func _hold() -> void:
 		player.passives.guard = self
 
 
+func _ghost_step(delta: float) -> void:
+	_flash = maxf(0.0, _flash - delta * 4.0)
+
+
 func _step(delta: float) -> void:
 	_flash = maxf(0.0, _flash - delta * 4.0)
 	_hold()

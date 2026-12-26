@@ -3,7 +3,6 @@ extends CharacterBody2D
 
 signal died(enemy: Enemy, world_pos: Vector2)
 
-const PROJECTILE_SCENE: PackedScene = preload("res://src/entities/projectile.tscn")
 const SPAWN_TIME: float = 0.42
 const HURT_TIME: float = 0.18
 ## El mordisco del reptador no tiene aviso propio: se agazapa mientras termina su recarga.
@@ -25,6 +24,8 @@ const SENTINEL_TURN: float = 1.7
 const GUARD_ARC: float = 1.05
 const GUARD_MULT: float = 0.25
 const OPEN_MULT: float = 1.25
+## Orden de _state en las fotos de la sala.
+const NET_STATES: Array[String] = ["", "swim", "wind", "air", "flop", "guard", "strike", "open"]
 
 var enemy_type: String = "spore_crawler"
 var is_champion: bool = false
@@ -68,6 +69,21 @@ var _configured: bool = false
 var _status_drawn: bool = false
 var _has_texture: bool = false
 var status: StatusEffects = StatusEffects.new(self)
+
+## Número en la sala (0 = sin sala). Una marioneta es el reflejo, en un invitado, del enemigo que
+## simula el anfitrión: no piensa ni muere por su cuenta.
+var net_id: int = 0
+var puppet: bool = false
+## Quién dio el último golpe: a él le tocan los efectos de matar.
+var net_last_hitter: int = 1
+var _target: Node2D = null
+var _anim_names: Array = []
+var _shown_anim: String = "idle"
+var _shown_frame: int = 0
+var _glide: Glide = null
+var _glow: float = 0.0
+## Marioneta que este jugador ya dio por muerta, a la espera de que el anfitrión lo confirme.
+var _doomed: float = 0.0
 
 var _sprite: Sprite2D = null
 var _collision: CollisionShape2D = null
@@ -187,6 +203,7 @@ func _apply_visuals() -> void:
 	for anim: String in CreatureArt.anims_of(enemy_type):
 		_anims["act" if anim == "cast" or anim == "attack" else anim] = PixelArtFactory.get_animation_frames(enemy_type, anim)
 
+	_anim_names = _anims.keys()
 	_has_texture = not (_anims["idle"] as Array).is_empty()
 	if _has_texture:
 		_show_frame("idle", 0)
@@ -199,8 +216,15 @@ func _base_tint() -> Color:
 	return Color(0.75, 0.90, 1.18, 1.0) if is_champion else Color.WHITE
 
 
+func _charge_tint(charge: float) -> Color:
+	var hot: Color = Color(1.6, 0.75, 2.0, 1.0) if enemy_type == "void_acolyte" else Color(0.7, 2.0, 2.0, 1.0)
+	return _base_tint().lerp(hot, charge)
+
+
 func _show_frame(anim: String, idx: int) -> void:
 	var frames: Array = _anims[anim] as Array
+	_shown_anim = anim
+	_shown_frame = idx
 	var tex: Texture2D = frames[clampi(idx, 0, frames.size() - 1)] as Texture2D
 	if _sprite.texture != tex:
 		_sprite.texture = tex
@@ -229,7 +253,11 @@ func _animate(delta: float, move_ratio: float) -> void:
 		_show_frame("walk", int(_walk_phase * 8.0))
 	else:
 		_show_frame("idle", int(_anim_time * CreatureArt.loop_fps(enemy_type, false)) % 8)
+	_pose_sprite(delta)
 
+
+# Aplastado, retroceso, inclinación y aparición, sea cual sea el cuadro.
+func _pose_sprite(delta: float) -> void:
 	_squash = _squash.lerp(Vector2.ONE, clampf(delta * 13.0, 0.0, 1.0))
 	_recoil = _recoil.move_toward(Vector2.ZERO, delta * 38.0)
 	var pop := Vector2.ONE
@@ -318,6 +346,9 @@ func _draw() -> void:
 func _physics_process(delta: float) -> void:
 	if _dead:
 		return
+	if puppet:
+		_puppet_step(delta)
+		return
 	if status.any_active():
 		status.tick(delta)
 		if _dead:
@@ -358,8 +389,7 @@ func _physics_process(delta: float) -> void:
 		_windup_timer -= delta
 		if _sprite != null and _flash_timer <= 0.0:
 			# El destello crece con la carga: se lee cuánto falta para el disparo
-			var hot: Color = Color(1.6, 0.75, 2.0, 1.0) if enemy_type == "void_acolyte" else Color(0.7, 2.0, 2.0, 1.0)
-			_sprite.modulate = _base_tint().lerp(hot, clampf(1.15 - _windup_timer / _windup_total, 0.0, 1.0))
+			_sprite.modulate = _charge_tint(clampf(1.15 - _windup_timer / _windup_total, 0.0, 1.0))
 		_animate(delta, 0.0)
 		velocity = _knockback
 		move_and_slide()
@@ -372,7 +402,8 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	var player_node: Node2D = get_tree().get_first_node_in_group("player") as Node2D
+	_target = Targets.pick(self, _target)
+	var player_node: Node2D = _target
 	if player_node == null:
 		velocity = _knockback
 		move_and_slide()
@@ -444,6 +475,7 @@ func _tell(at: Vector2, radius: float, fuse: float, color: Color, extra: Diction
 		_layer = HazardLayer.new()
 		add_child(_layer)
 	_layer.add(at, radius, fuse, attack_damage, attack_type, color, extra)
+	Net.world.foe_event(self, "hazard", [at, radius, fuse, attack_damage, attack_type, color, extra])
 
 
 func _enter(state: String, duration: float) -> void:
@@ -456,13 +488,9 @@ func _enter(state: String, duration: float) -> void:
 func _state_step(delta: float, time_scale: float) -> void:
 	_state_time = maxf(0.0, _state_time - delta)
 	_block_timer = maxf(0.0, _block_timer - delta)
-	var player_node: Node2D = get_tree().get_first_node_in_group("player") as Node2D
-	if _layer != null:
-		for h: Dictionary in _layer.advance(delta, player_node):
-			var wr: Node = get_tree().get_first_node_in_group("world_root")
-			if wr != null and wr.has_method("add_shake"):
-				wr.call("add_shake", 1.6)
-			SoundManager.play_sfx("tesla_zap" if enemy_type == "volt_leech" else "slam", 0.12, -10.0)
+	_target = Targets.pick(self, _target)
+	var player_node: Node2D = _target
+	_step_hazards(delta)
 	var to_player: Vector2 = player_node.global_position - global_position if player_node != null else Vector2.ZERO
 	var dist: float = to_player.length() if player_node != null else INF
 	var dir: Vector2 = to_player / dist if dist > 0.001 and dist < INF else Vector2.RIGHT
@@ -477,6 +505,17 @@ func _state_step(delta: float, time_scale: float) -> void:
 		move_and_slide()
 	_animate(delta, move_dir.length())
 	queue_redraw()
+
+
+# Cada equipo juzga si el golpe del suelo alcanza a su propio jugador.
+func _step_hazards(delta: float) -> void:
+	if _layer == null:
+		return
+	for h: Dictionary in _layer.advance(delta, Targets.local(get_tree())):
+		var wr: Node = get_tree().get_first_node_in_group("world_root")
+		if wr != null and wr.has_method("add_shake"):
+			wr.call("add_shake", 1.6)
+		SoundManager.play_sfx("tesla_zap" if enemy_type == "volt_leech" else "slam", 0.12, -10.0)
 
 
 func _leech_step(dir: Vector2, dist: float, hunting: bool, player_node: Node2D) -> Vector2:
@@ -576,6 +615,7 @@ func dismiss() -> void:
 	if _dead:
 		return
 	_dead = true
+	Net.world.foe_dismissed(self)
 	var wr: Node = get_tree().get_first_node_in_group("world_root")
 	if wr != null and wr.has_method("spawn_death_fx"):
 		wr.call("spawn_death_fx", enemy_type, global_position + Vector2(0.0, -6.0), GameEnums.damage_type_color(attack_type), Vector2.ZERO, false)
@@ -589,41 +629,11 @@ func _start_release(duration: float) -> void:
 
 
 func _fire_projectile(dir: Vector2) -> void:
-	var proj: Projectile = PROJECTILE_SCENE.instantiate() as Projectile
-	if proj == null:
+	var wr: WorldRoot = get_tree().get_first_node_in_group("world_root") as WorldRoot
+	if wr == null:
 		return
-	var parent_layer: Node = _get_effects_layer()
-	if parent_layer == null:
-		proj.queue_free()
-		return
-	parent_layer.add_child(proj)
-	var sprite_id: String = "proj_void" if enemy_type == "void_acolyte" else "proj_tech"
-	var speed: float = 112.0 if enemy_type == "void_acolyte" else 156.0
-	proj.setup(
-		global_position + Vector2(0.0, -6.0),
-		dir,
-		speed,
-		attack_damage,
-		attack_type,
-		false,
-		sprite_id,
-		1.8,
-		false
-	)
-	var wr: Node = get_tree().get_first_node_in_group("world_root")
-	if wr != null and wr.has_method("get_current_zone"):
-		var z: Variant = wr.call("get_current_zone")
-		if z is RefCounted:
-			proj.world_zone = z as RefCounted
-
-
-func _get_effects_layer() -> Node:
-	var wr: Node = get_tree().get_first_node_in_group("world_root")
-	if wr != null and wr.has_method("get_effects_layer"):
-		var layer: Variant = wr.call("get_effects_layer")
-		if layer is Node:
-			return layer as Node
-	return get_parent()
+	var is_void: bool = enemy_type == "void_acolyte"
+	wr.spawn_foe_projectile(global_position + Vector2(0.0, -6.0), dir, 112.0 if is_void else 156.0, attack_damage, attack_type, "proj_void" if is_void else "proj_tech", 1.8)
 
 
 func take_damage(amount: float, damage_type: int, is_crit: bool = false, source: int = PlayerPassives.SRC_DIRECT) -> float:
@@ -638,14 +648,11 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 	var player_node: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 	var guard: float = _guard_mult(source, player_node)
 	var blocked: bool = guard < 1.0
+	var executed: bool = false
 	var final_dmg: float = maxf(1.0, amount * guard)
+	net_last_hitter = Net.my_id()
 	hp = maxf(0.0, hp - final_dmg)
-	if blocked:
-		_block_timer = 0.18
-	else:
-		_flash_timer = 0.11
-		_hurt_timer = HURT_TIME
-	_squash = Vector2(1.26, 0.76) if is_crit else Vector2(1.16, 0.85)
+	_react(is_crit, blocked)
 	SoundManager.play_sfx("crit" if is_crit else "hit", 0.12, -13.0 if blocked else -8.5)
 
 	if player_node != null:
@@ -660,21 +667,37 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 		passives.on_hit_landed(is_crit, source)
 		if hp > 0.0 and hp <= max_hp * PlayerPassives.execute_threshold():
 			hp = 0.0
+			executed = true
 			EventBus.floating_text_requested.emit(global_position + Vector2(0.0, -26.0), "¡Segado!", Color("#FF63A5"))
 		if hp > 0.0:
 			passives.after_hit(self, final_dmg, damage_type, is_crit, source)
 	queue_redraw()
-	if hp <= 0.0:
+	if puppet:
+		Net.world.send_hit(self, max_hp * 2.0 if executed else final_dmg, damage_type, is_crit, blocked)
+		if hp <= 0.0:
+			_expect_death(passives)
+	elif hp <= 0.0:
 		_die()
 	return final_dmg
+
+
+func _react(is_crit: bool, blocked: bool) -> void:
+	if blocked:
+		_block_timer = 0.18
+	else:
+		_flash_timer = 0.11
+		_hurt_timer = HURT_TIME
+	_squash = Vector2(1.26, 0.76) if is_crit else Vector2(1.16, 0.85)
 
 
 ## Daño en el tiempo: sin empuje, sin crítico y sin activar efectos de golpe.
 func take_dot_damage(amount: float, _damage_type: int, color: Color) -> void:
 	if _dead or amount <= 0.0:
 		return
-	hp = maxf(0.0, hp - amount)
 	_show_damage(amount, color, false)
+	if puppet:
+		return # la vida la lleva el anfitrión
+	hp = maxf(0.0, hp - amount)
 	queue_redraw()
 	if hp <= 0.0:
 		_die()
@@ -693,18 +716,142 @@ func _die() -> void:
 	if _dead:
 		return
 	_dead = true
+	Net.world.foe_died(self, net_last_hitter, global_position, _knockback.normalized())
+	_fall(net_last_hitter == Net.my_id())
+
+
+# Lo que cada equipo hace al morir: experiencia y botín para todos; los efectos de matar, solo
+# para quien dio el último golpe.
+func _fall(mine: bool) -> void:
 	var death_pos: Vector2 = global_position
 	SoundManager.play_sfx("die_" + enemy_type, 0.14, -4.5)
 	if is_champion:
 		SoundManager.play_sfx("die_champion", 0.06, -4.0)
 	GameState.gain_xp(xp_reward)
-	EventBus.enemy_killed_by_player.emit(death_pos)
-	var passives: PlayerPassives = PlayerPassives.of(get_tree())
-	if passives != null:
-		passives.on_kill(self)
+	if mine:
+		EventBus.enemy_killed_by_player.emit(death_pos)
+		var passives: PlayerPassives = PlayerPassives.of(get_tree())
+		if passives != null and _doomed <= 0.0:
+			passives.on_kill(self)
 	var wr: Node = get_tree().get_first_node_in_group("world_root")
 	if wr != null and wr.has_method("spawn_death_fx"):
 		var burst_col: Color = Color("#4DA3FF") if is_champion else GameEnums.damage_type_color(attack_type)
 		wr.call("spawn_death_fx", enemy_type, death_pos + Vector2(0.0, -6.0), burst_col, _knockback.normalized(), is_champion)
 	died.emit(self, death_pos)
 	queue_free()
+
+
+# --- Sala: marioneta y golpes ajenos -----------------------------------------------------
+
+## Foto para los invitados (NetWorld.SNAP_BYTES bytes).
+func net_write(buf: StreamPeerBuffer) -> void:
+	buf.put_u32(net_id)
+	buf.put_16(clampi(roundi(global_position.x * 8.0), -32768, 32767))
+	buf.put_16(clampi(roundi(global_position.y * 8.0), -32768, 32767))
+	buf.put_u8(maxi(0, _anim_names.find(_shown_anim)))
+	buf.put_u8(clampi(_shown_frame, 0, 255))
+	buf.put_u8((1 if _sprite.flip_h else 0) | (2 if status.slow_time > 0.0 else 0) | (4 if status.is_frozen() else 0) | (status.dot_bits() << 3))
+	buf.put_u16(ceili(clampf(hp / maxf(1.0, max_hp), 0.0, 1.0) * 65535.0))
+	buf.put_u8(clampi(roundi(_height * 4.0), 0, 255))
+	buf.put_u8(roundi(fposmod(_guard_dir.angle(), TAU) / TAU * 255.0))
+	var charge: float = 1.15 - _windup_timer / _windup_total if _windup_timer > 0.0 else 0.0
+	buf.put_u8((NET_STATES.find(_state) << 4) | roundi(clampf(charge, 0.0, 1.0) * 15.0))
+
+
+## buf llega justo detrás del número.
+func net_read(buf: StreamPeerBuffer) -> void:
+	var at := Vector2(float(buf.get_16()), float(buf.get_16())) / 8.0
+	if _glide == null:
+		_glide = Glide.new()
+	_glide.push(at)
+	if process_mode == Node.PROCESS_MODE_DISABLED:
+		global_position = _glide.at # dormido no se anima, pero tiene que poder despertar donde está
+	var anim: int = buf.get_u8()
+	var frame: int = buf.get_u8()
+	if _has_texture and anim < _anim_names.size():
+		_show_frame(_anim_names[anim], frame)
+	var bits: int = buf.get_u8()
+	_sprite.flip_h = (bits & 1) != 0
+	status.mirror((bits & 2) != 0, (bits & 4) != 0, bits >> 3)
+	var life: float = float(buf.get_u16()) / 65535.0 * max_hp
+	if _doomed <= 0.0:
+		hp = life
+	_height = float(buf.get_u8()) / 4.0
+	_guard_dir = Vector2.from_angle(float(buf.get_u8()) / 255.0 * TAU)
+	var tail: int = buf.get_u8()
+	_state = NET_STATES[mini(tail >> 4, NET_STATES.size() - 1)]
+	_glow = float(tail & 15) / 15.0
+
+
+func _puppet_step(delta: float) -> void:
+	if status.any_active():
+		status.tick(delta)
+	_sprite.self_modulate = status.tint()
+	_doomed = maxf(0.0, _doomed - delta)
+	_anim_time += delta
+	_flash_timer = maxf(0.0, _flash_timer - delta)
+	_block_timer = maxf(0.0, _block_timer - delta)
+	_spawn_timer = maxf(0.0, _spawn_timer - delta)
+	if _flash_timer > 0.0:
+		_sprite.modulate = Color(2.5, 2.5, 2.5)
+	else:
+		_sprite.modulate = _charge_tint(_glow) if _glow > 0.0 else _base_tint()
+	if _glide != null:
+		global_position = _glide.step(delta)
+		velocity = _glide.velocity
+	_step_hazards(delta * status.time_scale())
+	_pose_sprite(delta)
+	queue_redraw()
+	# Las habilidades empujan escribiendo _knockback: aquí ese empujón viaja al anfitrión.
+	if _knockback != Vector2.ZERO:
+		Net.world.send_push(self, _knockback)
+		_knockback = Vector2.ZERO
+
+
+## Aviso del anfitrión sobre este enemigo.
+func net_event(kind: String, args: Array) -> void:
+	if kind == "hazard":
+		if _layer == null:
+			_layer = HazardLayer.new()
+			add_child(_layer)
+		_layer.add.callv(args)
+
+
+# Este jugador cree haberlo matado: sus efectos de matar salen ya, sin esperar al anfitrión.
+func _expect_death(passives: PlayerPassives) -> void:
+	if _doomed <= 0.0 and passives != null:
+		_doomed = 0.5
+		passives.on_kill(self)
+
+
+## El anfitrión confirma la muerte.
+func net_die(mine: bool, at: Vector2, push: Vector2) -> void:
+	if _dead:
+		return
+	_dead = true
+	global_position = at
+	_knockback = push
+	_fall(mine)
+
+
+## Golpe de un invitado, ya calculado con sus pasivas.
+func net_take_hit(amount: float, _damage_type: int, is_crit: bool, blocked: bool, peer_id: int) -> void:
+	if _dead:
+		return
+	net_last_hitter = peer_id
+	hp = maxf(0.0, hp - amount)
+	_react(is_crit, blocked)
+	queue_redraw()
+	if hp <= 0.0:
+		_die()
+
+
+## Traslado instantáneo (Permuta Sombría). El destino debe ser suelo firme.
+func net_place(at: Vector2) -> void:
+	global_position = at
+	reset_physics_interpolation()
+	if puppet:
+		if _glide != null:
+			_glide.at = Vector2.INF
+			_glide.push(at)
+		Net.world.send_place(self, at)

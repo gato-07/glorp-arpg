@@ -28,6 +28,10 @@ var _configured: bool = false
 var _has_texture: bool = false
 var world_zone: RefCounted = null
 var hit_source: int = PlayerPassives.SRC_DIRECT
+## Número de disparo en la sala (0 = sin anunciar).
+var net_shot: int = 0
+## El disparo de un compañero: vuela y se apaga igual, pero no hace nada a nadie.
+var ghost: bool = false
 
 
 func _ready() -> void:
@@ -105,6 +109,33 @@ func configure_boomerang(owner_node: Node2D, return_after: float = 0.38) -> void
 	_spin_speed = 16.0
 	rotation = 0.0
 	_lifetime = maxf(_lifetime, return_after * 3.5 + 0.6)
+
+
+## Lo que necesita un compañero para verlo volar. El orden lo valida NetFx.
+func net_write() -> Array:
+	return [net_shot, global_position, _dir, _speed, _damage_type, _sprite_id, _lifetime, _piercing]
+
+
+## Lo que se le añade justo después de lanzarlo: vuelta de boomerang y piel arcana.
+func net_write_extras() -> Array:
+	var kind: String = ""
+	var skilled: bool = false
+	for child: Node in get_children():
+		if child is ArcaneSkin:
+			kind = (child as ArcaneSkin).kind
+			skilled = (child as ArcaneSkin).mastered
+	return [_return_after if _is_boomerang else -1.0, kind, skilled]
+
+
+func net_read(a: Array, thrower: Node2D) -> void:
+	ghost = true
+	net_shot = a[0]
+	setup(a[1], a[2], 100.0, 0.0, a[4], true, a[5], 1.0, a[7])
+	if a[8] >= 0.0:
+		configure_boomerang(thrower)
+		_return_after = a[8]
+	_speed = clampf(a[3], 1.0, 1200.0)
+	_lifetime = clampf(a[6], 0.05, 6.0)
 
 
 func _ensure_nodes() -> void:
@@ -263,6 +294,10 @@ func _on_body_entered(body: Node2D) -> void:
 	if _from_player:
 		if body.is_in_group("enemies") and body.has_method("take_damage"):
 			_hit_ids[bid] = true
+			if ghost:
+				if not _piercing:
+					queue_free()
+				return
 			var dealt: float = float(body.call("take_damage", _damage, _damage_type, _is_crit, hit_source))
 			if _life_leech > 0.0 and dealt > 0.0:
 				var player_node: Node = get_tree().get_first_node_in_group("player")

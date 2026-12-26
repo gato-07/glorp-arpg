@@ -27,6 +27,7 @@ var dispenser_tile: Vector2i = Vector2i(-1, -1)
 var merchant_tile: Vector2i = Vector2i(-1, -1)
 var trainer_tile: Vector2i = Vector2i(-1, -1)
 var codex_tile: Vector2i = Vector2i(-1, -1)
+var room_tile: Vector2i = Vector2i(-1, -1)
 var portals: Array[Dictionary] = []
 var enemy_packs: Array[Dictionary] = []
 var chests: Array[Vector2i] = []

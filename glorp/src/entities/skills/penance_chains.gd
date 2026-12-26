@@ -14,6 +14,18 @@ var rehooks: int = 0
 var _bound: Dictionary = {}
 ## Tiempo desde el último reparto: las cadenas se tensan con cada uno.
 var _pulse: float = 1.0
+## Los encadenados en plano, para la red: x, y, nacimiento.
+var net_bound: PackedFloat32Array:
+	get:
+		var flat := PackedFloat32Array()
+		for id: int in _bound:
+			var d: Dictionary = _bound[id]
+			flat.append_array([d["pos"].x, d["pos"].y, d["born"]])
+		return flat
+	set(flat):
+		_bound.clear()
+		for i: int in range(0, flat.size() - 2, 3):
+			_bound[i] = {"pos": Vector2(flat[i], flat[i + 1]), "born": flat[i + 2]}
 
 
 func _start() -> void:
@@ -27,6 +39,10 @@ func bind(enemies: Array[Node2D]) -> void:
 
 func bound_count() -> int:
 	return _bound.size()
+
+
+func _ghost_step(delta: float) -> void:
+	_pulse += delta
 
 
 func _step(delta: float) -> void:
