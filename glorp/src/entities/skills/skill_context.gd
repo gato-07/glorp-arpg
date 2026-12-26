@@ -19,6 +19,12 @@ var aim: Vector2 = Vector2.RIGHT
 var cursor: Vector2 = Vector2.ZERO
 ## El handler puede ponerlo a true para que la habilidad quede lista de inmediato.
 var refresh_cooldown: bool = false
+## Segundos que el handler resta a la espera de este lanzamiento.
+var cooldown_cut: float = 0.0
+## Gesto del héroe (acción de HeroMotion), su duración y el aplastado inicial. "" = lo pone el handler.
+var pose: String = "cast"
+var pose_time: float = 0.26
+var pose_squash: Vector2 = Vector2(0.90, 1.16)
 
 
 func attr(key: String) -> float:

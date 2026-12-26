@@ -164,3 +164,36 @@ func get_first_consumable_slot() -> int:
 		if item != null and item.is_consumable():
 			return i
 	return -1
+
+
+## Junta pilas y ordena por tipo, ranura, rareza y nombre. El cinturón (0..3) no se toca.
+func sort_items(first: int = 4) -> void:
+	var items: Array[ItemInstance] = []
+	for i: int in range(first, CAPACITY):
+		var it: ItemInstance = slots[i] as ItemInstance
+		if it == null:
+			continue
+		for prev: ItemInstance in items:
+			if it.quantity <= 0:
+				break
+			if prev.can_stack_with(it):
+				var part: int = mini(it.quantity, prev.base_data.max_stack - prev.quantity)
+				prev.quantity += part
+				it.quantity -= part
+		if it.quantity > 0:
+			items.append(it)
+	items.sort_custom(func(a: ItemInstance, b: ItemInstance) -> bool:
+		if a.base_data.category != b.base_data.category:
+			return a.base_data.category < b.base_data.category
+		if a.is_equippable() and a.base_data.equip_slot != b.base_data.equip_slot:
+			return a.base_data.equip_slot < b.base_data.equip_slot
+		if a.rarity != b.rarity:
+			return a.rarity > b.rarity
+		if a.display_name != b.display_name:
+			return a.display_name < b.display_name
+		if a.quantity != b.quantity:
+			return a.quantity > b.quantity
+		return a.uid < b.uid
+	)
+	for i: int in range(first, CAPACITY):
+		slots[i] = items[i - first] if i - first < items.size() else null

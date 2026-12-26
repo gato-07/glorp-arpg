@@ -7,6 +7,9 @@ var display_name: String = ""
 var description: String = ""
 var icon_id: String = "skill_empty"
 
+## Mejora especial al llegar al rango máximo; "" si no tiene.
+var mastery_text: String = ""
+
 var is_active: bool = false
 var tier: int = 0
 var col: int = 1

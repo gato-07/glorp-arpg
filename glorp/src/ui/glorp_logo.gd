@@ -11,6 +11,7 @@ const GLOW_PAD: int = 12
 
 static var _tex: Texture2D = null
 static var _glow: Texture2D = null
+static var _shine: Texture2D = null
 static var _tips: Array[Vector2] = []
 
 var _t: float = 0.0
@@ -45,6 +46,7 @@ func _draw() -> void:
 	var pulse: float = 0.55 + 0.25 * sin(_t * 1.7)
 	draw_texture_rect(_glow, full.grow(float(GLOW_PAD) * CELL), false, Color(1.0, 1.0, 1.0, pulse))
 	draw_texture_rect(_tex, full, false)
+	_draw_shine()
 	# Gotas que se desprenden de las puntas
 	for i: int in range(_tips.size()):
 		var ph: float = fposmod(_t * 0.42 + float(i) * 0.37, 1.0)
@@ -56,6 +58,20 @@ func _draw() -> void:
 			var f: float = (ph - 0.55) / 0.45
 			var y: float = floorf((tip.y + f * f * 46.0) / CELL) * CELL
 			draw_rect(Rect2(tip.x - 1.0, y, CELL * 2.0, CELL * 2.0), Color(0.36, 0.95, 0.62, 1.0 - f))
+
+
+# Cada pocos segundos un reflejo recorre el metal en diagonal; la baba no lo devuelve.
+func _draw_shine() -> void:
+	var x: float = floorf(fposmod(_t, 6.0) * 150.0) - 40.0
+	if x > float(GW) + 40.0:
+		return
+	for y: int in range(GH):
+		var left: float = x - floorf(float(y) * 0.5)
+		for band: Vector2 in [Vector2(0.0, 7.0), Vector2(10.0, 2.0)]:
+			var a: float = maxf(0.0, left + band.x)
+			var b: float = minf(float(GW), left + band.x + band.y)
+			if b > a:
+				draw_texture_rect_region(_shine, Rect2(a * CELL, float(y) * CELL, (b - a) * CELL, CELL), Rect2(a, float(y), b - a, 1.0), Color(1.0, 1.0, 1.0, 0.62))
 
 
 static func _nib(mask: Dictionary, pts: Array, length: float = 8.5) -> void:
@@ -150,6 +166,11 @@ static func _build() -> void:
 	UiArt.outline(im, Color("#0b0710"))
 	UiArt.outline(im, Color("#0b0710"))
 	_tex = ImageTexture.create_from_image(im)
+	var metal_only: Image = UiArt.blank(GW, GH)
+	for p: Vector2i in m:
+		if not goo.has(p):
+			UiArt.px(metal_only, p.x, p.y, Color("#fffbe6"))
+	_shine = ImageTexture.create_from_image(metal_only)
 
 	_glow = _build_glow(im)
 

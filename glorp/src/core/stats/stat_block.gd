@@ -180,3 +180,20 @@ func get_summary_lines() -> Array[String]:
 	if res_tech != 0.0:
 		lines.append("+%.0f%% Res. Tech" % (res_tech * 100.0))
 	return lines
+
+
+## Solo guarda los campos distintos de cero.
+func to_dict() -> Dictionary:
+	var d: Dictionary = {}
+	for p: Dictionary in get_property_list():
+		if int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and float(get(p["name"])) != 0.0:
+			d[p["name"]] = get(p["name"])
+	return d
+
+
+static func from_dict(d: Dictionary) -> StatBlock:
+	var b := StatBlock.new()
+	for p: Dictionary in b.get_property_list():
+		if int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and d.has(p["name"]):
+			b.set(p["name"], int(d[p["name"]]) if int(p["type"]) == TYPE_INT else float(d[p["name"]]))
+	return b

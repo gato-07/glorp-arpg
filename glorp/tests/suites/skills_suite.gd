@@ -9,7 +9,12 @@ const NEW_IDS: Array[String] = [
 	"eng_mines", "eng_drone", "eng_plating", "eng_overclock",
 	"ninja_smoke", "ninja_rush", "ninja_venom", "ninja_evasion",
 	"orc_leap", "orc_totem", "orc_bleed", "orc_frenzy",
+	"cleric_guard", "cleric_chains", "cleric_chalice", "mage_blink", "mage_singularity", "mage_brittle",
+	"warlock_debt", "warlock_avatar", "warlock_misery", "eng_hook", "eng_fence", "eng_hive",
+	"ninja_swap", "ninja_thousand", "ninja_first_cut", "orc_fissure", "orc_undying", "orc_grudge",
 ]
+## No dañan por sí solas en los 3 s de la prueba general (se prueban aparte).
+const NO_PLAIN_DAMAGE: Array[String] = ["orc_totem", "ninja_smoke", "cleric_guard", "warlock_debt", "orc_undying", "eng_fence"]
 
 var _tree: SceneTree
 var _check: Callable
@@ -33,7 +38,6 @@ func run(tree: SceneTree, check: Callable) -> void:
 	Engine.physics_ticks_per_second = 480
 	seed(99)
 
-	_test_data()
 	_gs.start_new_run(4242)
 	_world = (load("res://src/world/world_root.tscn") as PackedScene).instantiate()
 	tree.root.add_child(_world)
@@ -41,6 +45,19 @@ func run(tree: SceneTree, check: Callable) -> void:
 	_player = tree.get_first_node_in_group("player") as Node2D
 	_base = _open_spot()
 
+	await _sections()
+
+	_world.queue_free()
+	await tree.process_frame
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = old_ticks
+	_gs.start_new_run(4242)
+
+
+## La tanda de maestría corre aparte (skills_mastery_suite) para ir en paralelo.
+func _sections() -> void:
+	_test_data()
+	_gs.start_new_run(4242)
 	await _test_every_active_casts()
 	await _test_cleric()
 	await _test_mage()
@@ -49,12 +66,6 @@ func run(tree: SceneTree, check: Callable) -> void:
 	await _test_ninja()
 	await _test_orc()
 	await _test_boss_and_cleanup()
-
-	_world.queue_free()
-	await tree.process_frame
-	Engine.time_scale = 1.0
-	Engine.physics_ticks_per_second = old_ticks
-	_gs.start_new_run(4242)
 
 
 # --- Utilidades -----------------------------------------------------------------
@@ -95,7 +106,7 @@ func _open_spot() -> Vector2:
 
 ## Escenario limpio con las habilidades indicadas {id: rango}.
 func _reset(ranks: Dictionary = {}) -> void:
-	for g: String in ["enemies", "skill_mines", "umbral_tentacles", "hornet_drones", "war_totems", "turrets"]:
+	for g: String in ["enemies", "skill_mines", "umbral_tentacles", "hornet_drones", "war_totems", "turrets", "tesla_fences", "void_avatars", "shadow_clones"]:
 		for n: Node in _tree.get_nodes_in_group(g):
 			n.queue_free()
 	_bus.zone_changed.emit("test", "test")
@@ -113,7 +124,7 @@ func _reset(ranks: Dictionary = {}) -> void:
 	_gs.current_mana = _gs.computed_stats.max_mana
 	_gs.current_shield = 0.0
 	_player.passives = (load("res://src/entities/skills/player_passives.gd") as GDScript).new(_player)
-	for i: int in range(5):
+	for i: int in range(8):
 		_player._cooldowns[i] = 0.0
 	_player._invuln_timer = 0.0
 	_player._stealth_timer = 0.0
@@ -154,7 +165,7 @@ func _test_data() -> void:
 	var art: GDScript = load("res://src/render/skill_icon_art.gd") as GDScript
 	var icons: Dictionary = {}
 	for t: Variant in _db.get_all_trees():
-		_ok(t.nodes.size() == 8, "%s tiene 8 nodos" % t.id)
+		_ok(t.nodes.size() == 11, "%s tiene 11 nodos" % t.id)
 		var cells: Dictionary = {}
 		for n: Variant in t.nodes:
 			var cell := Vector2i(n.tier, n.col)
@@ -172,12 +183,12 @@ func _test_data() -> void:
 		_ok(art.has_icon(n.icon_id), "%s tiene icono" % id)
 		if art.has_icon(n.icon_id):
 			icons[hash(art.build_icon(n.icon_id).get_data())] = true
-	_ok(icons.size() == NEW_IDS.size(), "los 24 iconos son distintos")
+	_ok(icons.size() == NEW_IDS.size(), "los iconos son distintos")
 	# Se puede completar cada árbol invirtiendo puntos de verdad.
 	for t: Variant in _db.get_all_trees():
 		_gs.start_new_run(4242)
 		_gs.skill_tree.unspent_skill_points = 99
-		for pass_i: int in range(4):
+		for pass_i: int in range(6):
 			for n: Variant in t.nodes:
 				while bool(_gs.skill_tree.can_invest(n.id).get("ok", false)):
 					_gs.invest_skill_point(n.id)
@@ -194,7 +205,7 @@ func _test_every_active_casts() -> void:
 		_ok(_cast(n.id), "%s se lanza y entra en espera" % n.id)
 		_ok(is_equal_approx(_gs.current_mana, mana - n.mana_cost), "%s cuesta su maná" % n.id)
 		await _secs(3.0)
-		if n.id != "orc_totem" and n.id != "ninja_smoke":
+		if not NO_PLAIN_DAMAGE.has(n.id):
 			_ok(_lost(near) + _lost(far) > 0.0, "%s hace daño" % n.id)
 
 
@@ -481,6 +492,18 @@ func _test_orc() -> void:
 	_ok(_player.passives.frenzy_stacks == 0, "Festín caduca a los 5s")
 
 
+func _entity_count() -> int:
+	var left: int = 0
+	var script: Script = load("res://src/entities/skills/skill_entity.gd") as Script
+	var stack: Array[Node] = [_world]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		var sc: Script = n.get_script() as Script
+		left += 1 if sc != null and sc.get_base_script() == script and not n.is_queued_for_deletion() else 0
+		stack.append_array(n.get_children())
+	return left
+
+
 func _test_boss_and_cleanup() -> void:
 	await _reset({"warlock_execute": 1, "orc_totem": 1, "eng_mines": 1, "eng_drone": 1, "mage_blizzard": 1})
 	var boss: Node2D = (load("res://src/entities/boss.tscn") as PackedScene).instantiate() as Node2D
@@ -499,6 +522,21 @@ func _test_boss_and_cleanup() -> void:
 	var hp: float = boss.hp
 	boss.take_damage(100.0, PHYS)
 	_ok(boss.hp > 0.0 and absf((hp - boss.hp) / healthy - 1.15) < 0.02, "Siega: +15%% a jefes heridos (%.3f)" % ((hp - boss.hp) / healthy))
+	# Las habilidades que mueven enemigos dejan quieto al jefe.
+	boss.hp = boss.max_hp
+	boss.set_physics_process(false)
+	_player.global_position = _base
+	boss.global_position = _base + Vector2(80.0, 0.0)
+	for id: String in ["ninja_swap", "eng_hook", "mage_singularity"]:
+		_player.global_position = _base
+		_gs.current_mana = 200.0
+		_cast(id)
+		await _secs(0.8)
+		_ok(boss.global_position.distance_to(_base + Vector2(80.0, 0.0)) < 1.0 and _lost(boss) > 0.0, "%s daña al jefe sin moverlo" % id)
+		if id == "ninja_swap":
+			_ok(_player.global_position.x > boss.global_position.x, "Permuta deja al jugador tras el jefe")
+	boss.set_physics_process(true)
+	boss.global_position = _base + Vector2(500.0, 0.0)
 	var kills: Array[int] = [0]
 	boss.boss_killed.connect(func(_p: Vector2) -> void: kills[0] += 1)
 	boss.status.apply_dot("burn", 100000.0, 3.0, PHYS)
@@ -510,12 +548,5 @@ func _test_boss_and_cleanup() -> void:
 		_cast(id)
 	_world.load_zone("overworld", "from_hub")
 	await _steps(3)
-	var left: int = 0
-	var script: Script = load("res://src/entities/skills/skill_entity.gd") as Script
-	var stack: Array[Node] = [_world]
-	while not stack.is_empty():
-		var n: Node = stack.pop_back()
-		var s: Script = n.get_script() as Script
-		left += 1 if s != null and s.get_base_script() == script else 0
-		stack.append_array(n.get_children())
+	var left: int = _entity_count()
 	_ok(left == 0, "al cambiar de zona no quedan entidades (%d)" % left)

@@ -1,7 +1,7 @@
 class_name WorldInteractable
 extends Area2D
 
-enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER }
+enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX }
 
 signal interacted(interactable: WorldInteractable)
 
@@ -11,26 +11,9 @@ const NAME_DIST: float = 92.0
 const BARK_DIST: float = 62.0
 const BARK_COOLDOWN: float = 26.0
 const BARK_TIME: float = 3.6
-const NPC_FPS: float = 5.0
+const NPC_FPS: Dictionary = {"idle": 7.0, "talk": 9.0, "special": 9.0}
 
-const NPC_NAMES: Dictionary = {
-	Kind.MERCHANT: "Bibb Tresbolsas",
-	Kind.TRAINER: "Orvelia, la Séptima Mano",
-}
-const NPC_BARKS: Dictionary = {
-	Kind.MERCHANT: [
-		"Todo tiene precio. Hasta el frasco que te mira.",
-		"Garantía de por vida. La tuya, no la mía.",
-		"¿Esquirlas frescas? Las huelo desde aquí.",
-		"No preguntes de quién era esto.",
-	],
-	Kind.TRAINER: [
-		"Siete manos, siete virtudes. Elige cuál duele hoy.",
-		"El cuerpo es una máquina mal calibrada.",
-		"Muéstrame qué aprendiste ahí fuera.",
-		"El muñeco de la izquierda te lleva ventaja.",
-	],
-}
+const NPC_IDS: Dictionary = {Kind.MERCHANT: NpcDialogue.MERCHANT, Kind.TRAINER: NpcDialogue.TRAINER}
 
 var kind: int = Kind.PORTAL
 var label_text: String = ""
@@ -46,12 +29,20 @@ var _prompt_label: Label = null
 var _time: float = 0.0
 var _configured: bool = false
 var _has_texture: bool = false
-var _frames: Array[Texture2D] = []
+## Lo activa la viñeta de diálogo mientras el NPC habla.
+var talking: bool = false
+var in_dialog: bool = false
+
+var _anims: Dictionary = {}
+var _anim: String = "idle"
+var _anim_time: float = 0.0
+var _gesture_wait: float = 0.0
 var _name_label: Label = null
 var _bark_label: Label = null
+var _bark_panel: PanelContainer = null
 var _bark_wait: float = 0.0
 var _bark_left: float = 0.0
-var _last_bark: int = -1
+var _codex_body: StaticBody2D = null
 
 
 func _ready() -> void:
@@ -136,7 +127,9 @@ func is_npc() -> bool:
 
 
 func _setup_npc(tex_h: float) -> void:
-	_frames = PixelArtFactory.get_animation_frames(_sprite_id, "idle")
+	for anim: String in NpcArt.NPC_ANIMS:
+		_anims[anim] = PixelArtFactory.get_animation_frames(_sprite_id, anim)
+	_gesture_wait = randf_range(5.0, 9.0)
 	if _name_label != null:
 		return
 	var body := StaticBody2D.new()
@@ -153,13 +146,30 @@ func _setup_npc(tex_h: float) -> void:
 	_collision.position = Vector2(0.0, -16.0)
 
 	_name_label = _make_floating_label(7, _accent_color())
-	_name_label.text = str(NPC_NAMES[kind])
+	_name_label.text = str(NpcDialogue.NAMES[npc_id()])
 	_name_label.position = Vector2(-80.0, -tex_h - 11.0)
-	_bark_label = _make_floating_label(7, Color("#EDE5D2"))
-	_bark_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_bark_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_bark_label.position = Vector2(-80.0, -tex_h - 49.0)
-	_bark_label.size = Vector2(160.0, 22.0)
+	# Comentario al pasar: un bocadillo pequeño que brota sobre su cabeza
+	_bark_panel = PanelContainer.new()
+	_bark_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bark_panel.z_index = 27
+	_bark_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.04, 0.08, 0.92)
+	style.border_color = Color(_accent_color(), 0.75)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+	style.content_margin_left = 5.0
+	style.content_margin_right = 5.0
+	style.content_margin_top = 1.0
+	style.content_margin_bottom = 2.0
+	_bark_panel.add_theme_stylebox_override("panel", style)
+	add_child(_bark_panel)
+	_bark_label = Label.new()
+	_bark_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bark_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bark_label.add_theme_font_size_override("font_size", 7)
+	_bark_label.add_theme_color_override("font_color", Color("#EDE5D2"))
+	_bark_panel.add_child(_bark_label)
 
 
 func _make_floating_label(font_size: int, color: Color) -> Label:
@@ -177,9 +187,59 @@ func _make_floating_label(font_size: int, color: Color) -> Label:
 	return lbl
 
 
+func npc_id() -> String:
+	return str(NPC_IDS.get(kind, ""))
+
+
+## Abrir el abrigo / alzar la mano. Se reproduce una vez y vuelve a lo que tocara.
+func play_gesture() -> void:
+	_set_anim("special")
+	_gesture_wait = randf_range(9.0, 16.0)
+
+
+func _set_anim(anim: String) -> void:
+	if anim != _anim:
+		_anim = anim
+		_anim_time = 0.0
+
+
+func _animate_npc(delta: float) -> void:
+	var frames: Array = _anims.get(_anim, [])
+	if frames.is_empty():
+		return
+	_anim_time += delta
+	_gesture_wait -= delta
+	var i: int = int(_anim_time * float(NPC_FPS[_anim]))
+	if _anim == "special":
+		if i >= frames.size():
+			_set_anim("talk" if talking else "idle")
+			i = 0
+			frames = _anims[_anim]
+	elif _gesture_wait <= 0.0 and not talking:
+		play_gesture()
+		i = 0
+		frames = _anims[_anim]
+	else:
+		_set_anim("talk" if talking else "idle")
+		frames = _anims[_anim]
+	_sprite.texture = frames[i % frames.size()]
+
+
+func _bark() -> void:
+	_bark_wait = BARK_COOLDOWN
+	_bark_left = BARK_TIME
+	_bark_label.text = NpcDialogue.pick(npc_id(), "barks")
+	_bark_panel.visible = true
+	_bark_panel.reset_size()
+	var sz: Vector2 = _bark_panel.get_combined_minimum_size()
+	_bark_panel.position = Vector2(-roundf(sz.x * 0.5), -float(_sprite.texture.get_height()) - 28.0 - sz.y)
+	_bark_panel.pivot_offset = Vector2(sz.x * 0.5, sz.y)
+	_bark_panel.scale = Vector2(0.2, 0.2)
+	create_tween().tween_property(_bark_panel, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 func _process_npc(delta: float, player_node: Node2D) -> void:
-	if not _frames.is_empty():
-		_sprite.texture = _frames[int(_time * NPC_FPS) % _frames.size()]
+	_animate_npc(delta)
 	var dist: float = INF
 	if player_node != null:
 		var to_player: Vector2 = player_node.global_position - global_position
@@ -187,19 +247,17 @@ func _process_npc(delta: float, player_node: Node2D) -> void:
 		if absf(to_player.x) > 6.0:
 			_sprite.flip_h = to_player.x < 0.0
 
-	_name_label.modulate.a = move_toward(_name_label.modulate.a, 1.0 if dist <= NAME_DIST else 0.0, delta * 5.0)
+	_name_label.modulate.a = move_toward(_name_label.modulate.a, 1.0 if dist <= NAME_DIST and not in_dialog else 0.0, delta * 5.0)
 	_bark_wait = maxf(0.0, _bark_wait - delta)
 	_bark_left = maxf(0.0, _bark_left - delta)
-	if dist <= BARK_DIST and _bark_wait <= 0.0:
-		_bark_wait = BARK_COOLDOWN
-		_bark_left = BARK_TIME
-		var lines: Array = NPC_BARKS[kind]
-		var pick: int = randi_range(0, lines.size() - 1)
-		if pick == _last_bark:
-			pick = (pick + 1) % lines.size()
-		_last_bark = pick
-		_bark_label.text = str(lines[pick])
-	_bark_label.modulate.a = move_toward(_bark_label.modulate.a, 1.0 if _bark_left > 0.0 else 0.0, delta * 5.0)
+	if in_dialog:
+		# La viñeta ya habla por él
+		_bark_left = 0.0
+		_bark_wait = maxf(_bark_wait, 8.0)
+	elif dist <= BARK_DIST and _bark_wait <= 0.0:
+		_bark()
+	_bark_panel.modulate.a = move_toward(_bark_panel.modulate.a, 1.0 if _bark_left > 0.0 else 0.0, delta * 6.0)
+	queue_redraw()
 
 
 func _apply_visuals() -> void:
@@ -214,15 +272,37 @@ func _apply_visuals() -> void:
 
 	if is_npc():
 		_setup_npc(float(tex.get_height()) if tex != null else 32.0)
+	elif kind == Kind.CODEX:
+		_setup_codex()
 
-	_prompt_label.text = "[E] " + label_text
+	_prompt_label.text = "[E] " + ("Hablar" if is_npc() else label_text)
 	_prompt_panel.reset_size()
 	var panel_size: Vector2 = _prompt_panel.get_minimum_size()
 	_prompt_panel.position = Vector2(-panel_size.x * 0.5, -panel_size.y - 22.0)
 	if is_npc():
 		# Sobre el nombre: debajo taparía al jugador
 		_prompt_panel.position.y = -float(_sprite.texture.get_height()) - 12.0 - panel_size.y
+	elif kind == Kind.CODEX and tex != null:
+		_prompt_panel.position.y = -float(tex.get_height()) - 4.0 - panel_size.y
 	queue_redraw()
+
+
+func _setup_codex() -> void:
+	_anims["idle"] = PixelArtFactory.get_animation_frames(_sprite_id, "idle")
+	if _codex_body != null:
+		return
+	_codex_body = StaticBody2D.new()
+	_codex_body.collision_layer = 1
+	_codex_body.collision_mask = 0
+	var col := CollisionShape2D.new()
+	var shape := CircleShape2D.new()
+	shape.radius = 7.0
+	col.shape = shape
+	col.position = Vector2(0.0, -3.0)
+	_codex_body.add_child(col)
+	add_child(_codex_body)
+	(_collision.shape as CircleShape2D).radius = 15.0
+	_collision.position = Vector2(0.0, -14.0)
 
 
 func _draw() -> void:
@@ -231,6 +311,7 @@ func _draw() -> void:
 		draw_set_transform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, 0.45))
 		draw_circle(Vector2.ZERO, 14.0, Color(0.0, 0.0, 0.0, 0.38))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_draw_company()
 		return
 	if not (kind == Kind.CHEST and opened):
 		var pulse: float = 0.22 + 0.12 * sin(_time * 3.0)
@@ -239,6 +320,30 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not _has_texture:
 		draw_rect(Rect2(Vector2(-6.0, -14.0), Vector2(12.0, 14.0)), glow_col)
+
+
+# Compañía: un glorp pequeño ronda a Bibb; motas esmeralda ascienden junto a Orvelia.
+func _draw_company() -> void:
+	if kind == Kind.MERCHANT:
+		var cycle: float = fposmod(_time * 0.11, 1.0)
+		var going: bool = cycle < 0.5
+		var x: float = roundf(lerpf(-46.0, 40.0, smoothstep(0.0, 0.42, cycle) if going else 1.0 - smoothstep(0.5, 0.92, cycle)))
+		var moving: bool = cycle < 0.42 or (cycle > 0.5 and cycle < 0.92)
+		var hop: float = absf(sin(_time * 7.0)) if moving else 0.0
+		var y: float = 9.0 - roundf(hop * 5.0)
+		var wide: float = 8.0 if hop > 0.25 or not moving else 10.0
+		draw_rect(Rect2(x - 4.0, 9.0, 8.0, 2.0), Color(0.0, 0.0, 0.0, 0.3))
+		draw_rect(Rect2(x - wide * 0.5, y - 5.0, wide, 6.0), Color("#1d4a34"))
+		draw_rect(Rect2(x - wide * 0.5 + 1.0, y - 6.0, wide - 2.0, 6.0), Color("#62e08a"))
+		draw_rect(Rect2(x - wide * 0.5 + 2.0, y - 6.0, 2.0, 1.0), Color("#d8ffe2"))
+		var eye: float = 1.0 if going else -2.0
+		draw_rect(Rect2(x + eye - 1.0, y - 4.0, 1.0, 2.0), Color("#14121d"))
+		draw_rect(Rect2(x + eye + 2.0, y - 4.0, 1.0, 2.0), Color("#14121d"))
+	else:
+		for k: int in range(9):
+			var t: float = fposmod(_time * (0.16 + 0.03 * float(k % 3)) + float(k) * 0.37, 1.0)
+			var mote := Vector2(sin(float(k) * 2.4 + t * 3.0) * (12.0 + float(k % 4) * 4.0), 4.0 - t * 46.0)
+			draw_rect(Rect2(mote.round(), Vector2.ONE * (2.0 if k % 4 == 0 else 1.0)), Color(0.31, 0.89, 0.60, 0.75 * sin(PI * t)))
 
 
 func _accent_color() -> Color:
@@ -256,7 +361,9 @@ func _accent_color() -> Color:
 		Kind.MERCHANT:
 			return Color("#C99BFF")
 		Kind.TRAINER:
-			return Color("#F0CA74")
+			return Color("#7FE0B0")
+		Kind.CODEX:
+			return Color("#8FB8FF")
 		_:
 			return Color("#42F5E6")
 
@@ -267,6 +374,13 @@ func _process(delta: float) -> void:
 	var used: bool = kind == Kind.CHEST and opened
 	if is_npc():
 		_process_npc(delta, player_node)
+	elif kind == Kind.CODEX and _sprite != null:
+		var frames: Array = _anims.get("idle", [])
+		if not frames.is_empty():
+			_anim_time += delta
+			_sprite.texture = frames[int(_anim_time * 6.0) % frames.size()]
+		_sprite.scale = Vector2.ONE
+		queue_redraw()
 	elif _sprite != null:
 		if used:
 			_sprite.scale = Vector2.ONE
@@ -280,6 +394,7 @@ func _process(delta: float) -> void:
 	if _prompt_panel != null:
 		_prompt_panel.visible = (
 			not used
+			and not in_dialog
 			and player_node != null
 			and global_position.distance_to(player_node.global_position) <= PROMPT_DIST
 		)
@@ -337,12 +452,12 @@ func activate(_player: Node2D) -> void:
 				EventBus.toast_message.emit("Necesitas 20 Esquirlas o espacio", Color("#FF6B6B"))
 			else:
 				EventBus.toast_message.emit("¡Dispensador activado!", Color("#FFD94A"))
-		Kind.MERCHANT:
+		Kind.MERCHANT, Kind.TRAINER:
+			GameState.discover_character(npc_id())
+			EventBus.dialog_requested.emit(npc_id())
+		Kind.CODEX:
 			SoundManager.play_sfx("ui_click", 0.06, -8.0)
-			EventBus.shop_requested.emit()
-		Kind.TRAINER:
-			SoundManager.play_sfx("ui_click", 0.06, -8.0)
-			EventBus.trainer_requested.emit()
+			EventBus.codex_requested.emit()
 		Kind.CHEST:
 			opened = true
 			SoundManager.play_sfx("ui_click", 0.06, -8.0)

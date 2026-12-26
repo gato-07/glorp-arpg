@@ -3,13 +3,14 @@ extends PanelContainer
 
 signal closed()
 
-const PANEL_WIDTH: float = 508.0
-const PANEL_HEIGHT: float = 270.0
+const PANEL_WIDTH: float = 612.0
+const PANEL_HEIGHT: float = 268.0
 ## El árbol crece de izquierda a derecha: tier = columna en pantalla, col = fila.
 const NODE_SIZE: float = 30.0
-const GRAPH_WIDTH: float = 284.0
-const GRAPH_HEIGHT: float = 176.0
-const SLOT_LABELS: Array[String] = ["RMB", "Q", "R"]
+const GRAPH_WIDTH: float = 342.0
+const GRAPH_HEIGHT: float = 168.0
+const SLOT_LABELS: Array[String] = SkillTreeState.SLOT_LABELS
+const EQUIP_SLOT_SIZE: float = 28.0
 
 var _trees: Array[SkillTreeDefinition] = []
 var _selected_tree_id: String = ""
@@ -18,7 +19,7 @@ var _anim_time: float = 0.0
 
 var _points_badge_panel: PanelContainer
 var _points_label: Label
-var _tabs_row: HFlowContainer
+var _tabs_row: HBoxContainer
 var _graph_canvas: _SkillGraphCanvas
 var _node_widgets: Dictionary = {}
 
@@ -31,11 +32,17 @@ var _detail_dmg_label: Label
 var _detail_rank_label: Label
 var _detail_pips_row: HBoxContainer
 var _detail_desc: Label
+var _detail_mastery: Label
 var _detail_stats_box: VBoxContainer
 var _detail_req_label: Label
 var _invest_btn: Button
-var _assign_container: VBoxContainer
-var _assign_buttons: Array[Button] = []
+var _hover_node_id: String = ""
+
+# Barra de equipamiento: siempre visible, un hueco por tecla
+var _slot_cells: Array[Panel] = []
+var _slot_icons: Array[TextureRect] = []
+var _slot_hint: Label
+var _drop_hover: int = -1
 
 
 class _SkillGraphCanvas:
@@ -47,8 +54,7 @@ class _SkillGraphCanvas:
 	var node_half: float = NODE_SIZE * 0.5
 
 	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		clip_contents = true
+		mouse_filter = Control.MOUSE_FILTER_PASS
 
 	func _draw() -> void:
 		if tree_def == null or GameState.skill_tree == null:
@@ -57,21 +63,27 @@ class _SkillGraphCanvas:
 		var pulse: float = 0.5 + 0.5 * sin(anim_time * 3.8)
 		var half := Vector2(node_half, node_half)
 
-		for node: SkillNodeDefinition in tree_def.nodes:
-			if node == null or not node_positions.has(node.id):
-				continue
-			var dst: Vector2 = (node_positions[node.id] as Vector2) + half
-			for req_id: String in node.required_nodes:
-				if not node_positions.has(req_id):
+		# Conexiones en codo; las apagadas primero para que no tapen a las encendidas.
+		for lit: int in range(3):
+			for node: SkillNodeDefinition in tree_def.nodes:
+				if node == null or not node_positions.has(node.id):
 					continue
-				var src: Vector2 = (node_positions[req_id] as Vector2) + half
-				var line_col := Color(0.24, 0.27, 0.35, 1.0)
-				if st.get_rank(node.id) > 0 and st.get_rank(req_id) > 0:
-					line_col = tree_def.theme_color
-				elif st.get_rank(req_id) > 0:
-					line_col = Color(0.24, 0.27, 0.35).lerp(tree_def.theme_color, 0.55)
-				draw_line(src, dst, Color(0.0, 0.0, 0.0, 0.55), 4.0)
-				draw_line(src, dst, line_col, 2.0)
+				for req_id: String in node.required_nodes:
+					if not node_positions.has(req_id):
+						continue
+					var level: int = 0
+					if st.get_rank(req_id) > 0:
+						level = 2 if st.get_rank(node.id) > 0 else 1
+					if level != lit:
+						continue
+					var src: Vector2 = (node_positions[req_id] as Vector2) + half + Vector2(node_half, 0.0)
+					var dst: Vector2 = (node_positions[node.id] as Vector2) + half - Vector2(node_half, 0.0)
+					var mid: float = roundf((src.x + dst.x) * 0.5)
+					var pts: PackedVector2Array = [src, Vector2(mid, src.y), Vector2(mid, dst.y), dst]
+					var col: Color = [Color(0.27, 0.30, 0.39), Color(0.27, 0.30, 0.39).lerp(tree_def.theme_color, 0.5), tree_def.theme_color][level]
+					draw_polyline(pts, Color(0.0, 0.0, 0.0, 0.55), 4.0)
+					draw_polyline(pts, col, 2.0)
+					draw_colored_polygon(PackedVector2Array([dst + Vector2(-5.0, -3.0), dst, dst + Vector2(-5.0, 3.0)]), col)
 
 		# Halo pulsante en lo que se puede mejorar ahora mismo.
 		for node: SkillNodeDefinition in tree_def.nodes:
@@ -142,26 +154,18 @@ func _build_ui() -> void:
 
 	var title := Label.new()
 	title.text = "HABILIDADES"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 12)
+	title.add_theme_font_size_override("font_size", 11)
 	title.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT)
 	title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
 	title.add_theme_constant_override("shadow_offset_x", 1)
 	title.add_theme_constant_override("shadow_offset_y", 1)
 	header.add_child(title)
 
-	_points_badge_panel = PanelContainer.new()
-	_points_badge_panel.add_theme_stylebox_override(
-		"panel",
-		UiTheme.make_sub_panel(UiTheme.BRASS_BRIGHT, Color(0.11, 0.09, 0.05, 0.96), 6, 2)
-	)
-	header.add_child(_points_badge_panel)
-
-	_points_label = Label.new()
-	_points_label.text = "Puntos: 0"
-	_points_label.add_theme_font_size_override("font_size", 9)
-	_points_label.add_theme_color_override("font_color", UiTheme.AETHER_GOLD)
-	_points_badge_panel.add_child(_points_label)
+	_tabs_row = HBoxContainer.new()
+	_tabs_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tabs_row.add_theme_constant_override("separation", 3)
+	header.add_child(_tabs_row)
 
 	var close_btn := UiTheme.make_close_button()
 	close_btn.pressed.connect(func() -> void:
@@ -170,13 +174,6 @@ func _build_ui() -> void:
 		closed.emit()
 	)
 	header.add_child(close_btn)
-
-	# Dynamic Tree Tabs Row (wraps cleanly for 6+ trees)
-	_tabs_row = HFlowContainer.new()
-	_tabs_row.alignment = FlowContainer.ALIGNMENT_CENTER
-	_tabs_row.add_theme_constant_override("h_separation", 3)
-	_tabs_row.add_theme_constant_override("v_separation", 3)
-	root.add_child(_tabs_row)
 
 	root.add_child(UiTheme.make_divider(Color(0.72, 0.57, 0.27, 0.48)))
 
@@ -199,6 +196,7 @@ func _build_ui() -> void:
 	_graph_canvas.custom_minimum_size = Vector2(GRAPH_WIDTH, GRAPH_HEIGHT)
 	_graph_canvas.size = Vector2(GRAPH_WIDTH, GRAPH_HEIGHT)
 	_graph_canvas.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_graph_canvas.set_drag_forwarding(Callable(), _can_drop_on_graph, _drop_on_graph)
 	graph_frame.add_child(_graph_canvas)
 
 	# Right Detail Card
@@ -288,6 +286,11 @@ func _build_ui() -> void:
 	_detail_desc.add_theme_font_size_override("font_size", 8)
 	_detail_desc.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
 	dvbox.add_child(_detail_desc)
+	_detail_mastery = Label.new()
+	_detail_mastery.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_mastery.custom_minimum_size = Vector2(160.0, 0.0)
+	_detail_mastery.add_theme_font_size_override("font_size", 8)
+	dvbox.add_child(_detail_mastery)
 
 	_detail_stats_box = VBoxContainer.new()
 	_detail_stats_box.add_theme_constant_override("separation", 1)
@@ -311,32 +314,184 @@ func _build_ui() -> void:
 	_invest_btn.pressed.connect(_on_invest_pressed)
 	dvbox.add_child(_invest_btn)
 
-	_assign_container = VBoxContainer.new()
-	_assign_container.visible = false
-	_assign_container.add_theme_constant_override("separation", 2)
-	dvbox.add_child(_assign_container)
+	_build_equip_bar(root)
 
-	var assign_lbl := Label.new()
-	assign_lbl.text = "Asignar a tecla"
-	assign_lbl.add_theme_font_size_override("font_size", 7)
-	assign_lbl.add_theme_color_override("font_color", UiTheme.TESLA_CYAN)
-	_assign_container.add_child(assign_lbl)
 
-	var assign_row := HBoxContainer.new()
-	assign_row.add_theme_constant_override("separation", 4)
-	_assign_container.add_child(assign_row)
+func _build_equip_bar(root: VBoxContainer) -> void:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 5)
+	root.add_child(bar)
 
-	_assign_buttons.clear()
-	for sidx: int in range(SLOT_LABELS.size()):
-		var abtn := Button.new()
-		abtn.text = SLOT_LABELS[sidx]
-		abtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		abtn.custom_minimum_size = Vector2(0.0, 18.0)
-		abtn.add_theme_font_size_override("font_size", 8)
-		UiTheme.style_button(abtn, UiTheme.TESLA_CYAN, false, 3, 1)
-		abtn.pressed.connect(_on_assign_slot_pressed.bind(sidx))
-		assign_row.add_child(abtn)
-		_assign_buttons.append(abtn)
+	_points_badge_panel = PanelContainer.new()
+	_points_badge_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(_points_badge_panel)
+	_points_label = Label.new()
+	_points_label.add_theme_font_size_override("font_size", 9)
+	_points_badge_panel.add_child(_points_label)
+
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(18.0, 0.0)
+	bar.add_child(gap)
+
+	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
+		var cell := Panel.new()
+		cell.custom_minimum_size = Vector2(EQUIP_SLOT_SIZE, EQUIP_SLOT_SIZE)
+		cell.mouse_filter = Control.MOUSE_FILTER_STOP
+		cell.set_drag_forwarding(_drag_from_slot.bind(i, cell), _can_drop_on_slot.bind(i), _drop_on_slot.bind(i))
+		cell.gui_input.connect(_on_slot_input.bind(i))
+		cell.mouse_entered.connect(func() -> void: _set_hover(GameState.skill_tree.get_equipped_skill_id(i)))
+		cell.mouse_exited.connect(func() -> void:
+			_drop_hover = -1
+			_set_hover("")
+			_refresh_slots()
+		)
+		bar.add_child(cell)
+
+		var ico := _make_icon()
+		ico.offset_left = 7.0
+		ico.offset_top = 10.0
+		ico.offset_right = -5.0
+		ico.offset_bottom = -2.0
+		cell.add_child(ico)
+
+		var key := Label.new()
+		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		key.text = SLOT_LABELS[i]
+		key.position = Vector2(2.0, -2.0)
+		key.add_theme_font_size_override("font_size", 7)
+		key.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT)
+		key.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.05))
+		key.add_theme_constant_override("outline_size", 3)
+		cell.add_child(key)
+		_slot_cells.append(cell)
+		_slot_icons.append(ico)
+
+	_slot_hint = Label.new()
+	_slot_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_slot_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_slot_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_slot_hint.add_theme_font_size_override("font_size", 8)
+	_slot_hint.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
+	bar.add_child(_slot_hint)
+
+
+static func _make_icon() -> TextureRect:
+	var ico := TextureRect.new()
+	ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ico.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return ico
+
+
+# --- Equipar: arrastrar, clic y clic derecho -------------------------------------
+
+## Habilidad activa y aprendida: la única que se puede equipar.
+func _is_equippable(id: String) -> bool:
+	var node: SkillNodeDefinition = SkillTreeDatabase.get_node(id)
+	return node != null and node.is_active and GameState.get_skill_rank(id) > 0
+
+
+func _drag_payload(id: String, from_slot: int, source: Control) -> Variant:
+	if not _is_equippable(id):
+		return null
+	var holder := Control.new()
+	var ico := TextureRect.new()
+	ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ico.texture = PixelArtFactory.get_skill_icon(SkillTreeDatabase.get_node(id).icon_id)
+	ico.position = Vector2(-10.0, -10.0)
+	ico.size = Vector2(20.0, 20.0)
+	holder.add_child(ico)
+	source.set_drag_preview(holder)
+	return {"skill": id, "from_slot": from_slot}
+
+
+func _drag_from_node(_at: Vector2, id: String, source: Control) -> Variant:
+	return _drag_payload(id, -1, source)
+
+
+func _drag_from_slot(_at: Vector2, slot_idx: int, source: Control) -> Variant:
+	return _drag_payload(GameState.skill_tree.get_equipped_skill_id(slot_idx), slot_idx, source)
+
+
+func _can_drop_on_slot(_at: Vector2, data: Variant, slot_idx: int) -> bool:
+	var ok: bool = data is Dictionary and (data as Dictionary).has("skill")
+	if ok and _drop_hover != slot_idx:
+		_drop_hover = slot_idx
+		_refresh_slots()
+	return ok
+
+
+func _drop_on_slot(_at: Vector2, data: Variant, slot_idx: int) -> void:
+	_drop_hover = -1
+	_equip(str((data as Dictionary)["skill"]), slot_idx)
+
+
+## Soltar una habilidad equipada sobre el árbol la quita de la barra.
+func _can_drop_on_graph(_at: Vector2, data: Variant) -> bool:
+	return data is Dictionary and int((data as Dictionary).get("from_slot", -1)) >= 0
+
+
+func _drop_on_graph(_at: Vector2, data: Variant) -> void:
+	_equip("", int((data as Dictionary)["from_slot"]))
+
+
+func _on_slot_input(event: InputEvent, slot_idx: int) -> void:
+	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if mb == null:
+		return
+	if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+		if GameState.skill_tree.get_equipped_skill_id(slot_idx) != "":
+			_equip("", slot_idx)
+	elif not mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		# Al soltar, no al pulsar: así el mismo botón sirve para arrastrar.
+		if not Rect2(Vector2.ZERO, _slot_cells[slot_idx].size).has_point(mb.position):
+			return
+		if _is_equippable(_selected_node_id):
+			_equip(_selected_node_id, slot_idx)
+
+
+func _equip(id: String, slot_idx: int) -> void:
+	SoundManager.play_sfx("ui_click")
+	GameState.equip_active_skill(id, slot_idx)
+	refresh()
+
+
+func _refresh_slots() -> void:
+	var st: SkillTreeState = GameState.skill_tree
+	var can_place: bool = _is_equippable(_selected_node_id)
+	for i: int in range(_slot_cells.size()):
+		var id: String = st.get_equipped_skill_id(i)
+		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(id) if id != "" else null
+		var border: Color = Color(0.40, 0.44, 0.55, 0.9)
+		if node != null:
+			border = SkillTreeDatabase.get_tree(node.tree_id).theme_color
+		if _drop_hover == i:
+			border = Color.WHITE
+		elif node != null and id == _selected_node_id:
+			border = UiTheme.BRASS_BRIGHT
+		var bright: bool = _drop_hover == i or (node != null and id == _selected_node_id)
+		_slot_cells[i].add_theme_stylebox_override("panel", _flat_box(border, Color(0.05, 0.058, 0.09, 0.98), 2 if bright else 1, 2))
+		_slot_icons[i].texture = PixelArtFactory.get_skill_icon(node.icon_id) if node != null else null
+	_slot_hint.text = "Clic en un hueco para colocar la elegida\nClic derecho para quitar" if can_place else "Arrastra aquí tus habilidades\nClic derecho para quitar"
+
+
+func _set_hover(id: String) -> void:
+	if _hover_node_id == id:
+		return
+	_hover_node_id = id
+	_refresh_detail_card()
+
+
+func _select(id: String) -> void:
+	SoundManager.play_sfx("ui_click")
+	_selected_node_id = id
+	for nid: String in _node_widgets:
+		_style_node(nid)
+	_refresh_detail_card()
+	_refresh_slots()
 
 
 func refresh() -> void:
@@ -360,8 +515,10 @@ func refresh() -> void:
 		_points_label.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
 
 	_rebuild_tabs()
+	_hover_node_id = ""
 	_rebuild_graph()
 	_refresh_detail_card()
+	_refresh_slots()
 
 
 static func _flat_box(border: Color, bg: Color, width: int, radius: int) -> StyleBoxFlat:
@@ -376,6 +533,7 @@ static func _flat_box(border: Color, bg: Color, width: int, radius: int) -> Styl
 
 func _rebuild_tabs() -> void:
 	for child in _tabs_row.get_children():
+		_tabs_row.remove_child(child)
 		child.queue_free()
 
 	var st: SkillTreeState = GameState.skill_tree
@@ -388,7 +546,7 @@ func _rebuild_tabs() -> void:
 		var accent: Color = tree.theme_color if is_sel else Color(tree.theme_color.r * 0.65, tree.theme_color.g * 0.65, tree.theme_color.b * 0.65, 0.62)
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(77.0, 22.0)
+		btn.custom_minimum_size = Vector2(72.0, 20.0)
 		var bg: Color = Color(0.12, 0.13, 0.19, 0.98) if is_sel else Color(0.058, 0.066, 0.098, 0.90)
 		var sb_norm := _flat_box(accent, bg, 2 if is_sel else 1, 2)
 		var sb_hov := _flat_box(tree.theme_color.lightened(0.18), bg.lightened(0.12), 2 if is_sel else 1, 2)
@@ -436,6 +594,7 @@ func _rebuild_tabs() -> void:
 
 func _rebuild_graph() -> void:
 	for child in _graph_canvas.get_children():
+		_graph_canvas.remove_child(child)
 		child.queue_free()
 	_node_widgets.clear()
 
@@ -479,39 +638,15 @@ func _rebuild_graph() -> void:
 		_graph_canvas.node_positions[node.id] = npos
 
 		var cur_rank: int = st.get_rank(node.id) if st != null else 0
-		var is_sel: bool = (node.id == _selected_node_id)
-		var can_res: Dictionary = st.can_invest(node.id) if st != null else {"ok": false}
-		var can_inv: bool = bool(can_res.get("ok", false))
+		var can_inv: bool = st != null and bool(st.can_invest(node.id).get("ok", false))
 		var eq_slot: int = st.get_equipped_slot_for(node.id) if st != null else -1
-
-		var border_col: Color = Color(0.32, 0.36, 0.46, 0.85)
-		var bg_col: Color = Color(0.05, 0.058, 0.09, 0.96)
-		var border_w: int = 1
-		if cur_rank >= node.max_rank:
-			border_col = UiTheme.BRASS_BRIGHT
-			bg_col = Color(0.13, 0.11, 0.07, 0.98)
-			border_w = 2
-		elif cur_rank > 0:
-			border_col = tree.theme_color
-			bg_col = Color(0.09, 0.11, 0.16, 0.98)
-			border_w = 2
-		elif can_inv:
-			border_col = tree.accent_color
-			bg_col = Color(0.075, 0.092, 0.14, 0.96)
-			border_w = 1
-		elif node.is_active:
-			border_col = Color(UiTheme.BRASS_BORDER.r, UiTheme.BRASS_BORDER.g, UiTheme.BRASS_BORDER.b, 0.62)
-
-		if is_sel:
-			border_col = Color("#FFFFFF")
-			border_w = 2
 
 		var cell := Panel.new()
 		cell.position = npos
 		cell.size = Vector2(NODE_SIZE, NODE_SIZE)
 		cell.mouse_filter = Control.MOUSE_FILTER_STOP
-		# Cuadrado = activa, redondo = pasiva.
-		cell.add_theme_stylebox_override("panel", _flat_box(border_col, bg_col, border_w, 2 if node.is_active else int(NODE_SIZE * 0.5)))
+		_node_widgets[node.id] = cell
+		_style_node(node.id)
 		_graph_canvas.add_child(cell)
 
 		var ico := TextureRect.new()
@@ -562,17 +697,15 @@ func _rebuild_graph() -> void:
 			cell.add_child(pip)
 
 		var nid: String = node.id
+		# La selección no reconstruye el árbol: el nodo pulsado puede ser el origen de un arrastre.
 		cell.gui_input.connect(func(ev: InputEvent) -> void:
-			if ev is InputEventMouseButton:
-				var mb: InputEventMouseButton = ev as InputEventMouseButton
-				if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-					SoundManager.play_sfx("ui_click")
-					_selected_node_id = nid
-					_rebuild_graph()
-					_refresh_detail_card()
-					cell.accept_event()
+			var mb: InputEventMouseButton = ev as InputEventMouseButton
+			if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_select(nid)
 		)
-		_node_widgets[node.id] = cell
+		cell.mouse_entered.connect(_set_hover.bind(nid))
+		cell.mouse_exited.connect(_set_hover.bind(""))
+		cell.set_drag_forwarding(_drag_from_node.bind(nid, cell), _can_drop_on_graph, _drop_on_graph)
 
 	if not selected_in_tree and not tree.nodes.is_empty() and tree.nodes[0] != null:
 		_selected_node_id = tree.nodes[0].id
@@ -580,13 +713,42 @@ func _rebuild_graph() -> void:
 	_graph_canvas.queue_redraw()
 
 
+## Cuadrado = activa, redondo = pasiva. Dorado = rango máximo; color del árbol = aprendida.
+func _style_node(id: String) -> void:
+	var node: SkillNodeDefinition = SkillTreeDatabase.get_node(id)
+	var tree: SkillTreeDefinition = SkillTreeDatabase.get_tree(node.tree_id)
+	var rank: int = GameState.get_skill_rank(id)
+	var border := Color(0.32, 0.36, 0.46, 0.85)
+	var bg := Color(0.05, 0.058, 0.09)
+	var width: int = 1
+	if rank >= node.max_rank:
+		border = UiTheme.BRASS_BRIGHT
+		bg = Color(0.13, 0.11, 0.07)
+		width = 2
+	elif rank > 0:
+		border = tree.theme_color
+		bg = Color(0.09, 0.11, 0.16)
+		width = 2
+	elif bool(GameState.skill_tree.can_invest(id).get("ok", false)):
+		border = tree.accent_color
+		bg = Color(0.075, 0.092, 0.14)
+	elif node.is_active:
+		border = Color(UiTheme.BRASS_BORDER, 0.62)
+	if id == _selected_node_id:
+		border = Color.WHITE
+		width = 2
+	(_node_widgets[id] as Panel).add_theme_stylebox_override("panel", _flat_box(border, bg, width, 2 if node.is_active else int(NODE_SIZE * 0.5)))
+
+
 func _refresh_detail_card() -> void:
 	for child in _detail_pips_row.get_children():
+		_detail_pips_row.remove_child(child)
 		child.queue_free()
 	for child in _detail_stats_box.get_children():
+		_detail_stats_box.remove_child(child)
 		child.queue_free()
 
-	var node: SkillNodeDefinition = SkillTreeDatabase.get_node(_selected_node_id)
+	var node: SkillNodeDefinition = SkillTreeDatabase.get_node(_hover_node_id if _hover_node_id != "" else _selected_node_id)
 	var st: SkillTreeState = GameState.skill_tree
 	if node == null or st == null:
 		_detail_icon.texture = PixelArtFactory.get_skill_icon("skill_empty")
@@ -595,9 +757,9 @@ func _refresh_detail_card() -> void:
 		_detail_dmg_label.text = ""
 		_detail_rank_label.text = ""
 		_detail_desc.text = "Elige una habilidad o pasiva del grimorio."
+		_detail_mastery.visible = false
 		_detail_req_label.text = ""
 		_invest_btn.disabled = true
-		_assign_container.visible = false
 		return
 
 	var tree: SkillTreeDefinition = SkillTreeDatabase.get_tree(node.tree_id)
@@ -625,6 +787,9 @@ func _refresh_detail_card() -> void:
 		_detail_pips_row.add_child(pip)
 
 	_detail_desc.text = node.description
+	_detail_mastery.visible = node.mastery_text != ""
+	_detail_mastery.text = "★ Maestría: %s" % node.mastery_text
+	_detail_mastery.add_theme_color_override("font_color", UiTheme.AETHER_GOLD if cur_rank >= node.max_rank else Color(0.55, 0.52, 0.45))
 
 	if node.is_active:
 		var mana_lbl := Label.new()
@@ -659,16 +824,6 @@ func _refresh_detail_card() -> void:
 	_invest_btn.disabled = not can_inv
 	_invest_btn.text = "RANGO MÁXIMO" if cur_rank >= node.max_rank else "MEJORAR"
 
-	var show_assign: bool = (node.is_active and cur_rank > 0)
-	_assign_container.visible = show_assign
-	if show_assign:
-		var equipped_slot: int = st.get_equipped_slot_for(node.id)
-		for sidx: int in range(_assign_buttons.size()):
-			var abtn: Button = _assign_buttons[sidx]
-			var is_here: bool = (sidx == equipped_slot)
-			UiTheme.style_button(abtn, UiTheme.BRASS_BRIGHT if is_here else UiTheme.TESLA_CYAN, is_here, 3, 1)
-			abtn.text = SLOT_LABELS[sidx]
-
 
 func _on_invest_pressed() -> void:
 	if _selected_node_id == "":
@@ -692,19 +847,4 @@ func _on_invest_pressed() -> void:
 	else:
 		var rsn: String = String(res.get("reason", "No disponible"))
 		EventBus.toast_message.emit(rsn, Color("#FF8A94"))
-	refresh()
-
-
-func _on_assign_slot_pressed(slot_idx: int) -> void:
-	if _selected_node_id == "":
-		return
-	SoundManager.play_sfx("ui_click")
-	var ok: bool = GameState.equip_active_skill(_selected_node_id, slot_idx)
-	if ok and slot_idx >= 0 and slot_idx < SLOT_LABELS.size():
-		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(_selected_node_id)
-		var nname: String = node.display_name if node != null else _selected_node_id
-		EventBus.toast_message.emit(
-			"%s asignada a [%s]" % [nname, SLOT_LABELS[slot_idx]],
-			UiTheme.TESLA_CYAN
-		)
 	refresh()

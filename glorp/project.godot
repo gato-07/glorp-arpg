@@ -21,6 +21,7 @@ EventBus="*res://src/core/event_bus.gd"
 GameState="*res://src/core/game_state.gd"
 SoundManager="*res://src/core/sound_manager.gd"
 MusicManager="*res://src/core/audio/music_manager.gd"
+SaveManager="*res://src/core/save/save_manager.gd"
 
 [display]
 

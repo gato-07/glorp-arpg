@@ -2,12 +2,12 @@ class_name HUD
 extends CanvasLayer
 
 const BELT_COUNT: int = 4
-const SKILL_COUNT: int = 5
+const SKILL_COUNT: int = 8
 const MAX_TOASTS: int = 3
-const SKILL_SLOT_KEYS: Array[String] = ["Clic", "Shift", "Der.", "Q", "R"]
+const SKILL_SLOT_KEYS: Array[String] = ["Clic", "Shift", "Der.", "Q", "R", "F", "G", "V"]
 const SLOT_SIZE: float = 26.0
 const BELT_SIZE: float = 20.0
-const CONSOLE_POS: Vector2 = Vector2(120.0, 302.0)
+const CONSOLE_POS: Vector2 = Vector2(75.0, 302.0)
 const PANEL_TOP: float = 30.0
 const PANEL_BOTTOM: float = 303.0
 
@@ -18,6 +18,8 @@ var minimap_overlay: MinimapOverlay
 var waypoint_modal: WaypointModal
 var shop_panel: ShopPanel
 var trainer_panel: TrainerPanel
+var dialog_box: DialogBox
+var codex_panel: CodexPanel
 var settings_panel: SettingsPanel
 var item_tooltip: ItemTooltip
 
@@ -31,6 +33,7 @@ var _shards_label: Label
 var _stats_badge: Control
 var _top_row: Control
 var _tree_badge: Control
+var _buff_strip: _BuffStrip
 
 # Boss bar
 var _boss_container: Control
@@ -46,7 +49,7 @@ var _mana_orb: _VitalOrb
 var _mana_label: Label
 var _xp_bar: _LiquidTube
 
-# Belt & 5 Skill Slots
+# Belt & Skill Slots
 var _belt_panels: Array[Panel] = []
 var _belt_icons: Array[TextureRect] = []
 var _belt_counts: Array[Label] = []
@@ -57,8 +60,8 @@ var _skill_key_labels: Array[Label] = []
 var _skill_mana_labels: Array[Label] = []
 var _skill_cd_overlays: Array[ColorRect] = []
 var _skill_cd_labels: Array[Label] = []
-var _skill_cd_remaining: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
-var _skill_cd_duration: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
+var _skill_cd_remaining: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+var _skill_cd_duration: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 
 # Skill hover card
 var _skill_tip_panel: PanelContainer
@@ -176,6 +179,48 @@ class _LiquidTube:
 		draw_rect(Rect2(w - 1.0, 0.0, 1.0, size.y), Color(1.0, 1.0, 1.0, 0.75))
 
 
+# Mejoras temporales: icono y cuenta atrás bajo el medallón de nivel.
+class _BuffStrip:
+	extends Control
+
+	const CELL := Vector2(22.0, 31.0)
+	const MAX_SHOWN: int = 6
+	var entries: Array = []
+	var _wait: float = 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	func _process(delta: float) -> void:
+		_wait -= delta
+		if _wait > 0.0:
+			return
+		_wait = 0.2
+		var now: Array = GameState.buffs.call("get_active") if GameState.buffs != null and GameState.buffs.has_method("get_active") else []
+		if not (now.is_empty() and entries.is_empty()):
+			entries = now
+			queue_redraw()
+
+	func _draw() -> void:
+		var font: Font = get_theme_default_font()
+		for i: int in range(mini(entries.size(), MAX_SHOWN)):
+			var e: Dictionary = entries[i]
+			var left: float = float(e.get("remaining", 0.0))
+			var at := Vector2(float(i) * (CELL.x + 2.0), 0.0)
+			draw_rect(Rect2(at, Vector2(22.0, 22.0)), Color("#0c0a12"))
+			draw_rect(Rect2(at + Vector2(1.5, 1.5), Vector2(19.0, 19.0)), UiTheme.BRASS_BORDER, false, 1.0)
+			var tex: Texture2D = PixelArtFactory.get_item_icon(str(e.get("icon_id", "default")))
+			draw_texture_rect(tex, Rect2(at + Vector2(3.0, 3.0), Vector2(16.0, 16.0)), false)
+			var k: float = clampf(left / maxf(0.01, float(e.get("duration", 1.0))), 0.0, 1.0)
+			draw_rect(Rect2(at + Vector2(2.0, 19.0), Vector2(roundf(18.0 * k), 1.0)), UiTheme.TESLA_CYAN)
+			var txt: String = "%d" % int(ceil(left)) if left < 60.0 else "%d:%02d" % [int(left) / 60, int(left) % 60]
+			var col: Color = Color("#FF8A94") if left < 5.0 else UiTheme.TEXT_PARCHMENT
+			var pos: Vector2 = at + Vector2(0.0, 30.0)
+			draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, 22.0, 8, 3, Color("#0c0a12"))
+			draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, 22.0, 8, col)
+
+
 class _Badge:
 	extends Control
 
@@ -213,6 +258,9 @@ func _ready() -> void:
 	item_tooltip = ItemTooltip.new()
 	_root.add_child(item_tooltip)
 	inventory_panel.tooltip_ref = item_tooltip
+	inventory_panel.belt_panels = _belt_panels
+	inventory_panel.visibility_changed.connect(_refresh_belt)
+	inventory_panel.console_rect = Rect2(CONSOLE_POS, Vector2(UiArt.CONSOLE_SIZE))
 	for shared: Control in [shop_panel, trainer_panel]:
 		if "tooltip_ref" in shared:
 			shared.set("tooltip_ref", item_tooltip)
@@ -235,6 +283,7 @@ func _process(delta: float) -> void:
 				_refresh_skill_cooldown_visual(i)
 
 	_top_row.visible = not _panel_covers_top_row()
+	_buff_strip.visible = not _panels().any(func(p: Control) -> bool: return p.visible and p.position.x < 151.0 and p.position.y < 69.0)
 	_toast_box.position.y = 4.0 if is_modal_open() and not _boss_container.visible else 42.0
 
 	var idx: int = _active_toasts.size() - 1
@@ -297,13 +346,13 @@ func bind_world(zone: ZoneData, player: Node2D) -> void:
 
 
 func _panels() -> Array[Control]:
-	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel]
+	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel]
 
 
 # Un panel alto ocupa la franja superior: se oculta para no dejar iconos a medias.
 func _panel_covers_top_row() -> bool:
 	for p: Control in _panels():
-		if p.visible and p.position.y < 30.0 and p.size.x > 390.0:
+		if p.visible and p.position.y < 36.0 and p.size.x > 390.0:
 			return true
 	return false
 
@@ -391,7 +440,7 @@ func toggle_skill_tree() -> void:
 func toggle_map() -> void:
 	if _pause_backdrop.visible:
 		return
-	minimap_overlay.visible = not minimap_overlay.visible
+	minimap_overlay.cycle()
 
 
 func _handle_escape() -> void:
@@ -468,6 +517,9 @@ func _build_top_bar() -> void:
 	_shards_label = _outlined(10, Color("#D8FFFA"), "0")
 	_shards_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_place(_shards_label, _top_row, Rect2(54.0, 12.0, 60.0, 14.0))
+
+	_buff_strip = _BuffStrip.new()
+	_place(_buff_strip, _top_row, Rect2(7.0, 38.0, 144.0, 31.0))
 
 	# Barra de jefe
 	_boss_container = Control.new()
@@ -554,7 +606,7 @@ func _build_bottom_bar() -> void:
 
 	var eye := EyeWidget.new()
 	eye.radius = 5.0
-	_place(eye, console, Rect2(194.0, 5.0, 12.0, 12.0))
+	_place(eye, console, Rect2(float(UiArt.CONSOLE_SIZE.x) * 0.5 - 6.0, 5.0, 12.0, 12.0))
 
 	_hp_label = _outlined(9, Color.WHITE)
 	_place(_hp_label, console, Rect2(UiArt.ORB_L - Vector2(30.0, 8.0), Vector2(60.0, 16.0)))
@@ -570,7 +622,7 @@ func _build_bottom_bar() -> void:
 	for i: int in range(BELT_COUNT):
 		_build_belt_slot(console, i, Vector2(x, 22.0))
 		x += BELT_SIZE + 2.0
-	x = 177.0
+	x += 6.0
 	for i: int in range(SKILL_COUNT):
 		_build_skill_slot(console, i, Vector2(x, 19.0))
 		x += SLOT_SIZE + 2.0
@@ -680,6 +732,8 @@ func _build_overlays_and_modals() -> void:
 	waypoint_modal = WaypointModal.new()
 	shop_panel = ShopPanel.new()
 	trainer_panel = TrainerPanel.new()
+	dialog_box = DialogBox.new()
+	codex_panel = CodexPanel.new()
 	for p: Control in _panels():
 		p.visible = false
 		_root.add_child(p)
@@ -712,7 +766,9 @@ func _build_pause_menu() -> void:
 	box.add_child(_make_pause_btn("Reanudar", true, func() -> void: _set_paused(false)))
 	box.add_child(_make_pause_btn("Ajustes", false, _open_settings))
 	box.add_child(_make_pause_btn("Volver al inicio", false, _on_return_to_title))
-	box.add_child(_make_pause_btn("Salir", false, func() -> void: get_tree().quit()))
+	box.add_child(_make_pause_btn("Salir", false, func() -> void:
+		SaveManager.save_current()
+		get_tree().quit()))
 	_pause_panel.position = Vector2(228.0, roundf((360.0 - _pause_panel.get_combined_minimum_size().y) * 0.5))
 
 	settings_panel = SettingsPanel.new()
@@ -754,6 +810,11 @@ func _connect_signals() -> void:
 		EventBus.zone_changed.connect(_on_zone_changed)
 	if not EventBus.waypoint_modal_requested.is_connected(_on_waypoint_requested):
 		EventBus.waypoint_modal_requested.connect(_on_waypoint_requested)
+	if not EventBus.dialog_requested.is_connected(_on_dialog_requested):
+		EventBus.dialog_requested.connect(_on_dialog_requested)
+	if not EventBus.codex_requested.is_connected(_on_codex_requested):
+		EventBus.codex_requested.connect(_on_codex_requested)
+		EventBus.codex_entry_unlocked.connect(_on_codex_entry_unlocked)
 	if not EventBus.shop_requested.is_connected(_on_shop_requested):
 		EventBus.shop_requested.connect(_on_shop_requested)
 	if not EventBus.trainer_requested.is_connected(_on_trainer_requested):
@@ -791,6 +852,11 @@ func _disconnect_signals() -> void:
 		EventBus.zone_changed.disconnect(_on_zone_changed)
 	if EventBus.waypoint_modal_requested.is_connected(_on_waypoint_requested):
 		EventBus.waypoint_modal_requested.disconnect(_on_waypoint_requested)
+	if EventBus.dialog_requested.is_connected(_on_dialog_requested):
+		EventBus.dialog_requested.disconnect(_on_dialog_requested)
+	if EventBus.codex_requested.is_connected(_on_codex_requested):
+		EventBus.codex_requested.disconnect(_on_codex_requested)
+		EventBus.codex_entry_unlocked.disconnect(_on_codex_entry_unlocked)
 	if EventBus.shop_requested.is_connected(_on_shop_requested):
 		EventBus.shop_requested.disconnect(_on_shop_requested)
 	if EventBus.trainer_requested.is_connected(_on_trainer_requested):
@@ -865,6 +931,22 @@ func _on_waypoint_requested() -> void:
 	_open_panel(waypoint_modal)
 
 
+## El cuadro se coloca y se muestra solo: no pasa por _place_panel.
+func _on_dialog_requested(npc_id: String) -> void:
+	if _pause_backdrop.visible:
+		return
+	_close_all_panels()
+	dialog_box.open(npc_id)
+
+
+func _on_codex_requested() -> void:
+	_open_panel(codex_panel)
+
+
+func _on_codex_entry_unlocked(id: String) -> void:
+	EventBus.toast_message.emit("Códice: %s" % str(CodexData.get_entry(id)["name"]), Color("#8FB8FF"))
+
+
 func _on_shop_requested() -> void:
 	_open_panel(shop_panel)
 
@@ -890,7 +972,7 @@ func _on_boss_hp_changed(hp: float, max_hp: float) -> void:
 
 func _on_boss_defeated(boss_name: String) -> void:
 	_boss_bar.ratio = 0.0
-	_on_toast_message("¡%s derrotado!" % boss_name, UiTheme.AETHER_GOLD)
+	_on_toast_message("¡Victoria sobre %s!" % boss_name, UiTheme.AETHER_GOLD)
 	_boss_hide_token += 1
 	var my_token: int = _boss_hide_token
 	get_tree().create_timer(1.8, false).timeout.connect(func() -> void:
@@ -963,8 +1045,11 @@ func _refresh_belt() -> void:
 			UiTheme.BRASS_BORDER if usable else Color("#363e53"),
 			Color("#141726") if usable else Color("#0a0b12")
 		))
-		_belt_icons[i].visible = usable
-		_belt_icons[i].texture = PixelArtFactory.get_item_icon(item.base_data.icon_id) if usable else null
+		# ... salvo con el inventario abierto, que asoma atenuado lo que ocupa la casilla
+		var ghost: bool = item != null and not usable and inventory_panel.visible
+		_belt_icons[i].visible = usable or ghost
+		_belt_icons[i].modulate.a = 0.35 if ghost else 1.0
+		_belt_icons[i].texture = PixelArtFactory.get_instance_icon(item) if usable or ghost else null
 		_belt_counts[i].visible = usable and item.quantity > 1
 		_belt_counts[i].text = str(item.quantity) if usable else ""
 
@@ -1000,6 +1085,10 @@ func _refresh_skills() -> void:
 
 
 func _on_belt_input(event: InputEvent, idx: int) -> void:
+	# Con el inventario abierto el cinturón es una zona más del arrastre
+	if inventory_panel.visible:
+		inventory_panel.slot_input(event, InventoryPanel.BELT, idx, _belt_panels[idx])
+		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
@@ -1025,7 +1114,7 @@ func _on_skill_slot_input(event: InputEvent, idx: int) -> void:
 
 
 func _on_belt_hover(idx: int) -> void:
-	if item_tooltip == null:
+	if item_tooltip == null or inventory_panel.is_dragging():
 		return
 	var item: ItemInstance = _get_inv_item(idx)
 	if item != null:
@@ -1106,6 +1195,7 @@ func _hide_skill_tooltip() -> void:
 
 func _on_return_to_title() -> void:
 	SoundManager.play_sfx("ui_click")
+	SaveManager.save_current()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://src/ui/title_screen.tscn")
 

@@ -264,16 +264,18 @@ func _test_loot_affinity_bias() -> void:
 
 
 func _test_zone_generator_bfs_5_zones() -> void:
-	print("-- Testing 5 Large Zones, BFS Connectivity & Boss Types --")
+	print("-- Testing 7 Large Zones, BFS Connectivity & Boss Types --")
 	var hub: ZoneData = ZoneGenerator.generate_zone("hub", 100)
 	_assert(hub.boss_type == "", "Hub has no boss")
 	_assert(ZoneGenerator.is_reachable(hub, hub.spawns["default"] as Vector2i, hub.waypoint_tile), "Hub reaches waypoint")
 
 	var specs: Array[Dictionary] = [
-		{"id": "overworld", "spawn": "from_hub", "min_w": 64, "min_h": 48, "boss": "boss_matriarch"},
-		{"id": "ashen_foundry", "spawn": "from_overworld", "min_w": 70, "min_h": 54, "boss": "boss_colossus"},
-		{"id": "crystal_glacier", "spawn": "from_foundry", "min_w": 72, "min_h": 54, "boss": "boss_seraph"},
-		{"id": "dungeon_boss", "spawn": "from_glacier", "min_w": 62, "min_h": 48, "boss": "boss_archon"},
+		{"id": "overworld", "spawn": "from_hub", "min_w": 132, "min_h": 100, "boss": "boss_matriarch"},
+		{"id": "ashen_foundry", "spawn": "from_overworld", "min_w": 144, "min_h": 112, "boss": "boss_colossus"},
+		{"id": "crystal_glacier", "spawn": "from_foundry", "min_w": 148, "min_h": 112, "boss": "boss_seraph"},
+		{"id": "volt_marsh", "spawn": "from_glacier", "min_w": 140, "min_h": 108, "boss": "boss_eel"},
+		{"id": "bone_clockwork", "spawn": "from_marsh", "min_w": 140, "min_h": 112, "boss": "boss_bonewright"},
+		{"id": "dungeon_boss", "spawn": "from_clockwork", "min_w": 128, "min_h": 100, "boss": "boss_archon"},
 	]
 	for spec: Dictionary in specs:
 		var zid: String = str(spec["id"])
@@ -291,13 +293,13 @@ func _test_zone_generator_bfs_5_zones() -> void:
 
 func _test_pixel_art_animations_and_icons() -> void:
 	print("-- Testing PixelArtFactory Bosses, Clone, Props & Icons --")
-	for b_id: String in ["boss_matriarch", "boss_colossus", "boss_seraph", "boss_archon"]:
-		_assert(PixelArtFactory.get_animation_frames(b_id, "idle").size() == 4, "%s idle has 4f" % b_id)
-		_assert(PixelArtFactory.get_animation_frames(b_id, "walk").size() == 4, "%s walk has 4f" % b_id)
-		_assert(PixelArtFactory.get_animation_frames(b_id, "cast").size() == 2, "%s cast has 2f" % b_id)
+	for b_id: String in ["boss_matriarch", "boss_colossus", "boss_seraph", "boss_eel", "boss_bonewright", "boss_archon"]:
+		_assert(PixelArtFactory.get_animation_frames(b_id, "idle").size() >= 7, "%s idle is fluid" % b_id)
+		_assert(PixelArtFactory.get_animation_frames(b_id, "walk").size() >= 7, "%s walk is fluid" % b_id)
+		_assert(PixelArtFactory.get_animation_frames(b_id, "cast").size() >= 7, "%s cast is fluid" % b_id)
 
-	_assert(PixelArtFactory.get_animation_frames("shadow_clone", "idle").size() == 4, "shadow_clone idle 4f")
-	_assert(PixelArtFactory.get_animation_frames("shadow_clone", "attack").size() == 2, "shadow_clone attack 2f")
+	_assert(PixelArtFactory.get_animation_frames("shadow_clone", "idle").size() >= 4, "shadow_clone idle")
+	_assert(PixelArtFactory.get_animation_frames("shadow_clone", "attack").size() >= 4, "shadow_clone attack")
 	_assert(PixelArtFactory.get_animation_frames("prop_forge", "idle").size() == 4, "prop_forge idle 4f")
 	_assert(PixelArtFactory.get_animation_frames("prop_ice_spire", "idle").size() == 4, "prop_ice_spire idle 4f")
 
@@ -310,10 +312,10 @@ func _test_pixel_art_animations_and_icons() -> void:
 
 
 func _test_integration_smoke() -> void:
-	print("-- Testing SceneTree Integration Smoke Test (5 Zones + Clones + Boss HP) --")
+	print("-- Testing SceneTree Integration Smoke Test (7 Zones + Clones + Boss HP) --")
 	var boss_packed: PackedScene = load("res://src/entities/boss.tscn") as PackedScene
 	if boss_packed != null:
-		for bt: String in ["boss_matriarch", "boss_colossus", "boss_seraph", "boss_archon"]:
+		for bt: String in ["boss_matriarch", "boss_colossus", "boss_seraph", "boss_eel", "boss_bonewright", "boss_archon"]:
 			var bnode: Node = boss_packed.instantiate()
 			_assert(bnode != null and bnode.has_method("setup"), "Boss %s instantiates cleanly" % bt)
 			if bnode != null:
@@ -356,7 +358,9 @@ func _test_integration_smoke() -> void:
 			{"id": "overworld", "sp": "from_hub"},
 			{"id": "ashen_foundry", "sp": "from_overworld"},
 			{"id": "crystal_glacier", "sp": "from_foundry"},
-			{"id": "dungeon_boss", "sp": "from_glacier"},
+			{"id": "volt_marsh", "sp": "from_glacier"},
+			{"id": "bone_clockwork", "sp": "from_marsh"},
+			{"id": "dungeon_boss", "sp": "from_clockwork"},
 		]:
 			world_node.call("load_zone", str(z_step["id"]), str(z_step["sp"]))
 			await process_frame

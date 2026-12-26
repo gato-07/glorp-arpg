@@ -9,6 +9,7 @@ enum TileType {
 	PATH = 2,
 	WALL = 3,
 	ACCENT = 4,
+	GAP = 5, ## Agua o foso: no se pisa, pero los proyectiles pasan por encima
 }
 
 var id: String = ""
@@ -25,6 +26,7 @@ var fountain_tile: Vector2i = Vector2i(-1, -1)
 var dispenser_tile: Vector2i = Vector2i(-1, -1)
 var merchant_tile: Vector2i = Vector2i(-1, -1)
 var trainer_tile: Vector2i = Vector2i(-1, -1)
+var codex_tile: Vector2i = Vector2i(-1, -1)
 var portals: Array[Dictionary] = []
 var enemy_packs: Array[Dictionary] = []
 var chests: Array[Vector2i] = []
@@ -32,7 +34,11 @@ var props: Array[Dictionary] = []
 var boss_spawn: Vector2i = Vector2i(-1, -1)
 var boss_type: String = ""
 var boss_room_rect: Rect2i = Rect2i()
+## Peligros de suelo: {"tile": Vector2i, "kind": String, "phase": float}
+var hazards: Array[Dictionary] = []
 var explored: PackedByteArray = PackedByteArray()
+## Sube con cada casilla nueva explorada, para redibujar el minimapa solo cuando cambia
+var explored_version: int = 0
 
 
 func init_buffers(w: int, h: int, fill_tile: int = TileType.WALL) -> void:
@@ -72,6 +78,18 @@ func is_walkable(x: int, y: int) -> bool:
 	return t == TileType.FLOOR or t == TileType.PATH or t == TileType.ACCENT
 
 
+## Lo consultan los proyectiles: vuelan sobre el agua y los fosos.
+func is_walkable_world(world_pos: Vector2) -> bool:
+	var t: Vector2i = world_to_tile(world_pos)
+	return is_walkable(t.x, t.y) or get_tile(t.x, t.y) == TileType.GAP
+
+
+## Clave con la que se guarda un cofre abierto. El "2" separa estos mapas de los antiguos: las claves
+## de partidas viejas ya no coinciden con ningún cofre.
+func chest_key(tile: Vector2i) -> String:
+	return "%s@2:%d,%d" % [id, tile.x, tile.y]
+
+
 func tile_to_world(tile: Vector2i) -> Vector2:
 	return Vector2(
 		(float(tile.x) + 0.5) * float(TILE_SIZE),
@@ -100,8 +118,9 @@ func reveal_around(tile: Vector2i, radius: int = 7) -> void:
 		var row_offset: int = y * width
 		for x: int in range(min_x, max_x + 1):
 			var dx: int = x - tile.x
-			if dx * dx + dy * dy <= r_sq:
+			if dx * dx + dy * dy <= r_sq and explored[row_offset + x] == 0:
 				explored[row_offset + x] = 1
+				explored_version += 1
 
 
 func is_explored(x: int, y: int) -> bool:

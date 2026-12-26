@@ -8,6 +8,11 @@ const TURRET_SCENE: PackedScene = preload("res://src/entities/turret.tscn")
 const SHADOW_CLONE_SCENE: PackedScene = preload("res://src/entities/shadow_clone.tscn")
 const LOOT_DROP_SCENE: PackedScene = preload("res://src/entities/loot_drop.tscn")
 const HUD_PATH: String = "res://src/ui/hud.tscn"
+## Enemigos lejanos: se duermen pasada SLEEP_DIST y despiertan por debajo de WAKE_DIST (px).
+## Media diagonal de pantalla son 367 px, así que nunca se ve a uno despertar.
+const SLEEP_DIST: float = 700.0
+const WAKE_DIST: float = 620.0
+const SLEEP_CHECK: float = 0.2
 
 var current_zone: ZoneData = null
 var zone_cache: Dictionary = {}
@@ -22,12 +27,13 @@ var _camera: Camera2D = null
 var _hud: CanvasLayer = null
 
 var _dynamic_entities: Array[Node] = []
-var _opened_chests: Dictionary = {}
 var _cached_run_seed: int = -1
-var _defeated_bosses: Dictionary = {}
 var _shake_strength: float = 0.0
 var _last_reveal_tile: Vector2i = Vector2i(-999, -999)
 var _transition_queued: bool = false
+var _transition: ZoneTransition = null
+var _hazards: ZoneHazards = null
+var _sleep_timer: float = 0.0
 
 
 class _AmbientParticles:
@@ -62,6 +68,10 @@ class _AmbientParticles:
 				palette = [Color("#FF6B2E"), Color("#FFB347"), Color("#FF3D1F"), Color("#8A7C78")]
 			GameEnums.ZoneType.CRYSTAL_GLACIER:
 				palette = [Color("#A6F0FF"), Color("#E8FAFF"), Color("#63C5FF"), Color("#C4B5FD")]
+			GameEnums.ZoneType.VOLT_MARSH:
+				palette = [Color("#C8F046"), Color("#8FBF3A"), Color("#5FD0B0"), Color("#F6FFD0")]
+			GameEnums.ZoneType.BONE_CLOCKWORK:
+				palette = [Color("#E8D9B0"), Color("#C9B78C"), Color("#FFB347"), Color("#A8987A")]
 			_:
 				palette = [Color("#42F5E6"), Color("#AFFFF8"), Color("#B46BFF"), Color("#E28EFF")]
 
@@ -92,6 +102,18 @@ class _AmbientParticles:
 					vel = Vector2(randf_range(-12.0, -3.0), randf_range(8.0, 22.0))
 					sz = randf_range(1.0, 1.9) if not is_spark else randf_range(1.1, 1.6)
 					base_a = randf_range(0.36, 0.78)
+				GameEnums.ZoneType.VOLT_MARSH:
+					# Luciérnagas que vagan y alguna chispa
+					is_spark = (i % 7) == 0
+					vel = Vector2(randf_range(-9.0, 9.0), randf_range(-7.0, 5.0))
+					sz = randf_range(1.0, 1.4) if is_spark else randf_range(1.0, 1.9)
+					base_a = randf_range(0.34, 0.76)
+				GameEnums.ZoneType.BONE_CLOCKWORK:
+					# Polvo de hueso que cae y ascuas de latón que suben
+					is_spark = (i % 6) == 2
+					vel = Vector2(randf_range(-5.0, 5.0), randf_range(-26.0, -12.0) if is_spark else randf_range(5.0, 13.0))
+					sz = randf_range(0.8, 1.3) if is_spark else randf_range(0.9, 1.8)
+					base_a = randf_range(0.40, 0.75) if is_spark else randf_range(0.18, 0.42)
 				_:
 					is_spark = (i % 2) == 0
 					vel = Vector2(randf_range(-12.0, 12.0), randf_range(-34.0, -16.0) if is_spark else randf_range(-20.0, -9.0))
@@ -207,6 +229,10 @@ func _ready() -> void:
 	_zone_renderer.name = "ZoneRenderer"
 	add_child(_zone_renderer)
 
+	_hazards = ZoneHazards.new()
+	_hazards.name = "ZoneHazards"
+	add_child(_hazards)
+
 	_y_sort_world = Node2D.new()
 	_y_sort_world.name = "YSortWorld"
 	_y_sort_world.y_sort_enabled = true
@@ -235,6 +261,10 @@ func _ready() -> void:
 	_camera.enabled = true
 	_camera.position_smoothing_enabled = false
 	add_child(_camera)
+
+	_transition = ZoneTransition.new()
+	_transition.name = "ZoneTransition"
+	add_child(_transition)
 
 	if ResourceLoader.exists(HUD_PATH):
 		var hud_packed: PackedScene = load(HUD_PATH) as PackedScene
@@ -287,11 +317,34 @@ func _process(delta: float) -> void:
 		var ptile: Vector2i = current_zone.world_to_tile(_player.global_position)
 		if ptile != _last_reveal_tile:
 			_last_reveal_tile = ptile
-			current_zone.reveal_around(ptile, 7)
+			current_zone.reveal_around(ptile, 9)
+
+	_sleep_timer -= delta
+	if _sleep_timer <= 0.0:
+		_sleep_timer = SLEEP_CHECK
+		_update_enemy_sleep()
 
 	_update_camera(delta)
 	if _ambient_particles != null and _camera != null:
 		_ambient_particles.set_view(_camera.global_position, get_viewport_rect().size)
+
+
+## Apaga a los enemigos lejanos y enciende a los que se acercan. Los jefes no duermen; tampoco quien
+## arrastre un efecto de daño o de control.
+func _update_enemy_sleep() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var from: Vector2 = _player.global_position
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		var enemy: Enemy = node as Enemy
+		if enemy == null:
+			continue
+		var asleep: bool = enemy.process_mode == Node.PROCESS_MODE_DISABLED
+		var limit: float = WAKE_DIST if asleep else SLEEP_DIST
+		var far: bool = enemy.global_position.distance_squared_to(from) > limit * limit and not enemy.status.any_active()
+		if far != asleep:
+			enemy.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
+			enemy.visible = not far
 
 
 func _compute_camera_target() -> Vector2:
@@ -333,10 +386,13 @@ func _update_camera(delta: float) -> void:
 
 
 func _on_zone_transition_requested(target_zone_id: String, spawn_tag: String) -> void:
-	if _transition_queued:
+	# Volver al Bastión tras morir no puede perderse aunque la pantalla aún se esté destapando
+	if _transition_queued or (_transition != null and _transition.is_playing() and spawn_tag != "respawn"):
 		return
 	_transition_queued = true
-	call_deferred("_perform_zone_transition", target_zone_id, spawn_tag)
+	# "respawn" al morir, "default" al viajar desde un punto de control, "from_*" por un portal
+	var kind: String = "death" if spawn_tag == "respawn" else ("waypoint" if spawn_tag == "default" else "portal")
+	_transition.play(target_zone_id, kind, _perform_zone_transition.bind(target_zone_id, spawn_tag))
 
 
 func _perform_zone_transition(target_zone_id: String, spawn_tag: String) -> void:
@@ -347,8 +403,6 @@ func _perform_zone_transition(target_zone_id: String, spawn_tag: String) -> void
 func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 	if GameState.run_seed != _cached_run_seed:
 		zone_cache.clear()
-		_opened_chests.clear()
-		_defeated_bosses.clear()
 		_cached_run_seed = GameState.run_seed
 
 	if zone_cache.has(zone_id):
@@ -380,9 +434,11 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 	var zone_level: int = _compute_zone_level(current_zone.id)
 	_spawn_enemy_packs(current_zone, zone_level)
 	_spawn_boss_if_needed(current_zone, zone_level)
+	_hazards.build(current_zone, zone_level)
+	_update_enemy_sleep()
 
 	_last_reveal_tile = spawn_tile
-	current_zone.reveal_around(spawn_tile, 7)
+	current_zone.reveal_around(spawn_tile, 9)
 
 	if _hud != null and _hud.has_method("bind_world"):
 		_hud.call("bind_world", current_zone, _player)
@@ -399,19 +455,11 @@ func _resolve_spawn_tile(zone: ZoneData, spawn_tag: String) -> Vector2i:
 
 
 func _compute_zone_level(zone_id: String) -> int:
-	match zone_id:
-		"hub":
-			return 1
-		"overworld":
-			return maxi(1, GameState.level)
-		"ashen_foundry":
-			return maxi(3, GameState.level + 1)
-		"crystal_glacier":
-			return maxi(5, GameState.level + 2)
-		"dungeon_boss":
-			return maxi(7, GameState.level + 3)
-		_:
-			return maxi(1, GameState.level)
+	return ZoneRegistry.level_for(zone_id, GameState.level)
+
+
+func _zone_tier() -> int:
+	return maxi(1, ZoneRegistry.tier_of(current_zone.id)) if current_zone != null else 1
 
 
 func _clear_dynamic_entities() -> void:
@@ -433,6 +481,9 @@ func _spawn_interactables(zone: ZoneData) -> void:
 		_add_interactable(WorldInteractable.Kind.MERCHANT, "Comerciar", "npc_merchant", zone.tile_to_world(zone.merchant_tile))
 	if zone.trainer_tile.x >= 0:
 		_add_interactable(WorldInteractable.Kind.TRAINER, "Entrenar", "npc_trainer", zone.tile_to_world(zone.trainer_tile))
+
+	if zone.codex_tile.x >= 0:
+		_add_interactable(WorldInteractable.Kind.CODEX, "Códice", "codex_altar", zone.tile_to_world(zone.codex_tile))
 
 	if zone.waypoint_tile.x >= 0 and zone.waypoint_tile.y >= 0:
 		_add_interactable(
@@ -473,8 +524,8 @@ func _spawn_interactables(zone: ZoneData) -> void:
 		)
 
 	for ch_tile: Vector2i in zone.chests:
-		var chest_key: String = "%s:%d,%d" % [zone.id, ch_tile.x, ch_tile.y]
-		var already_open: bool = _opened_chests.has(chest_key)
+		var chest_key: String = zone.chest_key(ch_tile)
+		var already_open: bool = GameState.opened_chests.has(chest_key)
 		var inter: WorldInteractable = _add_interactable(
 			WorldInteractable.Kind.CHEST,
 			"Cofre Ancestral",
@@ -537,6 +588,7 @@ func spawn_enemy(
 	enemy.global_position = world_pos
 	_y_sort_world.add_child(enemy)
 	enemy.setup(enemy_type, level, is_champion)
+	ZoneDifficulty.apply(enemy, _zone_tier())
 	enemy.died.connect(_on_enemy_died)
 	_dynamic_entities.append(enemy)
 	return enemy
@@ -546,7 +598,7 @@ func _spawn_boss_if_needed(zone: ZoneData, zone_level: int) -> void:
 	if zone.boss_spawn.x < 0 or zone.boss_spawn.y < 0:
 		return
 	var b_pos: Vector2 = zone.tile_to_world(zone.boss_spawn)
-	if _defeated_bosses.has(zone.id):
+	if GameState.defeated_bosses.has(zone.id):
 		if zone.id == "dungeon_boss":
 			_add_interactable(
 				WorldInteractable.Kind.PORTAL,
@@ -565,7 +617,9 @@ func _spawn_boss_if_needed(zone: ZoneData, zone_level: int) -> void:
 	boss.global_position = b_pos
 	_y_sort_world.add_child(boss)
 	boss.setup(maxi(2, zone_level), b_type)
-	boss.boss_killed.connect(_on_boss_killed)
+	ZoneDifficulty.apply(boss, _zone_tier(), true)
+	# Diferido, igual que el botín de los enemigos: suele morir dentro de una señal de física
+	boss.boss_killed.connect(_on_boss_killed, CONNECT_DEFERRED)
 	_dynamic_entities.append(boss)
 
 
@@ -578,28 +632,28 @@ func _get_loot_tree_points() -> Dictionary:
 func _on_enemy_died(enemy: Enemy, world_pos: Vector2) -> void:
 	var tier: String = "champion" if enemy.is_champion else "normal"
 	var tree_pts: Dictionary = _get_loot_tree_points()
-	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops(tier, enemy.enemy_level, null, tree_pts)
-	_spawn_loot_items(drops, world_pos)
+	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops(tier, enemy.enemy_level, null, tree_pts, _zone_tier())
+	_spawn_loot_items.call_deferred(drops, world_pos)
 
 	var has_shard: bool = false
 	for it: ItemInstance in drops:
 		if it != null and it.base_data != null and it.base_data.id == "glorp_shard":
 			has_shard = true
 			break
-	if not has_shard and (enemy.is_champion or randf() < 0.42):
-		var amt: int = randi_range(3, 6) if enemy.is_champion else randi_range(1, 3)
-		_spawn_shards_drop(amt, world_pos)
+	var amt: int = LootGenerator.roll_world_shards(tier, has_shard)
+	if amt > 0:
+		_spawn_shards_drop.call_deferred(amt, world_pos)
 
 
 func _on_boss_killed(boss_pos: Vector2) -> void:
 	var zone_id: String = current_zone.id if current_zone != null else "dungeon_boss"
-	_defeated_bosses[zone_id] = true
+	GameState.defeated_bosses[zone_id] = true
 	GameState.merchant.notify_boss_defeated()
 	var boss_type: String = current_zone.boss_type if current_zone != null else "boss_archon"
 	spawn_boss_death_fx(boss_pos + Vector2(0.0, -10.0), boss_type, Color("#FFD94A"))
 	var tree_pts: Dictionary = _get_loot_tree_points()
 	var loot_level: int = maxi(_compute_zone_level(zone_id), GameState.level + 1)
-	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("boss", loot_level, null, tree_pts)
+	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("boss", loot_level, null, tree_pts, _zone_tier())
 	_spawn_loot_items(drops, boss_pos)
 
 	if zone_id == "dungeon_boss":
@@ -618,20 +672,19 @@ func _on_boss_killed(boss_pos: Vector2) -> void:
 		)
 		EventBus.toast_message.emit("¡Victoria! Portal abierto hacia Petrichor", Color("#FFD94A"))
 	else:
-		_spawn_shards_drop(randi_range(6, 12), boss_pos)
-		_spawn_shards_drop(randi_range(4, 8), boss_pos)
+		_spawn_shards_drop(LootGenerator.roll_world_shards("boss", false), boss_pos)
 		EventBus.toast_message.emit("¡Jefe derrotado! Avanza al siguiente portal", Color("#FFD94A"))
 
 
 func _on_chest_opened(inter: WorldInteractable) -> void:
 	if inter.has_meta("chest_key"):
 		var key: String = str(inter.get_meta("chest_key"))
-		_opened_chests[key] = true
+		GameState.opened_chests[key] = true
 	var lvl: int = maxi(1, GameState.level)
 	var tree_pts: Dictionary = _get_loot_tree_points()
-	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("chest", lvl, null, tree_pts)
+	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("chest", lvl, null, tree_pts, _zone_tier())
 	_spawn_loot_items(drops, inter.global_position)
-	_spawn_shards_drop(randi_range(4, 8), inter.global_position)
+	_spawn_shards_drop(LootGenerator.roll_world_shards("chest", false), inter.global_position)
 	spawn_burst(inter.global_position + Vector2(0.0, -6.0), Color("#FFD94A"), 20.0)
 
 
@@ -648,6 +701,20 @@ func _spawn_loot_items(items: Array[ItemInstance], world_pos: Vector2) -> void:
 		_y_sort_world.add_child(drop)
 		drop.setup_item(it, world_pos)
 		_dynamic_entities.append(drop)
+
+
+## Suelta al suelo un objeto del jugador. Devuelve false si no hay dónde dejarlo.
+func drop_item_near_player(item: ItemInstance) -> bool:
+	if item == null or not is_instance_valid(_player):
+		return false
+	var drop: LootDrop = LOOT_DROP_SCENE.instantiate() as LootDrop
+	if drop == null:
+		return false
+	_y_sort_world.add_child(drop)
+	drop.setup_item(item, _player.global_position)
+	drop.wait_for_player_to_leave(current_zone)
+	_dynamic_entities.append(drop)
+	return true
 
 
 func _spawn_shards_drop(amount: int, world_pos: Vector2) -> void:

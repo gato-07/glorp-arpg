@@ -8,6 +8,7 @@ var elapsed: float = 0.0
 
 func _ready() -> void:
 	EventBus.zone_changed.connect(_on_zone_changed)
+	EventBus.player_died.connect(_on_zone_changed.bind("", ""))
 	_start()
 
 
@@ -50,6 +51,19 @@ func strike(enemy: Node2D, dmg: float, dmg_type: int, can_crit: bool = true) -> 
 	return float(enemy.call("take_damage", dmg * (stats.crit_multiplier if crit else 1.0), dmg_type, crit, PlayerPassives.SRC_INDIRECT))
 
 
+## Golpe del jugador aplicado por una entidad: activa Emboscada, Lucidez, Cicuta...
+func strike_direct(enemy: Node2D, dmg: float, dmg_type: int, can_crit: bool = true) -> float:
+	var stats: ComputedStats = GameState.computed_stats
+	var crit: bool = can_crit and randf() < stats.crit_chance
+	return float(enemy.call("take_damage", dmg * (stats.crit_multiplier if crit else 1.0), dmg_type, crit))
+
+
+## Arrastra a un enemigo a la velocidad dada (respeta muros). Los jefes no se mueven.
+func drag(enemy: Node2D, vel: Vector2) -> void:
+	if not enemy.is_in_group("boss"):
+		enemy.set("_knockback", vel)
+
+
 func world() -> Node:
 	return get_tree().get_first_node_in_group("world_root")
 
@@ -85,3 +99,16 @@ func life_bar(top_y: float, color: Color) -> void:
 	var ratio: float = clampf(1.0 - elapsed / maxf(0.1, life), 0.0, 1.0)
 	draw_rect(Rect2(-8.0, top_y - 1.0, 16.0, 3.0), Color(0.03, 0.03, 0.06, 0.85))
 	draw_rect(Rect2(-7.0, top_y, 14.0 * ratio, 1.0), color)
+
+
+## Proyectiles enemigos en vuelo dentro de un radio.
+static func enemy_projectiles(tree: SceneTree, center: Vector2, radius: float) -> Array[Projectile]:
+	var out: Array[Projectile] = []
+	var wr: Node = tree.get_first_node_in_group("world_root")
+	if wr == null or not wr.has_method("get_effects_layer"):
+		return out
+	for n: Node in (wr.call("get_effects_layer") as Node).get_children():
+		var proj: Projectile = n as Projectile
+		if proj != null and not proj.is_from_player() and not proj.is_queued_for_deletion() and proj.global_position.distance_to(center) <= radius:
+			out.append(proj)
+	return out

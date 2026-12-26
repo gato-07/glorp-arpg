@@ -13,6 +13,9 @@ static func _ensure_initialized() -> void:
 	_initialized = true
 	_register_default_trees()
 	SkillTreeExpansion.register_all()
+	SkillTreeMastery.register_all()
+	for id: String in _nodes:
+		(_nodes[id] as SkillNodeDefinition).mastery_text = SkillMasteries.text_for(id)
 
 
 static func _register_default_trees() -> void:
@@ -30,7 +33,7 @@ static func _register_default_trees() -> void:
 
 	var c_aegis := _make_active_node(
 		"cleric_aegis", "cleric", "Égida del Alba",
-		"Sello de luz que otorga escudo de Aether y repele enemigos cercanos.",
+		"Sello de luz que repele a los cercanos y da 38/50/62 de escudo, más tu Magia Blanca.",
 		"skill_cleric_aegis", 0, 1, 3, [], 0,
 		GameEnums.DamageType.WHITE_MAGIC, 12.0, 4.5, 1.0, 88.0
 	)
@@ -40,13 +43,13 @@ static func _register_default_trees() -> void:
 	c_vow_b.res_dark = 0.06
 	var c_vow := _make_passive_node(
 		"cleric_vow", "cleric", "Voto de Luz",
-		"Fortalece la fe: Magia Blanca, Vida y resistencia al Vacío por rango.",
+		"Más Magia Blanca, Vida y resistencia en cada rango.",
 		"skill_cleric_vow", 1, 0, 3, ["cleric_aegis"], 1,
 		GameEnums.DamageType.WHITE_MAGIC, c_vow_b
 	)
 	var c_hammer := _make_active_node(
 		"cleric_hammer", "cleric", "Martillo Sagrado",
-		"Proyecta un martillo radiante que estalla en luz blanca al impactar.",
+		"Lanza un martillo radiante: 100/125/150% de daño. Al impactar salpica un 20/30/40% a los de al lado.",
 		"skill_cleric_hammer", 1, 2, 3, ["cleric_aegis"], 1,
 		GameEnums.DamageType.WHITE_MAGIC, 16.0, 3.2, 1.65, 145.0
 	)
@@ -56,7 +59,7 @@ static func _register_default_trees() -> void:
 	c_cons_b.res_white = 0.04
 	var c_cons := _make_passive_node(
 		"cleric_consecration", "cleric", "Consagración",
-		"Eleva el tope de escudo al 85% de la Vida y añade una nova sagrada a Égida del Alba.",
+		"Escudo hasta el 85% de la Vida y nova en Égida: 100/130%.",
 		"skill_cleric_consecration", 2, 1, 2, ["cleric_vow"], 3,
 		GameEnums.DamageType.WHITE_MAGIC, c_cons_b, "white_nova"
 	)
@@ -79,7 +82,7 @@ static func _register_default_trees() -> void:
 
 	var m_bolt := _make_active_node(
 		"mage_bolt", "mage", "Descarga Arcana",
-		"Proyectil veloz de esencia estelar guiado hacia el cursor. Escala con Inteligencia.",
+		"Proyectil veloz de esencia estelar hacia el cursor: 100/125/150% de daño. Escala con Inteligencia.",
 		"skill_mage_bolt", 0, 1, 3, [], 0,
 		GameEnums.DamageType.WHITE_MAGIC, 10.0, 0.9, 1.35, 185.0
 	)
@@ -89,13 +92,13 @@ static func _register_default_trees() -> void:
 	m_mind_b.cooldown_reduction_bonus = 0.05
 	var m_mind := _make_passive_node(
 		"mage_mind", "mage", "Mente Cristalina",
-		"Aumenta Inteligencia, Maná máximo y reducción de enfriamiento por rango.",
+		"Más Inteligencia y maná, y menos espera en cada rango.",
 		"skill_mage_mind", 1, 0, 3, ["mage_bolt"], 1,
 		GameEnums.DamageType.WHITE_MAGIC, m_mind_b
 	)
 	var m_nova := _make_active_node(
 		"mage_nova", "mage", "Nova Astral",
-		"Libera una onda concéntrica de energía astral que daña y empuja enemigos.",
+		"Onda de energía astral que empuja a los enemigos: 100/125/150% de daño.",
 		"skill_mage_nova", 1, 2, 3, ["mage_bolt"], 1,
 		GameEnums.DamageType.WHITE_MAGIC, 22.0, 4.8, 1.9, 88.0
 	)
@@ -105,7 +108,7 @@ static func _register_default_trees() -> void:
 	m_echo_b.crit_chance_bonus = 0.06
 	var m_echo := _make_passive_node(
 		"mage_echo", "mage", "Eco de Maná",
-		"Reduce el coste de maná de todas las habilidades un 18% por rango y potencia críticos.",
+		"Las habilidades cuestan un 18/36% menos de maná.",
 		"skill_mage_echo", 2, 1, 2, ["mage_mind"], 3,
 		GameEnums.DamageType.WHITE_MAGIC, m_echo_b, "mana_efficiency"
 	)
@@ -128,7 +131,7 @@ static func _register_default_trees() -> void:
 
 	var w_lance := _make_active_node(
 		"warlock_lance", "warlock", "Lanza del Vacío",
-		"Proyectil perforante de oscuridad que drena vida de cada blanco atravesado.",
+		"Lanza perforante: 100/125/150% de daño. Drena al menos el 10% como Vida de cada blanco.",
 		"skill_warlock_lance", 0, 1, 3, [], 0,
 		GameEnums.DamageType.DARK_MAGIC, 11.0, 1.1, 1.45, 190.0
 	)
@@ -138,13 +141,13 @@ static func _register_default_trees() -> void:
 	w_pact_b.flat_dark_damage = 8.0
 	var w_pact := _make_passive_node(
 		"warlock_pact", "warlock", "Pacto Sanguíneo",
-		"Incrementa Magia Oscura, robo de vida y daño oscuro plano por rango.",
+		"Más Magia Oscura, robo de vida y daño en cada rango.",
 		"skill_warlock_pact", 1, 0, 3, ["warlock_lance"], 1,
 		GameEnums.DamageType.DARK_MAGIC, w_pact_b
 	)
 	var w_entropy := _make_active_node(
 		"warlock_entropy", "warlock", "Maldición de Entropía",
-		"Detona una onda corrupta alrededor del Errante que roba esencia vital.",
+		"Onda corrupta a tu alrededor: 100/125/150% de daño y te cura el 14% de lo que hace.",
 		"skill_warlock_entropy", 1, 2, 3, ["warlock_lance"], 1,
 		GameEnums.DamageType.DARK_MAGIC, 20.0, 5.2, 1.85, 94.0
 	)
@@ -153,7 +156,7 @@ static func _register_default_trees() -> void:
 	w_harv_b.flat_dark_damage = 12.0
 	var w_harvest := _make_passive_node(
 		"warlock_harvest", "warlock", "Cosecha Abisal",
-		"Al derrotar un enemigo restaura 8 Vida y 6 Maná por rango.",
+		"Al derrotar a un enemigo recuperas 8/16 de Vida y 6/12 de Maná.",
 		"skill_warlock_harvest", 2, 1, 2, ["warlock_pact"], 3,
 		GameEnums.DamageType.DARK_MAGIC, w_harv_b, "kill_harvest"
 	)
@@ -176,7 +179,7 @@ static func _register_default_trees() -> void:
 
 	var e_tesla := _make_active_node(
 		"eng_tesla", "engineer", "Descarga Tesla",
-		"Arco voltaico que golpea al enemigo más cercano al cursor y salta en cadena.",
+		"Rayo al enemigo más cercano al cursor que salta a 3/4/5 más con el 85% del daño. Daño 100/125/150% por rango.",
 		"skill_eng_tesla", 0, 1, 3, [], 0,
 		GameEnums.DamageType.BIZARRE_TECH, 12.0, 1.4, 1.35, 140.0
 	)
@@ -186,13 +189,13 @@ static func _register_default_trees() -> void:
 	e_coil_b.flat_tech_damage = 8.0
 	var e_coil := _make_passive_node(
 		"eng_coil", "engineer", "Bobinado Sobrecargado",
-		"Aumenta Tech Bizarra, probabilidad de proc Tesla y daño tecnológico por rango.",
+		"Cada rango mejora tu Tech y tus arcos Tesla.",
 		"skill_eng_coil", 1, 0, 3, ["eng_tesla"], 1,
 		GameEnums.DamageType.BIZARRE_TECH, e_coil_b
 	)
 	var e_turret := _make_active_node(
 		"eng_turret", "engineer", "Torreta Viscosa",
-		"Despliega una torreta biomecánica durante 9s que dispara pernos eléctricos.",
+		"Despliega una torreta durante 9s que dispara pernos eléctricos. Daño 100/125/150% por rango.",
 		"skill_eng_turret", 1, 2, 3, ["eng_tesla"], 1,
 		GameEnums.DamageType.BIZARRE_TECH, 24.0, 8.0, 0.85, 160.0
 	)
@@ -202,7 +205,7 @@ static func _register_default_trees() -> void:
 	e_swarm_b.cooldown_reduction_bonus = 0.04
 	var e_swarm := _make_passive_node(
 		"eng_swarm", "engineer", "Enjambre Biomecánico",
-		"Añade saltos extra a las descargas Tesla y permite arcos en cadena a la Torreta Viscosa.",
+		"Tesla salta a 1/2 más; la Torreta encadena arcos.",
 		"skill_eng_swarm", 2, 1, 2, ["eng_coil"], 3,
 		GameEnums.DamageType.BIZARRE_TECH, e_swarm_b, "chain_mastery"
 	)
@@ -225,7 +228,7 @@ static func _register_default_trees() -> void:
 
 	var n_clones := _make_active_node(
 		"ninja_clones", "ninja", "Clones de Sombra",
-		"Invoca clones espectrales que persiguen enemigos y atacan por ti (1/2/2 clones por rango, +1 con Emboscada Letal).",
+		"Invoca 1/2/2 clones que persiguen y atacan por ti durante 10/11/12s (+1 clon con Emboscada Letal). Daño 100/118/136%.",
 		"skill_ninja_clones", 0, 1, 3, [], 0,
 		GameEnums.DamageType.DARK_MAGIC, 18.0, 9.0, 0.85, 160.0
 	)
@@ -235,13 +238,13 @@ static func _register_default_trees() -> void:
 	n_agil_b.move_speed_bonus = 8.0
 	var n_agility := _make_passive_node(
 		"ninja_agility", "ninja", "Paso Fantasma",
-		"Potencia Destreza, crítico y velocidad de movimiento por rango.",
+		"Cada rango te hace más diestro, letal y veloz.",
 		"skill_ninja_agility", 1, 0, 3, ["ninja_clones"], 1,
 		GameEnums.DamageType.PHYSICAL, n_agil_b
 	)
 	var n_shuriken := _make_active_node(
 		"ninja_shuriken", "ninja", "Abanico de Shurikens",
-		"Lanza un abanico de 5 shurikens perforantes hacia el cursor.",
+		"Lanza un abanico de 5 shurikens perforantes hacia el cursor. Daño 100/125/150% por rango.",
 		"skill_ninja_shuriken", 1, 2, 3, ["ninja_clones"], 1,
 		GameEnums.DamageType.PHYSICAL, 10.0, 1.35, 0.72, 200.0
 	)
@@ -251,7 +254,7 @@ static func _register_default_trees() -> void:
 	n_amb_b.crit_chance_bonus = 0.06
 	var n_ambush := _make_passive_node(
 		"ninja_ambush", "ninja", "Emboscada Letal",
-		"Añade +1 clon de sombra y libera un tajo sombrío automático al hacer Dash.",
+		"+1 clon y un tajo sombrío (100/130%) en cada Impulso.",
 		"skill_ninja_ambush", 2, 1, 2, ["ninja_agility"], 3,
 		GameEnums.DamageType.DARK_MAGIC, n_amb_b, "shadow_ambush"
 	)
@@ -274,7 +277,7 @@ static func _register_default_trees() -> void:
 
 	var o_whirl := _make_active_node(
 		"orc_whirlwind", "orc", "Torbellino de Sangre",
-		"Gira 360° en movimiento asestando 4 impactos brutales en área.",
+		"Giras sin dejar de moverte y das 4 impactos en área. Daño 100/125/150% por rango.",
 		"skill_orc_whirlwind", 0, 1, 3, [], 0,
 		GameEnums.DamageType.PHYSICAL, 14.0, 3.8, 1.05, 52.0
 	)
@@ -284,13 +287,13 @@ static func _register_default_trees() -> void:
 	o_skin_b.flat_armor = 10.0
 	var o_skin := _make_passive_node(
 		"orc_thick_skin", "orc", "Piel de Hierro",
-		"Endurece al Errante: Fuerza, Vitalidad y Armadura plana por rango.",
+		"Cada rango te hace más fuerte, vital y acorazado.",
 		"skill_orc_thick_skin", 1, 0, 3, ["orc_whirlwind"], 1,
 		GameEnums.DamageType.PHYSICAL, o_skin_b
 	)
 	var o_cry := _make_active_node(
 		"orc_warcry", "orc", "Grito de Guerra",
-		"Empuje sísmico cercano y 6s de Furia Orca (+35% daño físico y +25% vel. ataque).",
+		"Empuja y daña a los cercanos (100/125/150%) y te da 6/7/8s de Furia: +35% de daño físico y +25% de vel. de ataque.",
 		"skill_orc_warcry", 1, 2, 3, ["orc_whirlwind"], 1,
 		GameEnums.DamageType.PHYSICAL, 14.0, 9.5, 1.25, 86.0
 	)
@@ -300,7 +303,7 @@ static func _register_default_trees() -> void:
 	o_fury_b.attack_speed_bonus = 0.08
 	var o_fury := _make_passive_node(
 		"orc_bloodfury", "orc", "Furia Berserker",
-		"Aumenta el daño físico progresivamente al perder vida (hasta +45% / +62%).",
+		"Más daño físico al perder Vida (hasta +45/62%).",
 		"skill_orc_bloodfury", 2, 1, 2, ["orc_thick_skin"], 3,
 		GameEnums.DamageType.PHYSICAL, o_fury_b, "blood_fury"
 	)

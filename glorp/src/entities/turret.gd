@@ -6,6 +6,12 @@ const FIRE_RANGE: float = 145.0
 const FIRE_INTERVAL: float = 0.62
 const CHAIN_JUMP_RANGE: float = 88.0
 const MUZZLE_OFFSET: Vector2 = Vector2(0.0, -9.0)
+const DROP_TIME: float = 0.20
+const UNFOLD_TIME: float = 0.24
+const FOLD_TIME: float = 0.35
+## Maestría: cada BURST_EVERY disparos salen tres pernos en abanico.
+const BURST_EVERY: int = 3
+const BURST_ANGLE: float = 0.24
 
 var _damage: float = 12.0
 var _duration: float = 9.0
@@ -18,6 +24,12 @@ var _pulse_time: float = 0.0
 var _recoil_scale: Vector2 = Vector2.ONE
 var _facing_left: bool = false
 var _expired: bool = false
+var _burst: bool = false
+var _shots: int = 0
+var _extended: float = 0.0
+var _thrown_from: Vector2 = Vector2.INF
+var _landed: bool = false
+var _aim: Vector2 = Vector2.RIGHT
 var _has_texture: bool = false
 
 var _sprite: Sprite2D = null
@@ -46,6 +58,20 @@ func setup(p_damage: float, p_duration: float = 9.0, p_chain_jumps: int = 0) -> 
 		_load_frames()
 		_update_animation(0.0)
 		queue_redraw()
+
+
+## Llegada desde la mano del Ingeniero. burst activa la mejora de maestría.
+func arrive_from(origin: Vector2, burst: bool) -> void:
+	_thrown_from = origin
+	_burst = burst
+
+
+## Alarga la vida útil hasta un máximo acumulado de cap segundos.
+func extend_life(seconds: float, cap: float) -> void:
+	var extra: float = minf(seconds, cap - _extended)
+	_extended += extra
+	_remaining += extra
+	_duration += extra
 
 
 func _ensure_nodes() -> void:
@@ -81,7 +107,6 @@ func _load_frames() -> void:
 	if _sprite != null and _has_texture:
 		var tex: Texture2D = _idle_frames[0]
 		_sprite.texture = tex
-		_sprite.position = Vector2(0.0, -float(tex.get_height()) * 0.5 + 2.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -95,6 +120,11 @@ func _physics_process(delta: float) -> void:
 
 	_anim_time += delta
 	_pulse_time += delta
+	if not _landed and _anim_time >= DROP_TIME:
+		_landed = true
+		_recoil_scale = Vector2(1.35, 0.6)
+		VfxForge.play("dust", global_position, {"ramp": "dust", "radius": 18.0, "amount": 8, "life": 0.36, "ground": true})
+		VfxForge.play("gears", global_position, {"radius": 16.0, "amount": 3, "life": 0.45, "gold": _burst})
 	if _attack_anim_timer > 0.0:
 		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
 
@@ -117,17 +147,21 @@ func _update_animation(_delta: float) -> void:
 	if _sprite == null or not _has_texture:
 		return
 
-	var frames: Array[Texture2D] = _attack_frames if _attack_anim_timer > 0.0 and not _attack_frames.is_empty() else _idle_frames
-	if frames.is_empty():
-		return
-
-	var fps: float = 12.0 if _attack_anim_timer > 0.0 else 5.0
-	var idx: int = int(floor(_anim_time * fps)) % frames.size()
+	var frames: Array[Texture2D] = _idle_frames
+	var idx: int = int(_anim_time * 7.0) % maxi(1, _idle_frames.size())
+	if _attack_anim_timer > 0.0:
+		frames = _attack_frames
+		idx = clampi(int((1.0 - _attack_anim_timer / 0.25) * float(frames.size())), 0, frames.size() - 1)
 	var tex: Texture2D = frames[idx]
 	_sprite.texture = tex
 	_sprite.flip_h = _facing_left
-	_sprite.scale = _recoil_scale
-	_sprite.position = Vector2(0.0, -float(tex.get_height()) * 0.5 + 2.0)
+	# Llega plegada en su cápsula, se abre al clavarse y se repliega al acabarse
+	var rise: float = clampf((_anim_time - DROP_TIME) / UNFOLD_TIME, 0.0, 1.0) * clampf(_remaining / FOLD_TIME, 0.0, 1.0)
+	_sprite.visible = rise > 0.0
+	var lift: float = roundf(rise * 5.0) / 5.0
+	_sprite.scale = _recoil_scale * Vector2(1.0 + sin(lift * PI) * 0.25, maxf(0.05, sin(lift * PI * 0.62) / sin(PI * 0.62)))
+	_sprite.position = Vector2(0.0, 2.0)
+	_sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
 
 
 func _find_nearest_enemy() -> Node2D:
@@ -155,6 +189,20 @@ func _fire_at(target: Node2D) -> void:
 
 	_attack_anim_timer = 0.25
 	_recoil_scale = Vector2(1.18, 0.85)
+	_aim = dir
+	_shots += 1
+	var fan: Array[float] = [0.0]
+	if _burst and _shots % BURST_EVERY == 0:
+		fan = [0.0, -BURST_ANGLE, BURST_ANGLE]
+		VfxForge.play("fan", muzzle_pos + dir * 6.0, {"aim": dir, "ramp": "gold", "radius": 17.0, "life": 0.17})
+	for off: float in fan:
+		_launch(muzzle_pos, dir.rotated(off))
+
+	if _chain_jumps > 0:
+		_trigger_chain_arc(muzzle_pos, target, _damage * 0.65, _chain_jumps)
+
+
+func _launch(muzzle_pos: Vector2, dir: Vector2) -> void:
 
 	var stats: ComputedStats = GameState.computed_stats
 	var is_crit: bool = stats != null and randf() < stats.crit_chance
@@ -191,9 +239,6 @@ func _fire_at(target: Node2D) -> void:
 		else:
 			proj.queue_free()
 
-	if _chain_jumps > 0:
-		_trigger_chain_arc(muzzle_pos, target, _damage * 0.65, _chain_jumps)
-
 
 func _trigger_chain_arc(muzzle_pos: Vector2, first_target: Node2D, arc_dmg: float, max_jumps: int) -> void:
 	if first_target == null or not is_instance_valid(first_target):
@@ -226,39 +271,64 @@ func _trigger_chain_arc(muzzle_pos: Vector2, first_target: Node2D, arc_dmg: floa
 		cur_pos = best.global_position
 		best.call("take_damage", arc_dmg, GameEnums.DamageType.BIZARRE_TECH, false, PlayerPassives.SRC_INDIRECT)
 
-	var wr: Node = get_tree().get_first_node_in_group("world_root")
-	if wr != null and wr.has_method("spawn_chain_lightning"):
-		wr.call("spawn_chain_lightning", points)
+	EngineerSkills.arc_fx(points)
 
 
 func _expire() -> void:
 	if _expired:
 		return
 	_expired = true
-	var wr: Node = get_tree().get_first_node_in_group("world_root")
-	if wr != null and wr.has_method("spawn_burst"):
-		wr.call("spawn_burst", global_position + Vector2(0.0, -8.0), Color("#42F5E6"), 16.0)
+	VfxForge.play("smoke", global_position + Vector2(0.0, -6.0), {"ramp": "smoke", "radius": 12.0, "amount": 5, "life": 0.4})
+	EngineerSkills.scrap_blast(global_position, get_tree())
 	queue_free()
 
 
 func _draw() -> void:
-	# Subtle expanding cyan range pulse ring
-	var pulse_phase: float = fmod(_pulse_time * 0.55, 1.0)
-	var ring_r: float = lerpf(10.0, FIRE_RANGE * 0.30, pulse_phase)
-	var ring_a: float = (1.0 - pulse_phase) * 0.14
-	draw_set_transform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, 0.52))
-	draw_circle(Vector2.ZERO, 8.0, Color(0.0, 0.0, 0.0, 0.38))
-	draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 24, Color(0.26, 0.96, 0.90, ring_a), 1.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var frame: int = int(_anim_time * VfxForge.FPS)
+	var ramp: Array = VfxForge.RAMPS["gold" if _burst else "tesla"]
+	if _anim_time < DROP_TIME + 0.08:
+		_draw_capsule(frame)
+		if not _landed:
+			return
+	VfxForge.shadow(self, Vector2(0.0, 1.0), 9.0)
+	# Barrido de radar: arco corto que gira, no un anillo que se expande
+	for i: int in range(7):
+		var a: float = float(frame) * 0.16 + float(i) * 0.13
+		VfxForge.px(self, Vector2(cos(a), sin(a) * VfxForge.FLAT) * 18.0, 2.0, 1.0, Color(ramp[1] as Color, 0.12 + 0.08 * float(i)))
+	# Estacas de anclaje
+	for s: float in [-1.0, 1.0]:
+		VfxForge.line(self, Vector2(s * 5.0, -2.0), Vector2(s * 9.0, 1.0), 2.0, VfxForge.INK)
+		VfxForge.px(self, Vector2(s * 9.0 - 1.0, 0.0), 2.0, 1.0, Color("#a9b4c4"))
 
 	if not _has_texture:
 		draw_rect(Rect2(Vector2(-5.0, -13.0), Vector2(10.0, 12.0)), Color("#2A7F8A"))
 		draw_rect(Rect2(Vector2(-3.0, -11.0), Vector2(6.0, 4.0)), Color("#42F5E6"))
 
-	# Compact lifetime bar above turret
-	var bar_w: float = 16.0
-	var bar_h: float = 2.5
-	var top_y: float = -21.0
-	var ratio: float = clampf(_remaining / maxf(0.1, _duration), 0.0, 1.0)
-	draw_rect(Rect2(Vector2(-bar_w * 0.5 - 1.0, top_y - 1.0), Vector2(bar_w + 2.0, bar_h + 2.0)), Color(0.03, 0.04, 0.07, 0.85))
-	draw_rect(Rect2(Vector2(-bar_w * 0.5, top_y), Vector2(bar_w * ratio, bar_h)), Color("#42F5E6"))
+	if _attack_anim_timer > 0.14:
+		VfxForge.star(self, MUZZLE_OFFSET + _aim * 11.0, 6.0, ramp)
+	elif _attack_anim_timer > 0.0:
+		# Casquillo que salta hacia atrás
+		var u: float = 1.0 - _attack_anim_timer / 0.14
+		VfxForge.px(self, Vector2(-signf(_aim.x) * (4.0 + 9.0 * u), -12.0 - sin(u * PI) * 7.0 + 10.0 * u), 2.0, 1.0, Color("#e8b642"))
+	if _burst:
+		# Tres luces de carga: la ráfaga sale con la tercera
+		for i: int in range(BURST_EVERY):
+			VfxForge.px(self, Vector2(-5.0 + 4.0 * float(i), -24.0), 3.0, 2.0, Color("#ffd25a") if i < _shots % BURST_EVERY else Color("#5b3826"))
+	VfxForge.gauge(self, -20.0, _remaining / maxf(0.1, _duration), ramp[1] as Color)
+
+
+# Cápsula en vuelo desde la mano y, al caer, tapas que se abren.
+func _draw_capsule(frame: int) -> void:
+	var t: float = clampf(_anim_time / DROP_TIME, 0.0, 1.0)
+	var at := Vector2.ZERO
+	if _thrown_from.is_finite():
+		at = (to_local(_thrown_from + Vector2(0.0, 6.0)) * (1.0 - t)).round()
+	var p: Vector2 = at + Vector2(0.0, -roundf(sin(t * PI) * 24.0 + 6.0 * (1.0 - t)) - 5.0)
+	if t < 1.0:
+		VfxForge.shadow(self, at, 5.0)
+		VfxForge.stamp(self, p, "gear%d" % (frame % 2), "gold" if _burst else "steel")
+		VfxForge.px(self, p - Vector2(1.0, 1.0), 2.0, 2.0, Color("#42f5e6"))
+		return
+	var open: float = (_anim_time - DROP_TIME) / 0.08 * 9.0
+	for s: float in [-1.0, 1.0]:
+		VfxForge.stamp(self, Vector2(s * (4.0 + open), -5.0 - open * 0.4), "nut", "steel")

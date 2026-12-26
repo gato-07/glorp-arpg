@@ -9,6 +9,18 @@ const DASH_INVULN: float = 0.28
 const BASE_ATTACK_CD: float = 0.34
 const BASE_ATTACK_RANGE: float = 44.0
 const BASE_DASH_CD: float = 1.8
+const DEATH_TIME: float = 1.25
+const HURT_TIME: float = 0.22
+## Animación del cuerpo para cada estilo de arma.
+const STYLE_ANIMS: Dictionary = {
+	GameEnums.WeaponAttackStyle.SWING: "attack",
+	GameEnums.WeaponAttackStyle.THRUST: "thrust",
+	GameEnums.WeaponAttackStyle.PROJECTILE: "shoot",
+	GameEnums.WeaponAttackStyle.BURST_SHOT: "shoot",
+	GameEnums.WeaponAttackStyle.BEAM: "shoot",
+	GameEnums.WeaponAttackStyle.BOOMERANG: "attack",
+	GameEnums.WeaponAttackStyle.NOVA_SLAM: "slam",
+}
 
 var _sprite: Sprite2D = null
 var _main_hand_sprite: Sprite2D = null
@@ -17,13 +29,27 @@ var _collision: CollisionShape2D = null
 var _has_texture: bool = false
 var _anim_frames: Dictionary = {}
 
-var _cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
-var _durations: Array[float] = [BASE_ATTACK_CD, BASE_DASH_CD, 1.0, 1.0, 1.0]
+var _cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+var _durations: Array[float] = [BASE_ATTACK_CD, BASE_DASH_CD, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+## La espera sigue a la habilidad al reordenar ranuras: id por ranura y esperas de las desequipadas.
+var _slot_skill_ids: Array[String] = ["", "", "", "", "", ""]
+var _parked_cooldowns: Dictionary = {}
 var _invuln_timer: float = 0.0
 var _dash_timer: float = 0.0
 var _dash_dir: Vector2 = Vector2.RIGHT
 var _flash_timer: float = 0.0
 var _anim_time: float = 0.0
+var _idle_time: float = 0.0
+var _walk_phase: float = 0.0
+var _last_step: int = 0
+var _hurt_timer: float = 0.0
+var _death_timer: float = 0.0
+var _echo_timer: float = 0.0
+var _recoil: Vector2 = Vector2.ZERO
+var _shown_anim: String = "idle"
+var _shown_frame: int = 0
+var _attack_anim: String = "attack"
+var _trail: HeroTrail = null
 var _action_anim_name: String = ""
 var _action_anim_timer: float = 0.0
 var _action_anim_duration: float = 0.24
@@ -38,6 +64,9 @@ var _main_is_weapon: bool = true
 var _off_is_weapon: bool = false
 var _has_main_tex: bool = false
 var _has_off_tex: bool = false
+## Hacia dónde apunta el dibujo del arma en su icono: en diagonal salvo armas de fuego.
+var _main_is_gun: bool = false
+var _main_spins: bool = false
 
 var _vitals_emit_timer: float = 0.0
 var _lmb_held: bool = false
@@ -54,6 +83,7 @@ var _whirlwind_hits_left: int = 0
 var _whirlwind_dmg_mult: float = 1.0
 var _whirlwind_radius: float = 52.0
 var _whirlwind_angle: float = 0.0
+var _whirlwind_pull: bool = false
 var _last_warcry_drawn: bool = false
 var _last_whirlwind_drawn: bool = false
 
@@ -96,9 +126,14 @@ func _exit_tree() -> void:
 
 func _on_zone_changed(_zone_id: String, _zone_name: String) -> void:
 	_cancel_force_move()
+	_whirlwind_timer = 0.0
+	_trail.clear()
 
 
 func _ensure_nodes() -> void:
+	if _trail == null:
+		_trail = HeroTrail.new()
+		add_child(_trail)
 	if _sprite == null:
 		_sprite = Sprite2D.new()
 		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -127,39 +162,30 @@ func _ensure_nodes() -> void:
 
 func _load_animations() -> void:
 	_anim_frames.clear()
-	var names: Array[String] = ["idle", "walk", "attack", "dash", "cast"]
-	for anim_name: String in names:
-		var list: Array[Texture2D] = []
-		var raw: Array = PixelArtFactory.get_animation_frames("adventurer", anim_name)
-		for f: Variant in raw:
-			if f is Texture2D:
-				list.append(f as Texture2D)
-		_anim_frames[anim_name] = list
-
-	var idle_list: Array[Texture2D] = _get_anim_list("idle")
-	if idle_list.is_empty():
-		var fallback: Texture2D = PixelArtFactory.get_sprite("warrior")
-		if fallback != null:
-			idle_list.append(fallback)
-			_anim_frames["idle"] = idle_list
-
-	_has_texture = not idle_list.is_empty()
+	for anim_name: String in HeroMotion.ANIMS:
+		_anim_frames[anim_name] = PixelArtFactory.get_hero_frames(GameState.appearance, anim_name)
+	for anim_name: String in HeroMotion.ACTIONS:
+		_anim_frames[anim_name + "_run"] = PixelArtFactory.get_hero_frames(GameState.appearance, anim_name + "_run")
+	_has_texture = not (_anim_frames["idle"] as Array).is_empty()
 	if _sprite != null and _has_texture:
-		var tex: Texture2D = idle_list[0]
-		_sprite.texture = tex
-		_sprite.position = Vector2(0.0, -float(tex.get_height()) * 0.5 + 2.0)
+		_show_frame("idle", 0)
 	queue_redraw()
 
 
-func _get_anim_list(anim_name: String) -> Array[Texture2D]:
-	var list: Array[Texture2D] = []
-	if _anim_frames.has(anim_name):
-		var raw: Variant = _anim_frames[anim_name]
-		if raw is Array:
-			for f: Variant in (raw as Array):
-				if f is Texture2D:
-					list.append(f as Texture2D)
-	return list
+## Vuelve a dibujar al personaje si su apariencia cambió con la partida en marcha.
+func refresh_appearance() -> void:
+	_load_animations()
+
+
+func _show_frame(anim_name: String, idx: int) -> void:
+	var frames: Array = _anim_frames[anim_name] as Array
+	_shown_anim = anim_name
+	_shown_frame = clampi(idx, 0, frames.size() - 1)
+	var tex: Texture2D = frames[_shown_frame] as Texture2D
+	if _sprite.texture != tex:
+		_sprite.texture = tex
+		# Pivote en los pies: inclinación y aplastado no lo despegan del suelo
+		_sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5 + 2.0)
 
 
 func _on_equipment_changed() -> void:
@@ -168,9 +194,21 @@ func _on_equipment_changed() -> void:
 
 
 func _on_skill_slots_changed() -> void:
+	_move_cooldowns_with_skills()
 	_sync_skill_durations()
-	for i: int in range(5):
+	for i: int in range(_cooldowns.size()):
 		EventBus.skill_cooldown_updated.emit(i, _cooldowns[i], _durations[i])
+
+
+func _move_cooldowns_with_skills() -> void:
+	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
+		if _slot_skill_ids[i] != "" and _cooldowns[2 + i] > 0.0:
+			_parked_cooldowns[_slot_skill_ids[i]] = _cooldowns[2 + i]
+	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
+		var id: String = GameState.skill_tree.get_equipped_skill_id(i)
+		_slot_skill_ids[i] = id
+		_cooldowns[2 + i] = float(_parked_cooldowns.get(id, 0.0))
+		_parked_cooldowns.erase(id)
 
 
 func _refresh_equipped_weapons() -> void:
@@ -188,7 +226,7 @@ func _refresh_equipped_weapons() -> void:
 
 	var main_tex: Texture2D = null
 	if main_item != null and main_item.base_data != null:
-		main_tex = PixelArtFactory.get_item_icon(main_item.base_data.icon_id)
+		main_tex = PixelArtFactory.get_instance_icon(main_item)
 		_main_is_weapon = (
 			main_item.base_data.category == GameEnums.ItemCategory.WEAPON
 			and main_item.base_data.handedness != GameEnums.WeaponHandedness.OFFHAND_ONLY
@@ -201,11 +239,13 @@ func _refresh_equipped_weapons() -> void:
 	_main_hand_sprite.visible = _has_main_tex
 	var main_s: float = 1.10 if _is_two_hand else 0.85
 	_main_hand_sprite.scale = Vector2(main_s, main_s)
-	_main_hand_sprite.offset = Vector2(0.0, -3.0) if _main_is_weapon else Vector2.ZERO
+	var main_icon: String = main_item.base_data.icon_id if main_item != null and main_item.base_data != null else ""
+	_main_is_gun = main_item != null and main_item.base_data != null and main_item.base_data.attack_style == GameEnums.WeaponAttackStyle.BURST_SHOT
+	_main_spins = main_icon.contains("shuriken") or main_icon.contains("boomerang")
 
 	var off_tex: Texture2D = null
 	if not _is_two_hand and off_item != null and off_item.base_data != null:
-		off_tex = PixelArtFactory.get_item_icon(off_item.base_data.icon_id)
+		off_tex = PixelArtFactory.get_instance_icon(off_item)
 		_off_is_weapon = (
 			off_item.base_data.category == GameEnums.ItemCategory.WEAPON
 			and off_item.base_data.handedness != GameEnums.WeaponHandedness.OFFHAND_ONLY
@@ -218,13 +258,12 @@ func _refresh_equipped_weapons() -> void:
 	_off_hand_sprite.visible = _has_off_tex
 	var off_s: float = 0.82 if _off_is_weapon else 0.78
 	_off_hand_sprite.scale = Vector2(off_s, off_s)
-	_off_hand_sprite.offset = Vector2(0.0, -3.0) if _off_is_weapon else Vector2.ZERO
 
 
 func _sync_skill_durations() -> void:
 	_durations[0] = _effective_cooldown(BASE_ATTACK_CD, true)
 	_durations[1] = _effective_cooldown(BASE_DASH_CD, false)
-	for active_idx: int in range(3):
+	for active_idx: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
 		var slot_idx: int = 2 + active_idx
 		var skill_id: String = GameState.skill_tree.get_equipped_skill_id(active_idx)
 		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(skill_id) if skill_id != "" else null
@@ -263,7 +302,7 @@ func _effective_mana_cost(base_cost: float) -> float:
 
 
 func _trigger_action_anim(anim_name: String, duration: float, squash: Vector2) -> void:
-	_action_anim_name = anim_name
+	_action_anim_name = _attack_anim if anim_name == "attack" else anim_name
 	_action_anim_duration = maxf(0.08, duration)
 	_action_anim_timer = _action_anim_duration
 	_squash_scale = squash
@@ -279,20 +318,18 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(-5.0, -14.0), Vector2(10.0, 14.0)), body_col)
 
 	if _warcry_timer > 0.0:
-		var wc_pulse: float = 0.52 + 0.28 * sin(_anim_time * 7.5)
-		draw_set_transform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, 0.52))
-		draw_circle(Vector2.ZERO, 13.5, Color(0.95, 0.34, 0.16, 0.16 * wc_pulse))
-		draw_arc(Vector2.ZERO, 14.0 + sin(_anim_time * 6.0) * 1.2, 0.0, TAU, 24, Color(1.0, 0.65, 0.26, 0.65 * wc_pulse), 1.5)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var wc_frame: int = int(_anim_time * 10.0)
+		VfxForge.ring(self, Vector2(0.0, 1.0), 13.0 + float(wc_frame % 2), 2.0, Color(1.0, 0.55, 0.22, clampf(_warcry_timer * 2.0, 0.0, 0.8)), 2, wc_frame)
+		VfxForge.flames(self, Vector2(0.0, 1.0), 9.0, 7.0, VfxForge.RAMPS["ember"], wc_frame, clampf(_warcry_timer, 0.0, 0.75))
 
 	if _whirlwind_timer > 0.0:
-		draw_arc(Vector2(0.0, -6.0), _whirlwind_radius * 0.52, _whirlwind_angle, _whirlwind_angle + PI * 1.45, 20, Color(0.95, 0.38, 0.24, 0.55), 2.4)
-		draw_arc(Vector2(0.0, -6.0), _whirlwind_radius * 0.42, _whirlwind_angle + PI, _whirlwind_angle + PI * 2.2, 16, Color(1.0, 0.85, 0.52, 0.48), 1.5)
+		OrcSkills.draw_whirlwind(self, _whirlwind_radius, _whirlwind_angle, _anim_time, _whirlwind_pull)
 
 	# Avisos de pasivas activas
 	if passives.clearcast:
-		for k: int in range(3):
-			var ca: float = _anim_time * 3.0 + TAU * float(k) / 3.0
+		var motes: int = 3 * (1 + passives.arcane.clearcast_bank)
+		for k: int in range(motes):
+			var ca: float = _anim_time * 3.0 + TAU * float(k) / float(motes)
 			draw_rect(Rect2(Vector2(cos(ca) * 9.0 - 1.0, sin(ca) * 3.0 - 24.0), Vector2(2.0, 2.0)), Color("#74C7FF"))
 	for k: int in range(passives.frenzy_stacks):
 		draw_rect(Rect2(Vector2(-9.0 + float(k) * 4.0, 5.0), Vector2(2.5, 2.5)), Color("#FF5A3C"))
@@ -325,7 +362,8 @@ func _is_ui_blocking() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if get_tree().paused:
+	if get_tree().paused or _respawning:
+		_lmb_held = false
 		return
 	if _is_ui_blocking():
 		_lmb_held = false
@@ -353,6 +391,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_cast_active_slot(1)
 	elif event.is_action_pressed("skill_slot_3"):
 		_try_cast_active_slot(2)
+	elif event.is_action_pressed("skill_slot_4"):
+		_try_cast_active_slot(3)
+	elif event.is_action_pressed("skill_slot_5"):
+		_try_cast_active_slot(4)
+	elif event.is_action_pressed("skill_slot_6"):
+		_try_cast_active_slot(5)
 	elif event.is_action_pressed("interact"):
 		_try_interact()
 	elif event.is_action_pressed("belt_1"):
@@ -369,6 +413,9 @@ func _physics_process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	_anim_time += delta
+	if _death_timer > 0.0:
+		_tick_death(delta)
+		return
 	_tick_cooldowns(delta)
 	_tick_passive_regen(delta)
 	passives.tick(delta)
@@ -428,10 +475,8 @@ func _physics_process(delta: float) -> void:
 	if absf(aim_dir.x) > 0.08:
 		_facing_left = aim_dir.x < 0.0
 
-	var bob: float = sin(_anim_time * 11.0) * 1.1 if is_moving else sin(_anim_time * 3.2) * 0.35
-	bob -= _jump_height()
-	_update_character_animation(is_moving, bob, tint)
-	_update_weapon_visuals(bob, tint)
+	_update_character_animation(delta, input_vec if is_moving else Vector2.ZERO, tint)
+	_update_weapon_visuals(tint)
 
 	var warcry_active: bool = _warcry_timer > 0.0
 	var whirl_active: bool = _whirlwind_timer > 0.0
@@ -444,104 +489,211 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 
 
-func _update_character_animation(is_moving: bool, bob: float, tint: Color) -> void:
+func _update_character_animation(delta: float, move_vec: Vector2, tint: Color) -> void:
 	if _sprite == null:
 		return
+	_hurt_timer = maxf(0.0, _hurt_timer - delta)
+	_recoil = _recoil.move_toward(Vector2.ZERO, delta * 30.0)
+
+	var side: float = -1.0 if _facing_left else 1.0
+	var is_moving: bool = move_vec != Vector2.ZERO
+	var spinning: bool = _whirlwind_timer > 0.0
+	_advance_walk(delta, move_vec, side)
 
 	_sprite.modulate = tint
-	_sprite.flip_h = _facing_left
+	_sprite.flip_h = cos(_whirlwind_angle) < 0.0 if spinning else _facing_left
 	_sprite.scale = _squash_scale
-
+	_sprite.position = Vector2(0.0, -_jump_height()) + _recoil
+	# Inclinación: se vuelca hacia donde avanza, más cuanto más rápido
+	var tilt: float = clampf(velocity.x / 130.0, -1.0, 1.0) * 0.06
+	if _dash_timer > 0.0 or _forced_time > 0.0:
+		tilt = clampf((_dash_dir.x if _dash_timer > 0.0 else signf(_forced_to.x - _forced_from.x)), -1.0, 1.0) * 0.17
+	_sprite.rotation = lerpf(_sprite.rotation, tilt, clampf(delta * 16.0, 0.0, 1.0))
 	if not _has_texture:
 		return
 
-	var chosen_name: String = "idle"
-	var frames: Array[Texture2D] = []
-	var frame_idx: int = 0
-
+	_idle_time = 0.0 if is_moving or _action_anim_timer > 0.0 else _idle_time + delta
+	var walk_idx: int = int(_walk_phase * 8.0) % 8
 	if _dash_timer > 0.0:
-		chosen_name = "dash"
-		frames = _get_anim_list(chosen_name)
-		if not frames.is_empty():
-			frame_idx = int(floor(_anim_time * 12.0)) % frames.size()
-	elif _action_anim_timer > 0.0 and (_action_anim_name == "attack" or _action_anim_name == "cast"):
-		chosen_name = _action_anim_name
-		frames = _get_anim_list(chosen_name)
-		if not frames.is_empty():
-			var progress: float = clampf(1.0 - (_action_anim_timer / maxf(0.01, _action_anim_duration)), 0.0, 0.999)
-			frame_idx = int(floor(progress * float(frames.size())))
+		_show_frame("dash", HeroMotion.action_frame("dash", 1.0 - _dash_timer / DASH_DURATION))
+		_leave_echo(delta)
+	elif _forced_time > 0.0:
+		_show_frame("dash", HeroMotion.loop_frame("dash", _anim_time))
+		_leave_echo(delta)
+	elif spinning:
+		_show_frame("attack_run" if is_moving else "attack", HeroMotion.run_frame(2, walk_idx) if is_moving else 2)
+	elif _action_anim_timer > 0.0 and _anim_frames.has(_action_anim_name):
+		var idx: int = HeroMotion.action_frame(_action_anim_name, 1.0 - _action_anim_timer / maxf(0.01, _action_anim_duration))
+		if is_moving:
+			_show_frame(_action_anim_name + "_run", HeroMotion.run_frame(idx, walk_idx))
+		else:
+			_show_frame(_action_anim_name, idx)
+	elif _hurt_timer > 0.0:
+		_show_frame("hurt", HeroMotion.action_frame("hurt", 1.0 - _hurt_timer / HURT_TIME))
 	elif is_moving:
-		chosen_name = "walk"
-		frames = _get_anim_list(chosen_name)
-		if not frames.is_empty():
-			frame_idx = int(floor(_anim_time * 10.0)) % frames.size()
+		_show_frame("walk", walk_idx)
 	else:
-		chosen_name = "idle"
-		frames = _get_anim_list(chosen_name)
-		if not frames.is_empty():
-			frame_idx = int(floor(_anim_time * 5.0)) % frames.size()
-
-	if frames.is_empty():
-		frames = _get_anim_list("idle")
-		if not frames.is_empty():
-			frame_idx = int(floor(_anim_time * 5.0)) % frames.size()
-
-	if not frames.is_empty():
-		var tex: Texture2D = frames[clampi(frame_idx, 0, frames.size() - 1)]
-		_sprite.texture = tex
-		var base_y: float = -float(tex.get_height()) * 0.5 + 2.0
-		_sprite.position = Vector2(0.0, base_y + bob)
+		_show_frame("idle", HeroMotion.loop_frame("idle", _idle_time))
 
 
-func _update_weapon_visuals(bob: float, tint: Color) -> void:
-	var side: float = -1.0 if _facing_left else 1.0
+# El paso avanza con la velocidad real y retrocede si camina de espaldas a donde mira.
+func _advance_walk(delta: float, move_vec: Vector2, side: float) -> void:
+	if move_vec == Vector2.ZERO or _dash_timer > 0.0:
+		_walk_phase = 0.0
+		_last_step = 0
+		return
+	var dir: float = -1.0 if move_vec.x * side < -0.3 else 1.0
+	_walk_phase = fposmod(_walk_phase + dir * delta * velocity.length() / (110.0 * HeroMotion.duration("walk")), 1.0)
+	var foot: int = int(_walk_phase * 2.0)
+	if foot != _last_step:
+		_last_step = foot
+		_trail.step(global_position + Vector2(side * (3.0 if foot == 0 else -1.0), 0.0), -move_vec)
+
+
+func _leave_echo(delta: float) -> void:
+	_echo_timer -= delta
+	if _echo_timer <= 0.0 and _sprite.texture != null:
+		_echo_timer = 0.035
+		_trail.echo(_sprite.texture, global_position + _sprite.position, _sprite.flip_h, HeroArt.option_swatch("eyes", int(GameState.appearance.get("eyes", 0))))
+
+
+# Orienta un icono de arma para que su filo apunte a `angle`. El puño del icono queda en la mano.
+func _aim_weapon(spr: Sprite2D, hand: Vector2, angle: float, gun: bool, centered: bool) -> void:
+	var left: bool = cos(angle) < 0.0
+	var drawn: float = 0.0 if gun else -PI * 0.25
+	spr.flip_h = left
+	if left:
+		drawn = PI - drawn
+	spr.rotation = angle - drawn
+	var grip: Vector2 = Vector2.ZERO
+	if not centered:
+		grip = spr.texture.get_size() * (Vector2(0.22, -0.06) if gun else Vector2(0.28, -0.28))
+	spr.offset = Vector2(-grip.x if left else grip.x, grip.y)
+	spr.position = hand
+
+
+func _update_weapon_visuals(tint: Color) -> void:
+	var left: bool = _sprite.flip_h
+	var side: float = -1.0 if left else 1.0
+	var flip := Vector2(side, 1.0)
+	var lifted: Vector2 = _sprite.position
+	var grip: Vector2 = HeroMotion.hand_offset(_shown_anim, _shown_frame, true) * flip + lifted
+	var chest: Vector2 = Vector2(side * 1.0, -9.0) + lifted
 
 	if _main_hand_sprite != null and _has_main_tex:
 		_main_hand_sprite.modulate = tint
-		_main_hand_sprite.flip_h = _facing_left
-		var rest_x: float = side * (7.5 if _is_two_hand else 6.5)
-		var rest_y: float = (-5.5 if _main_is_weapon else -7.0) + bob
-		var main_pos: Vector2 = Vector2(rest_x, rest_y)
-		var main_rot: float = side * (0.24 + sin(_anim_time * 3.0) * 0.05)
+		_main_hand_sprite.z_index = 1
+		var hand: Vector2 = grip
+		# En reposo el arma descansa sobre el hombro y se mece con el paso
+		var rest: float = -PI * 0.36 + sin(_walk_phase * TAU) * 0.16 + sin(_idle_time * 2.6) * 0.04
+		if _main_is_gun:
+			rest = 0.30 + sin(_walk_phase * TAU) * 0.10
+		var angle: float = rest if not left else PI - rest
 
 		if _whirlwind_timer > 0.0:
-			var orbit_dir: Vector2 = Vector2(cos(_whirlwind_angle), sin(_whirlwind_angle))
-			main_pos = Vector2(0.0, -6.0) + orbit_dir * 11.5
-			main_rot = _whirlwind_angle + PI * 0.5
+			angle = _whirlwind_angle
+			hand = chest + Vector2.from_angle(angle) * 7.0
 		elif _swing_timer > 0.0:
-			var t: float = clampf(1.0 - (_swing_timer / maxf(0.01, _swing_duration)), 0.0, 1.0)
-			var ease_t: float = 1.0 - pow(1.0 - t, 2.4)
-			var arc_start: float = -1.20 * _swing_parity
-			var arc_end: float = 1.45 * _swing_parity
-			main_rot = side * lerpf(arc_start, arc_end, ease_t)
-			var lunge: float = sin(t * PI) * (6.5 if _is_two_hand else 5.0)
-			main_pos += _swing_aim_dir * lunge + Vector2(0.0, -1.5 * sin(t * PI))
+			var t: float = clampf(1.0 - _swing_timer / maxf(0.01, _swing_duration), 0.0, 1.0)
+			var aim: float = _swing_aim_dir.angle()
+			match _attack_anim:
+				"thrust":
+					angle = aim
+					hand = chest + _swing_aim_dir * (2.0 + 11.0 * sin(clampf(t * 1.35, 0.0, 1.0) * PI * 0.62))
+				"shoot":
+					var kick: float = pow(1.0 - t, 2.0)
+					angle = aim - side * kick * 0.42
+					hand = chest + _swing_aim_dir * (8.0 - 5.0 * kick)
+				"slam":
+					var fall: float = clampf((t - 0.16) / 0.26, 0.0, 1.0)
+					angle = lerpf(-PI * 0.5 - side * 0.75, PI * 0.5 - side * 1.05, fall * fall)
+					hand = chest + Vector2.from_angle(angle) * 7.0
+				_:
+					# Tajo: toma aire un instante y barre el arco alrededor de la mira
+					var sweep: float = 1.0 - pow(1.0 - clampf((t - 0.10) / 0.70, 0.0, 1.0), 2.6)
+					var turn: float = _swing_parity * side
+					angle = aim + turn * lerpf(-1.95, 1.55, sweep)
+					hand = chest + Vector2.from_angle(angle) * (6.0 + sin(t * PI) * 4.0)
+					# La mano dibujada manda: si no, el puño acaba flotando sobre la cabeza
+					hand = hand.lerp(grip, 0.65)
+					if _main_spins:
+						angle += t * TAU * 1.5
+			# Al final del gesto el arma vuelve sola a la mano
+			var settle: float = smoothstep(0.70, 1.0, t)
+			hand = hand.lerp(grip, settle)
+			angle = lerp_angle(angle, rest if not left else PI - rest, settle)
 		elif _action_anim_timer > 0.0 and _action_anim_name == "cast":
-			var cast_t: float = clampf(1.0 - (_action_anim_timer / maxf(0.01, _action_anim_duration)), 0.0, 1.0)
-			main_rot = side * (-0.52 + sin(cast_t * PI * 3.0) * 0.08)
-			main_pos += Vector2(side * 1.5, -2.5 * sin(cast_t * PI))
+			angle = -PI * 0.5 + side * 0.30
+		elif _dash_timer > 0.0 or _forced_time > 0.0:
+			angle = PI - 0.35 if not left else 0.35
 
-		_main_hand_sprite.position = main_pos
-		_main_hand_sprite.rotation = main_rot
+		if _main_is_weapon:
+			_aim_weapon(_main_hand_sprite, hand, angle, _main_is_gun, _main_spins)
+		else:
+			_main_hand_sprite.flip_h = left
+			_main_hand_sprite.offset = Vector2.ZERO
+			_main_hand_sprite.rotation = 0.0
+			_main_hand_sprite.position = hand
+		# Por detrás de la cabeza cuando el filo pasa por la espalda
+		if _swing_timer > 0.0 and sin(angle) < -0.55 and cos(angle) * side < 0.2:
+			_main_hand_sprite.z_index = 0
 
 	if _off_hand_sprite != null and _has_off_tex:
 		_off_hand_sprite.modulate = tint
-		_off_hand_sprite.flip_h = _facing_left
-		var off_x: float = -side * 6.8
-		var off_y: float = (-5.5 if _off_is_weapon else -6.5) + bob
-		var off_rot: float = -side * (0.28 if _off_is_weapon else 0.06)
-		if _swing_timer > 0.0 and _off_is_weapon:
-			var ot: float = clampf(1.0 - (_swing_timer / maxf(0.01, _swing_duration)), 0.0, 1.0)
-			off_rot -= side * sin(ot * PI) * 0.45
-		_off_hand_sprite.position = Vector2(off_x, off_y)
-		_off_hand_sprite.rotation = off_rot
+		var off_hand: Vector2 = HeroMotion.hand_offset(_shown_anim, _shown_frame, false) * flip + lifted
+		if _off_is_weapon:
+			var off_angle: float = -PI * 0.62 - sin(_walk_phase * TAU) * 0.16
+			if _swing_timer > 0.0:
+				off_angle += sin((1.0 - _swing_timer / maxf(0.01, _swing_duration)) * PI) * 1.4
+			_aim_weapon(_off_hand_sprite, off_hand, off_angle if not left else PI - off_angle, false, false)
+		else:
+			_off_hand_sprite.flip_h = left
+			_off_hand_sprite.offset = Vector2.ZERO
+			_off_hand_sprite.rotation = _sprite.rotation
+			_off_hand_sprite.position = off_hand + Vector2(0.0, -1.0)
+
+
+# Cae, suelta las armas y, al acabar, resurge en el lobby.
+func _tick_death(delta: float) -> void:
+	_death_timer = maxf(0.0, _death_timer - delta)
+	var t: float = 1.0 - _death_timer / DEATH_TIME
+	velocity = Vector2.ZERO
+	_flash_timer = maxf(0.0, _flash_timer - delta)
+	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(delta * 14.0, 0.0, 1.0))
+	_sprite.scale = _squash_scale
+	_sprite.rotation = 0.0
+	_sprite.position = Vector2.ZERO
+	_sprite.modulate = Color(2.1, 0.45, 0.45, 1.0) if _flash_timer > 0.0 else Color.WHITE.lerp(Color(0.62, 0.62, 0.78), t)
+	_show_frame("death", HeroMotion.action_frame("death", t))
+	var side: float = -1.0 if _sprite.flip_h else 1.0
+	var fall: float = clampf(t * 2.6, 0.0, 1.0)
+	for spr: Sprite2D in [_main_hand_sprite, _off_hand_sprite]:
+		var dir: float = side if spr == _main_hand_sprite else -side
+		spr.modulate = _sprite.modulate
+		spr.offset = Vector2.ZERO
+		spr.position = Vector2(dir * lerpf(7.0, 15.0, fall), -9.0 * (1.0 - fall * fall) - sin(fall * PI) * 7.0 + 1.0)
+		spr.rotation = dir * fall * TAU * 0.92
+	if _death_timer <= 0.0:
+		_finish_death()
+
+
+func _finish_death() -> void:
+	GameState.full_heal()
+	_invuln_timer = 1.0
+	_hurt_timer = 0.0
+	_idle_time = 0.0
+	EventBus.toast_message.emit("¡Caíste! Resurgiste en Petrichor", Color("#FF8C42"))
+	EventBus.zone_transition_requested.emit("hub", "respawn")
+	_respawning = false
 
 
 func _tick_cooldowns(delta: float) -> void:
-	for i: int in range(5):
+	for i: int in range(_cooldowns.size()):
 		if _cooldowns[i] > 0.0:
 			_cooldowns[i] = maxf(0.0, _cooldowns[i] - delta)
 			EventBus.skill_cooldown_updated.emit(i, _cooldowns[i], _durations[i])
+	for id: String in _parked_cooldowns:
+		_parked_cooldowns[id] = maxf(0.0, float(_parked_cooldowns[id]) - delta)
 
 
 func _tick_passive_regen(delta: float) -> void:
@@ -688,6 +840,9 @@ func _try_cast_primary() -> void:
 	if w_icon_id == "" and main_item != null and main_item.base_data != null:
 		w_icon_id = main_item.base_data.icon_id
 
+	_attack_anim = str(STYLE_ANIMS.get(attack_style, "attack"))
+	if _attack_anim == "attack" and _swing_parity < 0.0:
+		_attack_anim = "attack_up"
 	var effect_col: Color = Color("#F4F8FF") if w_dmg_type == GameEnums.DamageType.PHYSICAL else GameEnums.damage_type_color(w_dmg_type)
 	var origin: Vector2 = global_position + Vector2(0.0, -6.0)
 	var wr: Node = _get_world_root()
@@ -783,7 +938,7 @@ func _try_cast_primary() -> void:
 				wr.call("add_shake", 2.2)
 
 		GameEnums.WeaponAttackStyle.BEAM:
-			_trigger_action_anim("cast", clampf(cd * 0.78, 0.18, 0.26), Vector2(0.92, 1.12))
+			_trigger_action_anim("attack", clampf(cd * 0.78, 0.18, 0.26), Vector2(0.92, 1.12))
 			SoundManager.play_sfx("beam", 0.06, -6.5)
 			var beam_len: float = 190.0
 			var beam_half_w: float = 7.0
@@ -917,6 +1072,8 @@ func _try_cast_dash() -> void:
 	_dash_timer = DASH_DURATION
 	_invuln_timer = maxf(_invuln_timer, DASH_INVULN)
 	_squash_scale = Vector2(1.24, 0.80)
+	_echo_timer = 0.0
+	_trail.burst(global_position, _dash_dir)
 	SoundManager.play_sfx("dash", 0.08, -7.5)
 
 	var stats: ComputedStats = GameState.computed_stats
@@ -927,6 +1084,8 @@ func _try_cast_dash() -> void:
 	if wr != null and wr.has_method("spawn_burst"):
 		wr.call("spawn_burst", start_pos, Color("#FFF3A8"), 18.0)
 
+	passives.on_dash()
+
 	# Sinergia capstone Ninja: Emboscada Letal libera un tajo sombrío al hacer Dash
 	var ambush_rank: int = GameState.get_tag_rank("shadow_ambush")
 	if ambush_rank > 0:
@@ -934,28 +1093,13 @@ func _try_cast_dash() -> void:
 		var ambush_dmg: float = 14.0
 		if stats != null:
 			ambush_dmg = (14.0 + stats.dark_damage * 1.15 + stats.physical_damage * 0.60 * get_phys_damage_mult()) * (1.0 + 0.30 * float(ambush_rank - 1))
-		if wr != null and wr.has_method("spawn_slash_arc"):
-			wr.call("spawn_slash_arc", start_pos, _dash_dir, ambush_r * 0.72, Color("#B46BFF"))
-			wr.call("spawn_slash_arc", start_pos, -_dash_dir, ambush_r * 0.68, Color("#48E59B"))
-		if wr != null and wr.has_method("spawn_burst"):
-			wr.call("spawn_burst", start_pos, Color("#B46BFF"), ambush_r * 0.75)
-		SoundManager.play_sfx("swing", 0.12, -9.0)
-		for enemy_node: Node in get_tree().get_nodes_in_group("enemies"):
-			var enemy: Node2D = enemy_node as Node2D
-			if enemy == null or not is_instance_valid(enemy) or not enemy.has_method("take_damage"):
-				continue
-			if enemy.global_position.distance_to(global_position) <= ambush_r + (10.0 if enemy.is_in_group("boss") else 4.0):
-				var is_crit: bool = stats != null and randf() < stats.crit_chance
-				var final_a_dmg: float = ambush_dmg * (stats.crit_multiplier if is_crit and stats != null else 1.0)
-				var dealt_a: float = float(enemy.call("take_damage", final_a_dmg, GameEnums.DamageType.DARK_MAGIC, is_crit))
-				if dealt_a > 0.0 and stats != null and stats.life_leech > 0.0:
-					apply_leech(dealt_a * stats.life_leech)
+		NinjaSkills.ambush_cut(self, ambush_r, ambush_dmg)
 
 
-# Slots 2, 3, 4: Equipped Active Skills 0, 1, 2 (RMB/K, Q, R)
+# Slots 2..7: habilidades equipadas 0..5 (RMB/K, Q, R, F, G, V)
 func _try_cast_active_slot(active_idx: int) -> void:
 	var slot_idx: int = 2 + active_idx
-	if active_idx < 0 or active_idx >= 3:
+	if active_idx < 0 or active_idx >= SkillTreeState.ACTIVE_SLOT_COUNT:
 		return
 
 	var skill_id: String = GameState.skill_tree.get_equipped_skill_id(active_idx)
@@ -964,6 +1108,8 @@ func _try_cast_active_slot(active_idx: int) -> void:
 		return
 
 	if _cooldowns[slot_idx] > 0.0:
+		# Maestrías con segunda activación (Reflejo Quebrado)
+		passives.arcane.try_recast(skill_id)
 		return
 
 	var node: SkillNodeDefinition = SkillTreeDatabase.get_node(skill_id)
@@ -973,6 +1119,8 @@ func _try_cast_active_slot(active_idx: int) -> void:
 
 	var stats: ComputedStats = GameState.computed_stats
 	if stats == null or _forced_time > 0.0:
+		return
+	if passives.try_recast(skill_id):
 		return
 	var paid: Dictionary = passives.pay_cost(_effective_mana_cost(node.mana_cost))
 	if not bool(paid["ok"]):
@@ -997,18 +1145,20 @@ func _try_cast_active_slot(active_idx: int) -> void:
 		return
 
 	_facing = ctx.aim
-	if skill_id != "orc_whirlwind":
-		_trigger_action_anim("cast", 0.26, Vector2(0.90, 1.16))
+	if skill_id != "orc_whirlwind" and ctx.pose != "":
+		_trigger_action_anim(ctx.pose, ctx.pose_time, ctx.pose_squash)
 	var cd: float = _effective_cooldown(node.cooldown, false)
 	_durations[slot_idx] = cd
-	_cooldowns[slot_idx] = 0.0 if ctx.refresh_cooldown else cd
+	var wait: float = maxf(0.14, cd - ctx.cooldown_cut) * passives.arcane.after_cast(paid)
+	_cooldowns[slot_idx] = 0.0 if ctx.refresh_cooldown else wait
+	_slot_skill_ids[active_idx] = skill_id
 	EventBus.skill_cooldown_updated.emit(slot_idx, _cooldowns[slot_idx], cd)
 
 
 # --- API para handlers de habilidades (src/entities/skills) ---------------------
 
 func is_stealthed() -> bool:
-	return _stealth_timer > 0.0
+	return _stealth_timer > 0.0 or _respawning
 
 
 ## Sigilo: los enemigos comunes pierden de vista al jugador y no recibe daño.
@@ -1018,6 +1168,34 @@ func enter_stealth(duration: float) -> void:
 
 func break_stealth() -> void:
 	_stealth_timer = 0.0
+
+
+func is_dashing() -> bool:
+	return _dash_timer > 0.0
+
+
+## Deja listo el Impulso.
+func reset_dash() -> void:
+	_cooldowns[1] = 0.0
+	EventBus.skill_cooldown_updated.emit(1, 0.0, _durations[1])
+
+
+## Fotograma actual del cuerpo, para reflejos y estelas.
+func current_texture() -> Texture2D:
+	return _sprite.texture if _sprite != null else null
+
+
+func is_facing_left() -> bool:
+	return _facing_left
+
+
+## Traslado instantáneo. El destino debe venir de last_walkable_*.
+func teleport(target: Vector2) -> void:
+	_cancel_force_move()
+	_dash_timer = 0.0
+	velocity = Vector2.ZERO
+	global_position = target
+	_invuln_timer = maxf(_invuln_timer, 0.15)
 
 
 ## Desplazamiento forzado (saltos y embestidas). El destino debe venir de last_walkable_*.
@@ -1084,6 +1262,43 @@ func _march(from: Vector2, target: Vector2, margin: float) -> Vector2:
 	return best
 
 
+## Fija la espera de una habilidad, esté equipada o guardada.
+func set_skill_cooldown(skill_id: String, seconds: float) -> void:
+	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
+		if GameState.skill_tree.get_equipped_skill_id(i) == skill_id:
+			_cooldowns[2 + i] = maxf(0.0, seconds)
+			EventBus.skill_cooldown_updated.emit(2 + i, _cooldowns[2 + i], _durations[2 + i])
+			return
+	_parked_cooldowns[skill_id] = maxf(0.0, seconds)
+
+
+## Espera completa de una habilidad con la reducción actual.
+func full_skill_cooldown(skill_id: String) -> float:
+	return _effective_cooldown(SkillTreeDatabase.get_node(skill_id).cooldown, false)
+
+
+## Resta segundos a la espera de todas las habilidades.
+func cut_skill_cooldowns(seconds: float) -> void:
+	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
+		if _cooldowns[2 + i] > 0.0:
+			_cooldowns[2 + i] = maxf(0.0, _cooldowns[2 + i] - seconds)
+			EventBus.skill_cooldown_updated.emit(2 + i, _cooldowns[2 + i], _durations[2 + i])
+	for id: String in _parked_cooldowns:
+		_parked_cooldowns[id] = maxf(0.0, float(_parked_cooldowns[id]) - seconds)
+
+
+## Pose propia de una habilidad. Con swing, el arma acompaña el gesto hacia dir.
+func play_skill_pose(anim: String, duration: float, squash: Vector2, swing: bool = false, dir: Vector2 = Vector2.RIGHT) -> void:
+	if _respawning or _whirlwind_timer > 0.0:
+		return
+	if swing:
+		_attack_anim = anim
+		_swing_aim_dir = dir
+		_swing_duration = duration
+		_swing_timer = duration
+	_trigger_action_anim(anim, duration, squash)
+
+
 func fx_burst(pos: Vector2, color: Color, radius: float) -> void:
 	var wr: Node = _get_world_root()
 	if wr != null and wr.has_method("spawn_burst"):
@@ -1104,17 +1319,19 @@ func fx_lightning(points: Array[Vector2]) -> void:
 
 # --- Torbellino y Grito de Guerra (estados que viven en el jugador) -------------
 
-func start_whirlwind(radius: float, dmg_mult: float) -> void:
-	_whirlwind_timer = 0.96
-	_whirlwind_hits_left = 4
+func start_whirlwind(radius: float, dmg_mult: float, pull: bool = false) -> void:
+	_whirlwind_pull = pull
+	_whirlwind_hits_left = 5 if pull else 4
+	_whirlwind_timer = 0.24 * float(_whirlwind_hits_left)
 	_whirlwind_pulse_timer = 0.0
 	_whirlwind_dmg_mult = dmg_mult
 	_whirlwind_radius = radius
-	_trigger_action_anim("attack", 0.96, Vector2(1.16, 0.90))
+	_trigger_action_anim("attack", _whirlwind_timer, Vector2(1.16, 0.90))
 
 
-func start_warcry() -> void:
-	_warcry_timer = _warcry_duration
+func start_warcry(duration: float = 6.0) -> void:
+	_warcry_duration = duration
+	_warcry_timer = duration
 
 
 func _tick_whirlwind(delta: float) -> void:
@@ -1131,11 +1348,7 @@ func _do_whirlwind_pulse() -> void:
 	var origin: Vector2 = global_position + Vector2(0.0, -6.0)
 	var wr: Node = _get_world_root()
 	var d1: Vector2 = Vector2(cos(_whirlwind_angle), sin(_whirlwind_angle))
-	if wr != null and wr.has_method("spawn_slash_arc"):
-		wr.call("spawn_slash_arc", origin, d1, _whirlwind_radius * 0.85, Color("#E85A3C"))
-		wr.call("spawn_slash_arc", origin, -d1, _whirlwind_radius * 0.78, Color("#FFB347"))
-	if wr != null and wr.has_method("spawn_burst"):
-		wr.call("spawn_burst", origin, Color("#E85A3C"), _whirlwind_radius * 0.72)
+	VfxForge.play("dust", global_position, {"ramp": "dust", "radius": _whirlwind_radius * 0.9, "amount": 7, "life": 0.36, "ground": true})
 	if _whirlwind_hits_left < 3:
 		SoundManager.play_sfx("swing", 0.14, -9.5)
 
@@ -1159,6 +1372,9 @@ func _do_whirlwind_pulse() -> void:
 			var is_crit: bool = stats != null and randf() < stats.crit_chance
 			var dmg: float = base_dmg * (stats.crit_multiplier if is_crit and stats != null else 1.0)
 			var dealt: float = float(enemy.call("take_damage", dmg, GameEnums.DamageType.PHYSICAL, is_crit))
+			if _whirlwind_pull and not enemy.is_in_group("boss"):
+				enemy.set("_knockback", -push_dir * minf(170.0, dist * 5.0))
+			VfxForge.play("drops", enemy.global_position + Vector2(0.0, -6.0), {"ramp": "blood", "aim": d1.orthogonal(), "radius": 16.0, "amount": 5, "life": 0.3})
 			hit_any = true
 			if dealt > 0.0 and stats != null and stats.life_leech > 0.0:
 				apply_leech(dealt * stats.life_leech)
@@ -1167,10 +1383,11 @@ func _do_whirlwind_pulse() -> void:
 		wr.call("add_shake", 1.7)
 
 
-func trigger_chain_lightning(origin_target: Node2D, dmg: float, max_jumps: int) -> void:
+## Devuelve los enemigos alcanzados por los saltos (sin contar origin_target).
+func trigger_chain_lightning(origin_target: Node2D, dmg: float, max_jumps: int) -> Array[Node2D]:
+	var struck: Array[Node2D] = []
 	if origin_target == null or not is_instance_valid(origin_target):
-		return
-	var wr: Node = _get_world_root()
+		return struck
 	var points: Array[Vector2] = [global_position + Vector2(0.0, -8.0), origin_target.global_position + Vector2(0.0, -8.0)]
 	var visited: Dictionary = {}
 	visited[origin_target.get_instance_id()] = true
@@ -1195,16 +1412,20 @@ func trigger_chain_lightning(origin_target: Node2D, dmg: float, max_jumps: int) 
 		visited[best.get_instance_id()] = true
 		points.append(best.global_position + Vector2(0.0, -8.0))
 		cur_pos = best.global_position
+		struck.append(best)
 		best.call("take_damage", dmg, GameEnums.DamageType.BIZARRE_TECH, false)
 
-	if wr != null and wr.has_method("spawn_chain_lightning"):
-		wr.call("spawn_chain_lightning", points)
+	EngineerSkills.arc_fx(points)
+	passives.on_tesla_arc(points.size() - 1)
+	return struck
 
 
 func apply_leech(heal_amount: float) -> void:
 	var stats: ComputedStats = GameState.computed_stats
 	if stats == null or heal_amount <= 0.0:
 		return
+	heal_amount *= passives.arcane.heal_mult()
+	passives.overheal(GameState.current_hp + heal_amount - stats.max_hp)
 	if GameState.current_hp >= stats.max_hp:
 		return
 	GameState.current_hp = minf(stats.max_hp, GameState.current_hp + heal_amount)
@@ -1264,6 +1485,13 @@ func _try_interact() -> void:
 func receive_damage(raw_amount: float, damage_type: int) -> void:
 	if _invuln_timer > 0.0 or _respawning or is_stealthed():
 		return
+	if passives.try_guard():
+		_invuln_timer = 0.25
+		return
+	if passives.try_decoy(raw_amount, damage_type):
+		_invuln_timer = 0.35
+		return
+	raw_amount = passives.cap_hit(raw_amount, damage_type)
 	if passives.try_dodge():
 		_invuln_timer = 0.18
 		_cooldowns[1] = 0.0
@@ -1273,10 +1501,13 @@ func receive_damage(raw_amount: float, damage_type: int) -> void:
 	_invuln_timer = 0.18
 	_flash_timer = 0.14
 	_squash_scale = Vector2(1.18, 0.84)
+	_hurt_timer = HURT_TIME
+	_recoil = Vector2(1.0 if _facing_left else -1.0, 0.0) * 3.0
 	var shield_before: float = GameState.current_shield
 	var taken: float = GameState.damage_player(raw_amount * passives.incoming_mult(), damage_type)
 	if taken <= 0.0:
 		return
+	passives.hold_undying(taken)
 	passives.after_damaged(shield_before)
 	SoundManager.play_sfx("player_hurt", 0.08, -6.0)
 
@@ -1292,8 +1523,11 @@ func receive_damage(raw_amount: float, damage_type: int) -> void:
 		_invuln_timer = 1.5
 	elif GameState.current_hp <= 0.0:
 		_respawning = true
-		GameState.full_heal()
-		_invuln_timer = 1.0
-		EventBus.toast_message.emit("¡Caíste! Resurgiste en Petrichor", Color("#FF8C42"))
-		EventBus.zone_transition_requested.emit("hub", "default")
-		_respawning = false
+		EventBus.player_died.emit()
+		_death_timer = DEATH_TIME
+		_cancel_force_move()
+		_dash_timer = 0.0
+		_whirlwind_timer = 0.0
+		_action_anim_timer = 0.0
+		_swing_timer = 0.0
+		_lmb_held = false

@@ -11,11 +11,14 @@ var item_level: int = 1
 var quantity: int = 1
 var affixes: Array[AffixData] = []
 var unique_effect_text: String = ""
+## Semilla de las variaciones de aspecto de esta pieza concreta (ver ItemArt)
+var visual_seed: int = 0
 
 
 func _init() -> void:
 	uid = _next_uid
 	_next_uid += 1
+	visual_seed = randi() & 0x7FFFFFFF
 
 
 func is_stackable() -> bool:
@@ -64,6 +67,7 @@ func duplicate_with_quantity(qty: int) -> ItemInstance:
 	copy.item_level = item_level
 	copy.quantity = qty
 	copy.unique_effect_text = unique_effect_text
+	copy.visual_seed = visual_seed
 	for a in affixes:
 		copy.affixes.append(a)
 	return copy
@@ -100,6 +104,7 @@ func get_tooltip_lines() -> Array[String]:
 			lines.append("Restaura %d de Vida" % int(round(base_data.heal_hp)))
 		if base_data.restore_mana > 0.0:
 			lines.append("Restaura %d de Maná" % int(round(base_data.restore_mana)))
+		lines.append_array(base_data.get_use_lines())
 
 	if is_stackable():
 		lines.append("Cantidad: %d/%d" % [quantity, base_data.max_stack])
@@ -114,3 +119,42 @@ func get_tooltip_lines() -> Array[String]:
 	if base_data.description != "":
 		lines.append(base_data.description)
 	return lines
+
+
+func to_dict() -> Dictionary:
+	var affix_list: Array = []
+	for a: AffixData in affixes:
+		affix_list.append({
+			"id": a.id, "name": a.display_name, "prefix": a.is_prefix, "school": a.school,
+			"text": a.summary_text, "bonuses": a.bonuses.to_dict(),
+		})
+	return {
+		"id": base_data.id if base_data != null else "", "name": display_name, "rarity": rarity,
+		"level": item_level, "qty": quantity, "unique": unique_effect_text, "look": visual_seed, "affixes": affix_list,
+	}
+
+
+## Devuelve null si el objeto base ya no existe en el catálogo.
+static func from_dict(d: Dictionary) -> ItemInstance:
+	var base: ItemData = ItemDatabase.get_item_data(str(d.get("id", "")))
+	if base == null:
+		return null
+	var it := ItemInstance.new()
+	it.base_data = base
+	it.display_name = str(d.get("name", base.display_name))
+	it.rarity = int(d.get("rarity", 0))
+	it.item_level = int(d.get("level", 1))
+	it.quantity = clampi(int(d.get("qty", 1)), 1, maxi(1, base.max_stack))
+	it.unique_effect_text = str(d.get("unique", ""))
+	it.visual_seed = int(d.get("look", 0))
+	for raw: Variant in (d.get("affixes", []) as Array):
+		var ad: Dictionary = raw as Dictionary
+		var a := AffixData.new()
+		a.id = str(ad.get("id", ""))
+		a.display_name = str(ad.get("name", ""))
+		a.is_prefix = bool(ad.get("prefix", true))
+		a.school = int(ad.get("school", 0))
+		a.summary_text = str(ad.get("text", ""))
+		a.bonuses = StatBlock.from_dict(ad.get("bonuses", {}) as Dictionary)
+		it.affixes.append(a)
+	return it

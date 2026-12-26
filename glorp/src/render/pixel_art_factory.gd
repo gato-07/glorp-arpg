@@ -3,13 +3,22 @@ extends RefCounted
 
 const OUTLINE_COLOR: Color = Color("#14121d")
 
+const MAX_HERO_ANIMS: int = 240
+
 static var _cache: Dictionary = {}
+static var _hero_keys: Array[String] = []
+static var _floors: Dictionary = {}
 
 
 static func get_sprite(sprite_id: String) -> Texture2D:
 	var sid: String = _resolve_sprite_id(sprite_id)
 	var key: String = "spr:" + sid
 	if _cache.has(key):
+		return _cache[key] as Texture2D
+
+	# El sprite suelto de una criatura es el primer frame de su reposo
+	if sid == "adventurer" or sid == "shadow_clone" or CreatureArt.has_sprite(sid) or BiomeArt.has_sprite(sid) or CodexArt.has_sprite(sid):
+		_cache[key] = get_animation_frames(sid, "idle")[0]
 		return _cache[key] as Texture2D
 
 	var img: Image = NpcArt.build_sprite(sid) if NpcArt.has_sprite(sid) else _build_sprite_image(sid)
@@ -28,7 +37,22 @@ static func get_animation_frames(sprite_id: String, anim_name: String) -> Array[
 			out.append(item as Texture2D)
 		return out
 
-	var images: Array[Image] = NpcArt.build_animation(sid, anim_name) if NpcArt.has_sprite(sid) else _build_animation_images(sid, anim_name)
+	if sid == "adventurer":
+		return get_hero_frames(HeroArt.default_appearance(), anim_name)
+	if sid == "shadow_clone":
+		return get_shadow_frames(HeroArt.default_appearance(), anim_name)
+
+	var images: Array[Image] = []
+	if NpcArt.has_sprite(sid):
+		images = NpcArt.build_animation(sid, anim_name)
+	elif CreatureArt.has_sprite(sid):
+		images = CreatureArt.build_animation(sid, anim_name)
+	elif BiomeArt.has_sprite(sid):
+		images = BiomeArt.build_animation(sid)
+	elif CodexArt.has_sprite(sid):
+		images = CodexArt.build_animation(sid, anim_name)
+	else:
+		images = _build_animation_images(sid, anim_name)
 	var frames: Array[Texture2D] = []
 	if images.is_empty():
 		frames.append(get_sprite(sid))
@@ -44,10 +68,63 @@ static func get_item_icon(icon_id: String) -> Texture2D:
 	if _cache.has(key):
 		return _cache[key] as Texture2D
 
-	var img: Image = _build_item_icon_image(icon_id)
+	var img: Image = ItemArt.build_icon(icon_id) if ItemArt.has_icon(icon_id) else _build_item_icon_image(icon_id)
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
+
+
+## Icono de una pieza concreta: varía con su rareza, afijos y visual_seed.
+static func get_instance_icon(item: ItemInstance) -> Texture2D:
+	if item == null or item.base_data == null:
+		return get_item_icon("default")
+	if not ItemArt.varies(item):
+		return get_item_icon(item.base_data.icon_id)
+	var key: String = "inst:" + ItemArt.cache_key(item)
+	if not _cache.has(key):
+		_cache[key] = ImageTexture.create_from_image(ItemArt.build_instance_icon(item))
+	return _cache[key] as Texture2D
+
+
+static func get_hero_frames(appearance: Dictionary, anim_name: String) -> Array[Texture2D]:
+	return _hero_frames(appearance, anim_name, false)
+
+
+## El mismo héroe recoloreado como silueta de jade y violeta (clones del ninja).
+static func get_shadow_frames(appearance: Dictionary, anim_name: String) -> Array[Texture2D]:
+	return _hero_frames(appearance, anim_name, true)
+
+
+static func _hero_frames(appearance: Dictionary, anim_name: String, shadow: bool) -> Array[Texture2D]:
+	var look: Dictionary = HeroArt.sanitize(appearance)
+	var key: String = "hero:%d:%s:%s" % [look.hash(), anim_name, shadow]
+	if not _cache.has(key):
+		var made: Array[Texture2D] = []
+		for img: Image in HeroArt.build_frames(look, anim_name):
+			if shadow:
+				_shade(img)
+			made.append(ImageTexture.create_from_image(img))
+		_cache[key] = made
+		_trim_hero_cache(key)
+	var out: Array[Texture2D] = []
+	out.assign(_cache[key] as Array)
+	return out
+
+
+# La pantalla de creación genera una apariencia por clic: se conservan solo las más recientes.
+static func _trim_hero_cache(key: String) -> void:
+	_hero_keys.append(key)
+	if _hero_keys.size() > MAX_HERO_ANIMS:
+		_cache.erase(_hero_keys.pop_front())
+
+
+static func _shade(img: Image) -> void:
+	var tones: Array[Color] = [Color("#1d162e"), Color("#3b2859"), Color("#63468f"), Color("#248f77"), Color("#46f5a3"), Color("#e3fff0")]
+	for y: int in range(img.get_height()):
+		for x: int in range(img.get_width()):
+			var c: Color = img.get_pixel(x, y)
+			if c.a > 0.0 and c != PixelBrush.INK:
+				img.set_pixel(x, y, Color(tones[clampi(int(c.get_luminance() * 6.4), 0, 5)], c.a))
 
 
 static func get_skill_icon(icon_id: String) -> Texture2D:
@@ -67,105 +144,15 @@ static func _resolve_sprite_id(sprite_id: String) -> String:
 	return sprite_id
 
 
+## Suelo completo de la zona. Las baldosas quedan en FloorPainter; el mapa compuesto solo se guarda
+## para las dos últimas zonas, porque una zona grande ocupa ~17 MB.
 static func build_zone_floor_texture(zone: ZoneData) -> ImageTexture:
-	var key: String = "floor:%s:%d:%d:%dx%d" % [
-		zone.id,
-		zone.zone_type,
-		zone.zone_seed,
-		zone.width,
-		zone.height,
-	]
-	if _cache.has(key):
-		return _cache[key] as ImageTexture
-
-	var ts: int = ZoneData.TILE_SIZE
-	var img_w: int = zone.width * ts
-	var img_h: int = zone.height * ts
-	var buf: PackedByteArray = PackedByteArray()
-	buf.resize(img_w * img_h * 4)
-
-	var ztype: int = zone.zone_type
-	var zseed: int = zone.zone_seed
-
-	for ty: int in range(zone.height):
-		for tx: int in range(zone.width):
-			var tile: int = zone.get_tile(tx, ty)
-			var south_walk: bool = zone.is_walkable(tx, ty + 1)
-			var north_wall: bool = not zone.is_walkable(tx, ty - 1)
-			var west_wall: bool = not zone.is_walkable(tx - 1, ty)
-			var east_wall: bool = not zone.is_walkable(tx + 1, ty)
-			var north_t: int = zone.get_tile(tx, ty - 1)
-			var south_t: int = zone.get_tile(tx, ty + 1)
-			var west_t: int = zone.get_tile(tx - 1, ty)
-			var east_t: int = zone.get_tile(tx + 1, ty)
-
-			var acc_n: bool = north_t == ZoneData.TileType.ACCENT
-			var acc_s: bool = south_t == ZoneData.TileType.ACCENT
-			var acc_w: bool = west_t == ZoneData.TileType.ACCENT
-			var acc_e: bool = east_t == ZoneData.TileType.ACCENT
-
-			var path_border_n: bool = tile == ZoneData.TileType.PATH and north_t == ZoneData.TileType.FLOOR
-			var path_border_s: bool = tile == ZoneData.TileType.PATH and south_t == ZoneData.TileType.FLOOR
-			var path_border_w: bool = tile == ZoneData.TileType.PATH and west_t == ZoneData.TileType.FLOOR
-			var path_border_e: bool = tile == ZoneData.TileType.PATH and east_t == ZoneData.TileType.FLOOR
-
-			var th: int = _hash2(tx, ty, zseed)
-			var checker: bool = ((tx + ty) & 1) == 0
-
-			for ly: int in range(ts):
-				var py: int = ty * ts + ly
-				var row_byte: int = py * img_w * 4
-				for lx: int in range(ts):
-					var px: int = tx * ts + lx
-					var h: int = _hash2(px, py, zseed)
-					var col: Color = Color(0.0, 0.0, 0.0)
-					if ztype == GameEnums.ZoneType.HUB:
-						col = _sample_hub_pixel(
-							tile, lx, ly, tx, ty, h, th, checker,
-							south_walk, north_wall, west_wall, east_wall,
-							acc_n, acc_s, acc_w, acc_e,
-							path_border_n, path_border_s, path_border_w, path_border_e
-						)
-					elif ztype == GameEnums.ZoneType.OVERWORLD:
-						col = _sample_overworld_pixel(
-							tile, lx, ly, tx, ty, h, th, checker,
-							south_walk, north_wall, west_wall, east_wall,
-							acc_n, acc_s, acc_w, acc_e,
-							path_border_n, path_border_s, path_border_w, path_border_e
-						)
-					elif ztype == GameEnums.ZoneType.ASHEN_FOUNDRY:
-						col = _sample_foundry_pixel(
-							tile, lx, ly, tx, ty, h, th, checker,
-							south_walk, north_wall, west_wall, east_wall,
-							acc_n, acc_s, acc_w, acc_e,
-							path_border_n, path_border_s, path_border_w, path_border_e
-						)
-					elif ztype == GameEnums.ZoneType.CRYSTAL_GLACIER:
-						col = _sample_glacier_pixel(
-							tile, lx, ly, tx, ty, h, th, checker,
-							south_walk, north_wall, west_wall, east_wall,
-							acc_n, acc_s, acc_w, acc_e,
-							path_border_n, path_border_s, path_border_w, path_border_e
-						)
-					else:
-						col = _sample_dungeon_pixel(
-							tile, lx, ly, tx, ty, h, th, checker,
-							south_walk, north_wall, west_wall, east_wall,
-							acc_n, acc_s, acc_w, acc_e,
-							path_border_n, path_border_s, path_border_w, path_border_e
-						)
-
-					var off: int = row_byte + px * 4
-					buf[off] = col.r8
-					buf[off + 1] = col.g8
-					buf[off + 2] = col.b8
-					buf[off + 3] = 255
-
-	var img: Image = Image.create_empty(img_w, img_h, false, Image.FORMAT_RGBA8)
-	img.set_data(img_w, img_h, false, Image.FORMAT_RGBA8, buf)
-	var tex: ImageTexture = ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
+	var key: String = "%s:%d:%d:%dx%d" % [zone.id, zone.zone_type, zone.zone_seed, zone.width, zone.height]
+	if not _floors.has(key):
+		_floors[key] = ImageTexture.create_from_image(FloorPainter.paint(zone))
+		if _floors.size() > 2:
+			_floors.erase(_floors.keys()[0])
+	return _floors[key] as ImageTexture
 
 
 # =============================================================================
@@ -1212,24 +1199,6 @@ static func _outline(img: Image, outline_col: Color) -> void:
 
 static func _build_sprite_image(sprite_id: String) -> Image:
 	match sprite_id:
-		"adventurer":
-			return _spr_adventurer(0, 0, 0, 0, "idle", 0)
-		"spore_crawler":
-			return _spr_spore_crawler(0, 0, 0, false)
-		"void_acolyte":
-			return _spr_void_acolyte(0, 0, 0, false)
-		"coil_drone":
-			return _spr_coil_drone(0, 0, false, false)
-		"boss_archon":
-			return _spr_boss_archon(0, 0, 0, false)
-		"boss_matriarch":
-			return _spr_boss_matriarch(0, 0, 0, false)
-		"boss_colossus":
-			return _spr_boss_colossus(0, 0, 0, false)
-		"boss_seraph":
-			return _spr_boss_seraph(0, 0, 0, false)
-		"shadow_clone":
-			return _spr_shadow_clone(0, 0, 0, 0)
 		"turret":
 			return _spr_turret(0, 0, false)
 		"waypoint":
@@ -1291,152 +1260,17 @@ static func _build_sprite_image(sprite_id: String) -> Image:
 static func _build_animation_images(sid: String, anim_name: String) -> Array[Image]:
 	var frames: Array[Image] = []
 	match sid:
-		"adventurer":
-			match anim_name:
-				"idle":
-					frames.append(_spr_adventurer(0, 0, 0, 0, "idle", 0))
-					frames.append(_spr_adventurer(1, 0, 0, 0, "idle", 1))
-					frames.append(_spr_adventurer(1, -1, 0, 0, "idle", 2))
-					frames.append(_spr_adventurer(-1, 0, 0, 0, "idle", 1))
-				"walk":
-					frames.append(_spr_adventurer(-1, 0, 1, -1, "walk", 0))
-					frames.append(_spr_adventurer(0, -1, 0, 0, "walk", 1))
-					frames.append(_spr_adventurer(1, 0, 2, 1, "walk", 0))
-					frames.append(_spr_adventurer(0, -1, 0, 0, "walk", 1))
-				"attack":
-					frames.append(_spr_adventurer(-2, 1, 1, -1, "attack", 0))
-					frames.append(_spr_adventurer(2, 0, 2, 2, "attack", 1))
-					frames.append(_spr_adventurer(1, 0, 2, 1, "attack", 2))
-				"dash":
-					frames.append(_spr_adventurer(-2, 1, 1, -1, "dash", 0))
-					frames.append(_spr_adventurer(-3, 0, 2, -1, "dash", 1))
-				"cast":
-					frames.append(_spr_adventurer(0, -1, 0, 1, "cast", 0))
-					frames.append(_spr_adventurer(1, -1, 0, 2, "cast", 1))
-		"spore_crawler":
-			match anim_name:
-				"idle":
-					frames.append(_spr_spore_crawler(0, 0, 0, false))
-					frames.append(_spr_spore_crawler(-1, 0, 1, false))
-				"walk":
-					frames.append(_spr_spore_crawler(0, 1, 0, false))
-					frames.append(_spr_spore_crawler(-1, 2, 1, false))
-					frames.append(_spr_spore_crawler(0, 3, 0, false))
-					frames.append(_spr_spore_crawler(-1, 0, 1, false))
-				"attack":
-					frames.append(_spr_spore_crawler(1, 1, 0, false))
-					frames.append(_spr_spore_crawler(-1, 2, 2, true))
-		"void_acolyte":
-			match anim_name:
-				"idle":
-					frames.append(_spr_void_acolyte(0, 0, 0, false))
-					frames.append(_spr_void_acolyte(-1, 1, 1, false))
-					frames.append(_spr_void_acolyte(0, -1, 2, false))
-				"walk":
-					frames.append(_spr_void_acolyte(0, -1, 0, false))
-					frames.append(_spr_void_acolyte(-1, -2, 1, false))
-					frames.append(_spr_void_acolyte(0, 0, 2, false))
-				"cast":
-					frames.append(_spr_void_acolyte(-1, 0, 1, false))
-					frames.append(_spr_void_acolyte(-1, 1, 2, true))
-		"coil_drone":
-			match anim_name:
-				"idle":
-					frames.append(_spr_coil_drone(0, 0, false, false))
-					frames.append(_spr_coil_drone(-1, 1, false, false))
-					frames.append(_spr_coil_drone(0, 2, false, false))
-					frames.append(_spr_coil_drone(1, 3, false, false))
-				"walk":
-					frames.append(_spr_coil_drone(0, 0, true, false))
-					frames.append(_spr_coil_drone(-1, 1, true, false))
-					frames.append(_spr_coil_drone(0, 2, true, false))
-					frames.append(_spr_coil_drone(-1, 3, true, false))
-				"attack":
-					frames.append(_spr_coil_drone(0, 1, false, false))
-					frames.append(_spr_coil_drone(-1, 2, false, true))
-		"boss_archon":
-			match anim_name:
-				"idle":
-					frames.append(_spr_boss_archon(0, 0, 0, false))
-					frames.append(_spr_boss_archon(-1, 1, 1, false))
-					frames.append(_spr_boss_archon(-1, 0, 2, false))
-					frames.append(_spr_boss_archon(0, -1, 3, false))
-				"walk":
-					frames.append(_spr_boss_archon(0, -1, 0, false))
-					frames.append(_spr_boss_archon(-1, -2, 1, false))
-					frames.append(_spr_boss_archon(0, -1, 2, false))
-					frames.append(_spr_boss_archon(1, 0, 3, false))
-				"cast":
-					frames.append(_spr_boss_archon(0, 0, 1, false))
-					frames.append(_spr_boss_archon(0, 0, 2, true))
-		"boss_matriarch":
-			match anim_name:
-				"idle":
-					frames.append(_spr_boss_matriarch(0, 0, 0, false))
-					frames.append(_spr_boss_matriarch(-1, 0, 1, false))
-					frames.append(_spr_boss_matriarch(-1, 0, 2, false))
-					frames.append(_spr_boss_matriarch(0, 0, 3, false))
-				"walk":
-					frames.append(_spr_boss_matriarch(0, 1, 0, false))
-					frames.append(_spr_boss_matriarch(-1, 2, 1, false))
-					frames.append(_spr_boss_matriarch(0, 3, 2, false))
-					frames.append(_spr_boss_matriarch(-1, 0, 3, false))
-				"cast":
-					frames.append(_spr_boss_matriarch(1, 0, 1, false))
-					frames.append(_spr_boss_matriarch(-1, 0, 2, true))
-		"boss_colossus":
-			match anim_name:
-				"idle":
-					frames.append(_spr_boss_colossus(0, 0, 0, false))
-					frames.append(_spr_boss_colossus(-1, 0, 1, false))
-					frames.append(_spr_boss_colossus(-1, 0, 2, false))
-					frames.append(_spr_boss_colossus(0, 0, 3, false))
-				"walk":
-					frames.append(_spr_boss_colossus(0, 1, 0, false))
-					frames.append(_spr_boss_colossus(-1, 2, 1, false))
-					frames.append(_spr_boss_colossus(0, 3, 2, false))
-					frames.append(_spr_boss_colossus(-1, 0, 3, false))
-				"cast":
-					frames.append(_spr_boss_colossus(-1, 0, 1, false))
-					frames.append(_spr_boss_colossus(0, 0, 2, true))
-		"boss_seraph":
-			match anim_name:
-				"idle":
-					frames.append(_spr_boss_seraph(0, 0, 0, false))
-					frames.append(_spr_boss_seraph(-1, 1, 1, false))
-					frames.append(_spr_boss_seraph(-1, 0, 2, false))
-					frames.append(_spr_boss_seraph(0, -1, 3, false))
-				"walk":
-					frames.append(_spr_boss_seraph(0, -1, 0, false))
-					frames.append(_spr_boss_seraph(-1, -2, 1, false))
-					frames.append(_spr_boss_seraph(0, -1, 2, false))
-					frames.append(_spr_boss_seraph(1, 0, 3, false))
-				"cast":
-					frames.append(_spr_boss_seraph(-1, 0, 1, false))
-					frames.append(_spr_boss_seraph(-1, 0, 2, true))
-		"shadow_clone":
-			match anim_name:
-				"idle":
-					frames.append(_spr_shadow_clone(0, 0, 0, 0))
-					frames.append(_spr_shadow_clone(1, 0, 0, 0))
-					frames.append(_spr_shadow_clone(1, -1, 0, 0))
-					frames.append(_spr_shadow_clone(-1, 0, 0, 0))
-				"walk":
-					frames.append(_spr_shadow_clone(-1, 0, 1, 0))
-					frames.append(_spr_shadow_clone(0, -1, 0, 0))
-					frames.append(_spr_shadow_clone(1, 0, 2, 0))
-					frames.append(_spr_shadow_clone(0, -1, 0, 0))
-				"attack":
-					frames.append(_spr_shadow_clone(-1, 0, 1, 1))
-					frames.append(_spr_shadow_clone(2, 0, 2, 2))
 		"turret":
 			match anim_name:
 				"idle":
-					frames.append(_spr_turret(0, 0, false))
-					frames.append(_spr_turret(1, 0, false))
+					for pulse: int in [0, 0, 1, 2, 1, 0]:
+						frames.append(_spr_turret(pulse, 0, false))
 				"attack":
-					frames.append(_spr_turret(1, -2, false))
-					frames.append(_spr_turret(2, 1, true))
+					frames.append(_spr_turret(2, -2, true))
+					frames.append(_spr_turret(2, -2, false))
+					frames.append(_spr_turret(1, -1, false))
+					frames.append(_spr_turret(1, 1, false))
+					frames.append(_spr_turret(0, 0, false))
 		"prop_brazier":
 			match anim_name:
 				"idle":
@@ -1466,964 +1300,6 @@ static func _build_animation_images(sid: String, anim_name: String) -> Array[Ima
 					frames.append(_spr_prop_ice_spire(2))
 					frames.append(_spr_prop_ice_spire(3))
 	return frames
-
-
-static func _spr_adventurer(cape_dx: int, body_dy: int, leg_phase: int, arm_phase: int, pose: String, flash: int) -> Image:
-	# 24x24 Medieval-tech wanderer of Petrichor:
-	# steel pauldrons, royal slate-blue cape w/ brass clasp, glowing teal visor, leather belt w/ arcane buckle
-	var img: Image = _new_img(24, 24)
-	var steel_d: Color = Color("#31424d")
-	var steel_m: Color = Color("#65808f")
-	var steel_l: Color = Color("#a8c4d1")
-	var cape_d: Color = Color("#1e324f")
-	var cape_m: Color = Color("#2f5380")
-	var cape_l: Color = Color("#4d7ab0")
-	var brass_d: Color = Color("#94681c")
-	var brass_m: Color = Color("#d9a232")
-	var brass_b: Color = Color("#ffe375")
-	var leather_d: Color = Color("#422a1b")
-	var leather_l: Color = Color("#734c31")
-	var visor_d: Color = Color("#1bb2bf")
-	var visor_m: Color = Color("#36edf5")
-	var visor_c: Color = Color("#d9ffff")
-	var blade_w: Color = Color("#e3f7fa")
-	var blade_s: Color = Color("#7da6b5")
-	var violet: Color = Color("#c266ff")
-
-	var ox: int = 1 if (pose == "dash" or (pose == "attack" and flash == 1)) else 0
-	var lean_x: int = 1 if pose == "dash" else 0
-	var hy: int = body_dy
-	var ty: int = body_dy
-
-	if pose == "dash":
-		# Trailing cyan & gold Aether speed streaks
-		_line(img, 1, 7 + hy, 6, 7 + hy, visor_m)
-		_line(img, 2, 11 + hy, 7, 11 + hy, brass_b)
-		_line(img, 1, 15 + hy, 6, 15 + hy, visor_d)
-		if flash == 1:
-			_px(img, 1, 9 + hy, visor_c)
-			_px(img, 3, 13 + hy, brass_b)
-			_line(img, 1, 18, 5, 18, visor_m)
-
-	# 1. Back royal slate-blue cape (flowing dynamically with cape_dx)
-	var cx_l: int = clampi(5 + cape_dx + ox - lean_x, 1, 10)
-	var cx_r: int = clampi(18 + cape_dx + ox, 13, 22)
-	for y: int in range(8 + ty, 19 + ty):
-		var spread: int = (y - 8 - ty) >> 2
-		var lx: int = clampi(cx_l - spread + (1 if pose == "dash" and y > 13 else 0), 1, 11)
-		var rx: int = clampi(cx_r + spread - (2 if pose == "dash" else 0), 12, 22)
-		for x: int in range(lx, rx + 1):
-			var c: Color = cape_m
-			if x == lx or y >= 17 + ty:
-				c = cape_d
-			elif x == lx + 1 or (x == rx - 1 and y < 14 + ty):
-				c = cape_l
-			elif (x + y) % 5 == 0:
-				c = cape_d
-			_px(img, x, y, c)
-	# Brass cape hem pip
-	_px(img, clampi(cx_l + 1, 1, 22), 18 + ty, brass_d)
-	_px(img, clampi(cx_r - 1, 1, 22), 18 + ty, brass_d)
-
-	# 2. Armored legs & leather-cuffed boots (stride varies clearly)
-	var l_dy: int = 0
-	var r_dy: int = 0
-	var l_dx: int = 0
-	var r_dx: int = 0
-	if leg_phase == 1:
-		l_dx = -1
-		r_dx = 1
-		l_dy = -1
-		r_dy = 0
-	elif leg_phase == 2:
-		l_dx = 1
-		r_dx = -1
-		l_dy = 0
-		r_dy = -1
-	if pose == "dash":
-		l_dx = -2
-		r_dx = 1
-		l_dy = -1
-		r_dy = -1
-	elif pose == "attack" and flash == 0:
-		l_dx = -1
-		r_dx = 1
-	elif pose == "attack" and flash == 1:
-		l_dx = -2
-		r_dx = 2
-
-	# Left leg
-	var llx: int = clampi(9 + l_dx + ox, 2, 19)
-	_rect(img, llx, 15 + l_dy, 3, 4, steel_d)
-	_px(img, llx + 1, 15 + l_dy, steel_l)
-	_px(img, llx + 1, 16 + l_dy, steel_m)
-	_rect(img, llx, 19 + l_dy, 3, 1, brass_m)
-	_rect(img, clampi(llx - 1, 1, 20), 20 + l_dy, 4, 2, leather_d)
-	_px(img, llx, 20 + l_dy, leather_l)
-
-	# Right leg
-	var rlx: int = clampi(13 + r_dx + ox, 3, 19)
-	_rect(img, rlx, 15 + r_dy, 3, 4, steel_d)
-	_px(img, rlx + 1, 15 + r_dy, steel_l)
-	_px(img, rlx + 1, 16 + r_dy, steel_m)
-	_rect(img, rlx, 19 + r_dy, 3, 1, brass_m)
-	_rect(img, rlx, 20 + r_dy, 4, 2, leather_d)
-	_px(img, rlx + 2, 20 + r_dy, leather_l)
-
-	# 3. Torso cuirass, royal blue tabard, leather belt & arcane glowing buckle
-	var bx: int = 8 + ox
-	_rect(img, bx, 8 + ty, 8, 7, steel_d)
-	_rect(img, bx + 1, 9 + ty, 6, 4, steel_m)
-	_line(img, bx + 1, 9 + ty, bx + 3, 9 + ty, steel_l)
-	# Royal slate-blue tabard strip down center
-	_rect(img, bx + 3, 9 + ty, 2, 8, cape_m)
-	_px(img, bx + 3, 10 + ty, cape_l)
-	_rect(img, bx + 3, 16 + ty, 2, 1, brass_m)
-	# Leather belt
-	_rect(img, bx, 13 + ty, 8, 2, leather_d)
-	_px(img, bx + 1, 13 + ty, leather_l)
-	_px(img, bx + 6, 13 + ty, leather_l)
-	# Arcane glowing belt buckle
-	var buckle_col: Color = visor_m if (flash != 2) else visor_c
-	_rect(img, bx + 3, 13 + ty, 2, 2, brass_m)
-	_px(img, bx + 3, 13 + ty, brass_b)
-	_px(img, bx + 4, 14 + ty, buckle_col)
-	if pose == "cast":
-		_px(img, bx + 3, 14 + ty, visor_c)
-
-	# 4. Steel shoulder pauldrons with brass trim + clasp
-	_rect(img, bx - 3, 8 + ty, 4, 3, steel_m)
-	_rect(img, bx - 2, 8 + ty, 3, 1, steel_l)
-	_line(img, bx - 3, 8 + ty, bx - 3, 10 + ty, brass_m)
-	_px(img, bx - 2, 8 + ty, brass_b)
-	_rect(img, bx + 7, 8 + ty, 4, 3, steel_m)
-	_rect(img, bx + 7, 8 + ty, 3, 1, steel_l)
-	_line(img, bx + 10, 8 + ty, bx + 10, 10 + ty, brass_m)
-	_px(img, bx + 9, 8 + ty, brass_b)
-	# Brass cloak clasp at gorget
-	_rect(img, bx + 2, 8 + ty, 4, 1, brass_m)
-	_px(img, bx + 3, 8 + ty, brass_b)
-	_px(img, bx + 4, 8 + ty, brass_b)
-
-	# 5. Gauntleted arms & weapon stance
-	var la_y: int = 11 + ty + (1 if arm_phase < 0 else (-1 if pose == "cast" else 0))
-	var ra_y: int = 11 + ty + (-1 if arm_phase > 0 else (-1 if pose == "cast" else 0))
-	if pose == "cast":
-		# Raised arms gathering tri-arcane glow
-		_rect(img, bx - 3, 6 + ty, 2, 3, steel_m)
-		_px(img, bx - 3, 5 + ty, brass_b)
-		_rect(img, bx + 9, 6 + ty, 2, 3, steel_m)
-		_px(img, bx + 10, 5 + ty, brass_b)
-		# Tri-arcane orbiting sparks (cyan, gold, violet)
-		var g_col1: Color = visor_c if flash == 1 else visor_m
-		var g_col2: Color = brass_b if flash == 1 else brass_m
-		_px(img, bx - 4, 4 + ty, g_col1)
-		_px(img, bx + 11, 4 + ty, g_col2)
-		_px(img, bx + 3, maxi(1, 0 + ty), violet if flash == 0 else visor_c)
-		_px(img, bx + 4, maxi(1, 0 + ty), brass_b)
-		if flash == 1:
-			_px(img, bx - 5, 6 + ty, violet)
-			_px(img, bx + 12, 6 + ty, visor_m)
-			_px(img, bx - 4, 12 + ty, brass_b)
-			_px(img, bx + 11, 12 + ty, violet)
-			_px(img, bx - 3, 3 + ty, visor_c)
-			_px(img, bx + 10, 3 + ty, violet)
-	else:
-		_rect(img, bx - 2, la_y, 2, 3, steel_d)
-		_px(img, bx - 2, la_y + 2, leather_l)
-		_rect(img, bx + 8, ra_y, 2, 3, steel_d)
-		_px(img, bx + 9, ra_y + 2, leather_l)
-
-	# Sword / slash by pose
-	if pose == "attack":
-		if flash == 0:
-			# Windup blade pulled high-left
-			_line(img, bx - 2, 10 + ty, bx - 5, 4 + ty, blade_s)
-			_line(img, bx - 1, 10 + ty, bx - 4, 4 + ty, blade_w)
-			_px(img, bx - 2, 11 + ty, brass_b)
-		elif flash == 1:
-			# Forward lunge bright arc strike flash
-			_line(img, bx + 9, 10 + ty, 22, 6 + ty, blade_w)
-			_line(img, bx + 9, 11 + ty, 22, 7 + ty, visor_m)
-			_line(img, 19, 3, 22, 12, brass_b)
-			_line(img, 20, 4, 22, 11, visor_c)
-			_px(img, 18, 2, visor_m)
-			_px(img, 19, 14, visor_m)
-		else:
-			# Recovery lowered blade
-			_line(img, bx + 9, 12 + ty, 21, 16 + ty, blade_s)
-			_line(img, bx + 9, 13 + ty, 21, 17 + ty, blade_w)
-			_px(img, 20, 15, visor_m)
-	elif pose != "cast":
-		# Resting blade edge glimpsed on right hip
-		_line(img, bx + 9, 13 + ty, bx + 11, 18 + ty, blade_s)
-		_px(img, bx + 11, 18 + ty, blade_w)
-		_px(img, bx + 9, 12 + ty, brass_m)
-
-	# 6. Medieval-tech sallet helm + brass ridge + glowing teal visor
-	var hx: int = 8 + ox + lean_x
-	_rect(img, hx + 1, 2 + hy, 6, 5, steel_m)
-	_rect(img, hx + 2, 2 + hy, 4, 1, steel_l)
-	_rect(img, hx + 1, 3 + hy, 2, 2, steel_l)
-	# Hooded slate-blue trim & brass crest finial
-	_line(img, hx + 3, 1 + hy, hx + 4, 1 + hy, brass_m)
-	_px(img, hx + 4, 1 + hy, brass_b)
-	_rect(img, hx + 1, 7 + hy, 6, 1, steel_d)
-	_px(img, hx, 3 + hy, steel_d)
-	_px(img, hx, 4 + hy, steel_d)
-	_px(img, hx + 7, 3 + hy, steel_d)
-	_px(img, hx + 7, 4 + hy, steel_d)
-	# Dark eye slit + glowing teal visor pulse
-	_rect(img, hx + 1, 5 + hy, 6, 2, Color("#182029"))
-	var vc: Color = visor_c if (flash >= 2 or (pose == "attack" and flash == 1) or (pose == "cast" and flash == 1)) else (visor_m if flash == 1 else visor_d)
-	_px(img, hx + 2, 5 + hy, vc)
-	_px(img, hx + 3, 5 + hy, visor_c)
-	_px(img, hx + 4, 5 + hy, visor_c if flash != 0 else visor_m)
-	_px(img, hx + 5, 5 + hy, vc)
-	_px(img, hx + 2, 6 + hy, visor_d)
-	_px(img, hx + 5, 6 + hy, visor_d)
-
-	_outline(img, OUTLINE_COLOR)
-	return img
-
-
-static func _spr_spore_crawler(cap_dy: int, walk_step: int, mouth_flare: int, lunge: bool) -> Image:
-	# 18x18 Alien mushroom beast with glowing amber spores
-	var img: Image = _new_img(18, 18)
-	var cap_d: Color = Color("#7a371c")
-	var cap_m: Color = Color("#c76220")
-	var spore_m: Color = Color("#f0a22e")
-	var spore_b: Color = Color("#ffe375")
-	var gill_d: Color = Color("#362647")
-	var gill_l: Color = Color("#583f73")
-	var stalk_d: Color = Color("#3a6e63")
-	var stalk_l: Color = Color("#5ea38c")
-	var eye_c: Color = Color("#ffe866") if not lunge else Color("#fff8b0")
-
-	var ox: int = 1 if lunge else 0
-	var cy: float = 5.5 + float(cap_dy)
-
-	# 4 scuttling legs with clear alternating step
-	var off0: int = -1 if (walk_step == 0 or walk_step == 1) else 0
-	var off1: int = -1 if (walk_step == 1 or walk_step == 2) else 0
-	var off2: int = -1 if (walk_step == 2 or walk_step == 3) else 0
-	var off3: int = -1 if (walk_step == 3 or walk_step == 0) else 0
-	_line(img, 4 + ox, 11, 2 + ox, 14 + off0, stalk_d)
-	_line(img, 6 + ox, 12, 5 + ox, 15 + off1, stalk_d)
-	_line(img, 11 + ox, 12, 12 + ox, 15 + off2, stalk_d)
-	_line(img, 13 + ox, 11, 15 + ox, 14 + off3, stalk_d)
-
-	# Alien stalk body & fierce eyes
-	_ellipse(img, 8.5 + float(ox), 10.5, 4.0, 2.8, stalk_d)
-	_ellipse(img, 8.5 + float(ox), 10.0, 3.0, 1.8, stalk_l)
-	_px(img, 6 + ox, 10, eye_c)
-	_px(img, 11 + ox, 10, eye_c)
-	if mouth_flare > 0:
-		_rect(img, 7 + ox, 11, 3, 2, Color("#241219"))
-		_px(img, 8 + ox, 11, spore_b if mouth_flare == 2 else spore_m)
-
-	# Purple gill underside
-	_ellipse(img, 8.5 + float(ox), cy + 2.8, 6.2, 1.6, gill_d)
-	for gx: int in range(4, 14, 2):
-		_px(img, gx + ox, int(cy) + 3, gill_l)
-
-	# Thick amber spotted mushroom cap
-	_ellipse(img, 8.5 + float(ox), cy, 7.2, 4.2, cap_d)
-	_ellipse(img, 8.5 + float(ox), cy - 0.5, 6.2, 3.2, cap_m)
-	# Glowing amber spore pustules
-	var sp_col: Color = spore_b if mouth_flare >= 1 else spore_m
-	_rect(img, 5 + ox, int(cy) - 2, 2, 2, sp_col)
-	_px(img, 5 + ox, int(cy) - 2, spore_b)
-	_rect(img, 10 + ox, int(cy) - 3, 2, 2, spore_m)
-	_px(img, 11 + ox, int(cy) - 3, spore_b)
-	_px(img, 13 + ox, int(cy), sp_col)
-	_px(img, 3 + ox, int(cy), spore_m)
-
-	if lunge:
-		# Bursting glowing spore flare puff
-		_px(img, 15, 4, spore_b)
-		_px(img, 16, 6, spore_m)
-		_px(img, 2, 3, spore_m)
-		_px(img, 1, 6, spore_b)
-
-	_outline(img, OUTLINE_COLOR)
-	return img
-
-
-static func _spr_void_acolyte(bob_dy: int, sway_dx: int, rune_phase: int, cast_flare: bool) -> Image:
-	# 20x24 Hooded dark-magic cultist with purple floating rune
-	var img: Image = _new_img(20, 24)
-	var robe_d: Color = Color("#2a1640")
-	var robe_m: Color = Color("#4e2973")
-	var robe_l: Color = Color("#7d48ad")
-	var gold: Color = Color("#d9a232")
-	var void_p: Color = Color("#a94ff7")
-	var white_v: Color = Color("#f0ccff")
-	var cowl: Color = Color("#190c26")
-
-	var y0: int = bob_dy
-	var cx: int = 9
-
-	# Flowing lower robe hem with gentle sway
-	for y: int in range(10 + y0, 22 + y0):
-		var t: float = float(y - 10 - y0) / 11.0
-		var hw: int = 3 + int(round(t * 2.5))
-		var rx: int = cx + int(round(float(sway_dx) * t))
-		for x: int in range(rx - hw, rx + hw + 1):
-			var c: Color = robe_m
-			if x == rx - hw or x == rx + hw:
-				c = robe_d
-			elif x == rx - hw + 1:
-				c = robe_l
-			elif x == rx and y < 18 + y0:
-				c = gold if (y % 3 == 0) else robe_d
-			if y >= 20 + y0 and (x == rx - hw + 1 or x == rx + hw - 1):
-				c = gold
-			_px(img, x, y, c)
-	# Split lower hem tip
-	_px(img, cx + sway_dx, 21 + y0, Color(0, 0, 0, 0))
-
-	# Raised sleeves in cast
-	if cast_flare:
-		_line(img, cx - 3, 10 + y0, cx - 7, 7 + y0, robe_m)
-		_line(img, cx - 3, 11 + y0, cx - 7, 8 + y0, robe_l)
-		_line(img, cx + 3, 10 + y0, cx + 7, 7 + y0, robe_m)
-		_line(img, cx + 3, 11 + y0, cx + 7, 8 + y0, robe_l)
-		_px(img, cx - 7, 6 + y0, white_v)
-		_px(img, cx + 7, 6 + y0, white_v)
-
-	# Shoulder mantle & gold clasp
-	_ellipse(img, float(cx), 9.5 + float(y0), 4.8, 2.2, robe_m)
-	_line(img, cx - 3, 8 + y0, cx + 3, 8 + y0, gold)
-
-	# Pointed cultist hood & glowing eyes inside dark cowl
-	_ellipse(img, float(cx), 5.5 + float(y0), 3.6, 3.8, robe_m)
-	_px(img, cx, 1 + y0, robe_l)
-	_rect(img, cx - 1, 2 + y0, 3, 1, robe_l)
-	_ellipse(img, float(cx), 5.8 + float(y0), 2.3, 2.5, cowl)
-	var eye_c: Color = white_v if cast_flare else void_p
-	_px(img, cx - 1, 6 + y0, eye_c)
-	_px(img, cx + 1, 6 + y0, eye_c)
-	if cast_flare:
-		_px(img, cx - 1, 5 + y0, void_p)
-		_px(img, cx + 1, 5 + y0, void_p)
-
-	# Orbiting floating violet rune
-	var rx_orb: int = 16 if rune_phase == 0 else (15 if rune_phase == 1 else 16)
-	var ry_orb: int = 7 + y0 + (1 if rune_phase == 1 else (-1 if rune_phase == 2 else 0))
-	_px(img, rx_orb, ry_orb - 1, void_p)
-	_px(img, rx_orb - 1, ry_orb, void_p)
-	_px(img, rx_orb + 1, ry_orb, void_p)
-	_px(img, rx_orb, ry_orb + 1, void_p)
-	_px(img, rx_orb, ry_orb, white_v)
-
-	if cast_flare:
-		# Bright violet cast energy ring
-		for ang_i: int in range(0, 12):
-			var a: float = float(ang_i) * (TAU / 12.0)
-			var gx: int = cx + int(round(cos(a) * 6.5))
-			var gy: int = 9 + y0 + int(round(sin(a) * 6.0))
-			_px(img, gx, gy, white_v if (ang_i & 1) == 0 else void_p)
-
-	_outline(img, OUTLINE_COLOR)
-	return img
-
-
-static func _spr_coil_drone(bob_dy: int, spark_phase: int, tilted: bool, overcharge: bool) -> Image:
-	# 18x18 Floating biomechanical Tesla drone with cyan arc
-	var img: Image = _new_img(18, 18)
-	var brass_d: Color = Color("#6e4c23")
-	var brass_l: Color = Color("#d1a141")
-	var slate_d: Color = Color("#384a54")
-	var slate_m: Color = Color("#6b8391")
-	var slate_l: Color = Color("#a5c2cf")
-	var cyan_d: Color = Color("#139ab5")
-	var cyan_b: Color = Color("#4ef2ff")
-	var spark_w: Color = Color("#e8ffff")
-
-	var cy: float = 8.5 + float(bob_dy)
-	var tilt_dx: int = 1 if tilted else 0
-
-	# Top copper antenna finial
-	_line(img, 8 + tilt_dx, int(cy) - 6, 8 + tilt_dx, int(cy) - 4, brass_d)
-	_px(img, 8 + tilt_dx, int(cy) - 6, brass_l)
-	_px(img, 9 + tilt_dx, int(cy) - 6, spark_w if overcharge else cyan_b)
-
-	# Side oxidized brass rotor coils
-	_rect(img, 3, int(cy) - 2, 2, 5, brass_d)
-	_px(img, 3, int(cy) - 1, brass_l)
-	_rect(img, 13, int(cy) - 2, 2, 5, brass_d)
-	_px(img, 14, int(cy) - 1, brass_l)
-
-	# Slate biomechanical sphere chassis
-	_ellipse(img, 8.5, cy, 4.4, 4.2, slate_d)
-	_ellipse(img, 8.5, cy - 0.5, 3.4, 3.0, slate_m)
-	_px(img, 7, int(cy) - 2, slate_l)
-	_px(img, 8, int(cy) - 2, slate_l)
-
-	# Central glowing Tesla eye lens
-	var eye_outer: Color = cyan_b if overcharge else cyan_d
-	var eye_inner: Color = spark_w if overcharge else cyan_b
-	_ellipse(img, 8.5 + float(tilt_dx), cy, 2.1, 2.1, eye_outer)
-	_ellipse(img, 8.5 + float(tilt_dx), cy, 1.0, 1.0, eye_inner)
-	_px(img, 8 + tilt_dx, int(cy), spark_w)
-
-	# Bottom brass vent ring
-	_rect(img, 7, int(cy) + 4, 4, 1, brass_l)
-
-	# Rotating cyan spark arcs around chassis
-	var ring_pts: Array[Vector2i] = [
-		Vector2i(8, int(cy) - 7),
-		Vector2i(15, int(cy)),
-		Vector2i(8, int(cy) + 6),
-		Vector2i(2, int(cy)),
-		Vector2i(13, int(cy) - 5),
-		Vector2i(13, int(cy) + 4),
-		Vector2i(4, int(cy) + 4),
-		Vector2i(4, int(cy) - 5),
-	]
-	for i: int in range(2):
-		var p1: Vector2i = ring_pts[(spark_phase + i * 4) % ring_pts.size()]
-		var p2: Vector2i = ring_pts[(spark_phase + i * 4 + 2) % ring_pts.size()]
-		_px(img, p1.x, p1.y, cyan_b)
-		_px(img, p2.x, p2.y, spark_w)
-
-	if tilted:
-		# Thrust exhaust spark trail on left
-		_px(img, 1, int(cy) + 2, cyan_b)
-		_px(img, 2, int(cy) + 3, brass_l)
-		if (spark_phase & 1) == 0:
-			_px(img, 0, int(cy) + 1, spark_w)
-
-	if overcharge:
-		# Overcharged crackling discharge arcs outward
-		_line(img, 2, int(cy), 0, int(cy) - 2, cyan_b)
-		_line(img, 15, int(cy), 17, int(cy) + 2, cyan_b)
-		_line(img, 8, int(cy) + 5, 11, int(cy) + 7, spark_w)
-		_line(img, 8, int(cy) - 5, 5, int(cy) - 7, spark_w)
-		_px(img, 1, int(cy) + 3, spark_w)
-		_px(img, 16, int(cy) - 3, spark_w)
-
-	_outline(img, OUTLINE_COLOR)
-	return img
-
-
-static func _spr_boss_archon(bob_dy: int, sway_dx: int, phase: int, cast_flare: bool) -> Image:
-	# 36x36 Imposing Chronos-Viscous Archon with floating crown, breathing core, detached gauntlets
-	var img: Image = _new_img(36, 36)
-	var obsidian: Color = Color("#241836")
-	var steel_d: Color = Color("#393152")
-	var steel_l: Color = Color("#6f6099")
-	var void_p: Color = Color("#8f3de6")
-	var void_b: Color = Color("#cc8cff")
-	var gold_d: Color = Color("#a8741e")
-	var gold_b: Color = Color("#ffdc6b")
-	var cyan_d: Color = Color("#169fb5")
-	var cyan_b: Color = Color("#4ef2ff")
-	var white_c: Color = Color("#e3ffff")
-
-	var cy: int = bob_dy
-	var cx_off: int = sway_dx
-
-	# Lower spectral tattered mantle & levitating tendrils
-	_ellipse(img, 17.5 + float(cx_off), 23.0 + float(cy), 9.0, 9.5, obsidian)
-	_ellipse(img, 17.5 + float(cx_off), 22.0 + float(cy), 7.5, 7.5, steel_d)
-	var tendril_xs: Array[int] = [11, 14, 17, 20, 23]
-	for ti: int in range(tendril_xs.size()):
-		var tx: int = tendril_xs[ti] + cx_off
-		var wv: int = 1 if ((phase + ti) % 2 == 0) else 0
-		var h: int = (33 if tx == 17 + cx_off else (31 if (ti == 1 or ti == 3) else 29)) + wv - 1
-		_line(img, tx, 24 + cy, tx + (1 if ti > 2 and wv == 1 else (-1 if ti < 2 and wv == 1 else 0)), h, steel_d)
-		_px(img, tx, mini(34, h - 1), cyan_d if not cast_flare else void_b)
-		_px(img, tx, mini(34, h), void_p if not cast_flare else cyan_b)
-	_line(img, 11 + cx_off, 21 + cy, 15 + cx_off, 28 + cy, gold_d)
-	_line(img, 24 + cx_off, 21 + cy, 20 + cx_off, 28 + cy, gold_d)
-
-	# Broad shoulder mantle / carapace
-	_ellipse(img, 17.5 + float(cx_off), 14.5 + float(cy), 11.0, 4.5, steel_d)
-	_ellipse(img, 17.5 + float(cx_off), 13.5 + float(cy), 9.5, 3.0, steel_l)
-	_line(img, 8 + cx_off, 13 + cy, 13 + cx_off, 16 + cy, gold_b)
-	_line(img, 27 + cx_off, 13 + cy, 22 + cx_off, 16 + cy, gold_b)
-
-	# Central armored torso & breathing magenta/cyan core
-	_rect(img, 12 + cx_off, 13 + cy, 12, 11, obsidian)
-	_rect(img, 13 + cx_off, 14 + cy, 10, 9, steel_d)
-	_line(img, 13 + cx_off, 14 + cy, 22 + cx_off, 14 + cy, gold_b)
-	_line(img, 13 + cx_off, 22 + cy, 22 + cx_off, 22 + cy, gold_d)
-	var core_r: float = 4.6 if cast_flare else (4.1 if (phase == 1 or phase == 2) else 3.6)
-	_ellipse(img, 17.5 + float(cx_off), 18.0 + float(cy), core_r, core_r, void_b if cast_flare else void_p)
-	_ellipse(img, 17.5 + float(cx_off), 18.0 + float(cy), core_r - 1.2, core_r - 0.9, cyan_d)
-	_ellipse(img, 17.5 + float(cx_off), 18.0 + float(cy), 1.8 if cast_flare else 1.4, 2.2 if cast_flare else 1.8, cyan_b)
-	_px(img, 17 + cx_off, 18 + cy, white_c)
-	_px(img, 18 + cx_off, 18 + cy, white_c)
-	if cast_flare or phase == 2:
-		_px(img, 17 + cx_off, 17 + cy, white_c)
-		_px(img, 18 + cx_off, 17 + cy, white_c)
-
-	# Head & menacing void visor
-	_ellipse(img, 17.5 + float(cx_off), 9.5 + float(cy), 3.8, 4.0, obsidian)
-	_ellipse(img, 17.5 + float(cx_off), 9.0 + float(cy), 3.0, 3.2, steel_l)
-	_rect(img, 15 + cx_off, 9 + cy, 6, 2, obsidian)
-	_px(img, 16 + cx_off, 9 + cy, white_c if cast_flare else cyan_b)
-	_px(img, 19 + cx_off, 9 + cy, white_c if cast_flare else cyan_b)
-	_px(img, 17 + cx_off, 10 + cy, void_b)
-	_px(img, 18 + cx_off, 10 + cy, void_b)
-
-	# Floating horned crown (offset slightly out-of-phase for mystical float)
-	var crown_dy: int = maxi(0, cy + (1 if phase == 3 else (-1 if (phase == 1 or cast_flare) else 0)))
-	_line(img, 12 + cx_off, 6 + crown_dy, 10 + cx_off, 2 + crown_dy, void_b if cast_flare else void_p)
-	_line(img, 23 + cx_off, 6 + crown_dy, 25 + cx_off, 2 + crown_dy, void_b if cast_flare else void_p)
-	_line(img, 14 + cx_off, 5 + crown_dy, 13 + cx_off, 1 + crown_dy, cyan_b)
-	_line(img, 21 + cx_off, 5 + crown_dy, 22 + cx_off, 1 + crown_dy, cyan_b)
-	_line(img, 17 + cx_off, 4 + crown_dy, 17 + cx_off, 1 + crown_dy, gold_b)
-	_line(img, 18 + cx_off, 4 + crown_dy, 18 + cx_off, 1 + crown_dy, gold_b)
-	_px(img, 10 + cx_off, 2 + crown_dy, white_c if cast_flare else void_b)
-	_px(img, 25 + cx_off, 2 + crown_dy, white_c if cast_flare else void_b)
-	_px(img, 13 + cx_off, 1 + crown_dy, white_c)
-	_px(img, 22 + cx_off, 1 + crown_dy, white_c)
-
-	# Halo arc behind head
-	for ang_i: int in range(-6, 7):
-		var a: float = float(ang_i) * 0.25 - PI * 0.5
-		var hx: int = int(round(17.5 + float(cx_off) + cos(a) * 6.5))
-		var hy: int = int(round(8.5 + float(cy) + sin(a) * 4.5))
-		_px(img, hx, hy, cyan_b if cast_flare else (cyan_d if (ang_i & 1) == 0 else gold_d))
-
-	# Twin detached floating gauntlets (raised during cast!)
-	var gl_y: float = (11.5 if cast_flare else (18.0 + float(cy) + (1.0 if phase == 1 else (-1.0 if phase == 3 else 0.0))))
-	var gr_y: float = (11.5 if cast_flare else (18.0 + float(cy) + (-1.0 if phase == 1 else (1.0 if phase == 3 else 0.0))))
-
-	# Left gauntlet
-	_ellipse(img, 4.5 + float(cx_off), gl_y, 2.8, 3.8, steel_d)
-	_ellipse(img, 4.5 + float(cx_off), gl_y - 0.5, 1.8, 2.6, steel_l)
-	_rect(img, 3 + cx_off, int(gl_y) + 3, 1, 3, white_c if cast_flare else cyan_b)
-	_rect(img, 5 + cx_off, int(gl_y) + 4, 1, 3, void_b)
-	_px(img, 4 + cx_off, int(gl_y) - 1, gold_b)
-	_line(img, 7 + cx_off, int(gl_y) - 2, 10 + cx_off, 15 + cy, cyan_b if cast_flare else cyan_d)
-
-	# Right gauntlet
-	_ellipse(img, 30.5 + float(cx_off), gr_y, 2.8, 3.8, steel_d)
-	_ellipse(img, 30.5 + float(cx_off), gr_y - 0.5, 1.8, 2.6, steel_l)
-	_rect(img, 31 + cx_off, int(gr_y) + 3, 1, 3, white_c if cast_flare else cyan_b)
-	_rect(img, 29 + cx_off, int(gr_y) + 4, 1, 3, void_b)
-	_px(img, 30 + cx_off, int(gr_y) - 1, gold_b)
-	_line(img, 28 + cx_off, int(gr_y) - 2, 25 + cx_off, 15 + cy, cyan_b if cast_flare else cyan_d)
-
-	# Energy wisps around floating base & cast bursts
-	_px(img, 10 + cx_off, 27 + cy, cyan_b)
-	_px(img, 25 + cx_off, 27 + cy, cyan_b)
-	_px(img, 13 + cx_off, 30 + cy, void_b)
-	_px(img, 22 + cx_off, 30 + cy, void_b)
-	if cast_flare:
-		_line(img, 4, 6, 9, 10, cyan_b)
-		_line(img, 31, 6, 26, 10, cyan_b)
-		_px(img, 3, 5, white_c)
-		_px(img, 32, 5, white_c)
-		_px(img, 17, 25, cyan_b)
-		_px(img, 18, 26, void_b)
-
-	_outline(img, OUTLINE_COLOR)
-	return img
-
-
-static func _spr_boss_matriarch(bob_dy: int, step_phase: int, pulse: int, cast_flare: bool) -> Image:
-	# 38x38 Matriarca Fúngica: giant alien fungal monarch w/ amber-crimson spore cap, chitin legs, spore sacs
-	var img: Image = _new_img(38, 38)
-	var chitin_d: Color = Color("#241b24")
-	var chitin_m: Color = Color("#45313d")
-	var chitin_l: Color = Color("#6e4e5c")
-	var stalk_d: Color = Color("#7a5c53")
-	var stalk_m: Color = Color("#b58c76")
-	var stalk_l: Color = Color("#dec0a4")
-	var cap_d: Color = Color("#5c1125")
-	var cap_m: Color = Color("#ab2236")
-	var cap_l: Color = Color("#e3523b")
-	var amber_m: Color = Color("#f59929")
-	var amber_b: Color = Color("#ffde66")
-	var lime_g: Color = Color("#8ef257")
-	var lime_b: Color = Color("#e3ffbd")
-
-	var cy: int = bob_dy
-
-	# 1. Six dark chitinous spider-like legs underneath the stalk
-	var step_a: int = -1 if step_phase == 1 else (1 if step_phase == 3 else 0)
-	var step_b: int = -step_a
-	var leg_roots_l: Array[int] = [13, 14, 15]
-	var leg_roots_r: Array[int] = [24, 23, 22]
-	var leg_tips_x_l: Array[int] = [3, 6, 10]
-	var leg_tips_x_r: Array[int] = [34, 31, 27]
-	var leg_tips_y: Array[int] = [31, 34, 35]
-	for li: int in range(3):
-		var dy_l: int = step_a if (li % 2 == 0) else step_b
-		var dy_r: int = step_b if (li % 2 == 0) else step_a
-		var knee_lx: int = leg_tips_x_l[li] + 3
-		var knee_ly: int = 23 + li + cy
-		var knee_rx: int = leg_tips_x_r[li] - 3
-		var knee_ry: int = 23 + li + cy
-		# Left chitin leg
-		_line(img, leg_roots_l[li], 26 + cy, knee_lx, knee_ly, chitin_m)
-		_line(img, knee_lx, knee_ly, leg_tips_x_l[li], mini(36, leg_tips_y[li] + dy_l), chitin_d)
-		_line(img, leg_roots_l[li], 25 + cy, knee_lx, knee_ly - 1, chitin_l)
-		_px(img, knee_lx, knee_ly, amber_m if cast_flare else chitin_l)
-		# Right chitin leg
-		_line(img, leg_roots_r[li], 26 + cy, knee_rx, knee_ry, chitin_m)
-		_line(img, knee_rx, knee_ry, leg_tips_x_r[li], mini(36, leg_tips_y[li] + dy_r), chitin_d)
-		_line(img, leg_roots_r[li], 25 + cy, knee_rx, knee_ry - 1, chitin_l)
-		_px(img, knee_rx, knee_ry, amber_m if cast_flare else chitin_l)
-
-	# 2. Thick gnarled monarch stalk torso
-	_ellipse(img, 18.5, 25.0 + float(cy), 5.6, 7.6, stalk_d)
-	_ellipse(img, 18.0, 24.5 + float(cy), 4.4, 6.8, stalk_m)
-	_ellipse(img, 17.5, 23.0 + float(cy), 2.5, 5.0, stalk_l)
-	# Chitinous waist collar & crown-ribs
-	_ellipse(img, 18.5, 29.0 + float(cy), 5.8, 2.0, chitin_d)
-	_line(img, 14, 28 + cy, 23, 28 + cy, chitin_l)
-
-	# Glowing monarch eyes & spore maw on stalk face
-	var eye_c: Color = lime_b if cast_flare else (amber_b if pulse % 2 == 0 else lime_g)
-	_rect(img, 14, 20 + cy, 9, 3, chitin_d)
-	_px(img, 15, 21 + cy, eye_c)
-	_px(img, 16, 21 + cy, amber_b)
-	_px(img, 21, 21 + cy, amber_b)
-	_px(img, 22, 21 + cy, eye_c)
-	_px(img, 18, 20 + cy, amber_b)
-	_px(img, 19, 20 + cy, amber_b)
-	_line(img, 17, 25 + cy, 20, 25 + cy, cap_d)
-	_px(img, 18, 25 + cy, amber_m if cast_flare else cap_l)
-
-	# 3. Pulsing lateral amber-lime spore sacs
-	var sac_r: float = 3.6 if cast_flare else (3.1 if (pulse == 1 or pulse == 2) else 2.7)
-	_ellipse(img, 7.5, 19.5 + float(cy), sac_r, sac_r * 0.9, chitin_d)
-	_ellipse(img, 7.5, 19.0 + float(cy), sac_r - 0.8, sac_r - 0.9, amber_b if cast_flare else lime_g)
-	_px(img, 7, 18 + cy, lime_b)
-	_ellipse(img, 29.5, 19.5 + float(cy), sac_r, sac_r * 0.9, chitin_d)
-	_ellipse(img, 29.5, 19.0 + float(cy), sac_r - 0.8, sac_r - 0.9, amber_b if cast_flare else lime_g)
-	_px(img, 29, 18 + cy, lime_b)
-
-	# 4. Luminous underside gills under giant cap
-	_ellipse(img, 18.5, 16.5 + float(cy), 14.5, 4.4, cap_d)
-	_ellipse(img, 18.5, 16.8 + float(cy), 12.6, 3.0, amber_b if cast_flare else amber_m)
-	for gx: int in range(8, 30, 3):
-		_line(img, gx, 16 + cy, gx + (1 if gx < 18 else -1), 19 + cy, cap_d)
-
-	# 5. Giant alien crimson-amber spotted monarch cap dome
-	_ellipse(img, 18.5, 11.2 + float(cy), 15.8, 7.2, cap_d)
-	_ellipse(img, 18.5, 10.6 + float(cy), 14.6, 6.2, cap_m)
-	_ellipse(img, 18.5, 9.0 + float(cy), 12.0, 4.4, cap_l)
-	# Royal crested apex spike
-	_ellipse(img, 18.5, 4.5 + float(cy), 4.0, 2.8, cap_m)
-	_line(img, 18, 2 + cy, 19, 2 + cy, amber_b)
-	_px(img, 18, 3 + cy, cap_l)
-	# Glowing amber-lime monarch spots
-	_ellipse(img, 11.5, 10.5 + float(cy), 2.3, 1.8, amber_m)
-	_px(img, 11, 10 + cy, amber_b)
-	_ellipse(img, 25.5, 10.0 + float(cy), 2.4, 1.9, amber_m)
-	_px(img, 25, 9 + cy, amber_b)
-	_ellipse(img, 18.5, 7.5 + float(cy), 2.1, 1.6, lime_b if cast_flare else amber_b)
-	_ellipse(img, 7.5, 13.0 + float(cy), 1.6, 1.3, lime_g if (pulse & 1) == 0 else amber_m)
-	_ellipse(img, 29.5, 13.0 + float(cy), 1.6, 1.3, lime_g if (pulse & 1) == 1 else amber_m)
-	_px(img, 15, 12 + cy, amber_b)
-	_px(img, 22, 12 + cy, amber_b)
-
-	# 6. Flaring spore cloud particles on cast / subtle ambient drift
-	if cast_flare:
-		_ellipse(img, 4.5, 7.5, 2.2, 1.8, lime_g)
-		_px(img, 4, 7, lime_b)
-		_ellipse(img, 32.5, 7.5, 2.2, 1.8, lime_g)
-		_px(img, 32, 7, lime_b)
-		_px(img, 11, 3, amber_b)
-		_px(img, 26, 3, amber_b)
-		_px(img, 3, 15, amber_b)
-		_px(img, 34, 15, amber_b)
-		_px(img, 18, 1, lime_b)
-	elif pulse == 1 or pulse == 2:
-		_px(img, 5, 8 + cy, lime_g)
-		_px(img, 32, 9 + cy, amber_b)
-
-	_outline(img, OUTLINE_COLOR)
-	return img
-
-
-static func _spr_boss_colossus(bob_dy: int, step_phase: int, pulse: int, cast_flare: bool) -> Image:
-	# 42x42 Coloso de Escoria: hulking molten iron & magma golem w/ horned furnace helm, core grate & warhammer
-	var img: Image = _new_img(42, 42)
-	var iron_d: Color = Color("#241e21")
-	var iron_m: Color = Color("#42383a")
-	var iron_l: Color = Color("#6e5f61")
-	var brass_d: Color = Color("#8c5c1c")
-	var brass_b: Color = Color("#f2c252")
-	var magma_d: Color = Color("#8f1e0d")
-	var magma_m: Color = Color("#eb5414")
-	var magma_b: Color = Color("#ffad29")
-	var core_w: Color = Color("#fff4a3")
-
-	var cy: int = bob_dy
-	var l_leg_y: int = -1 if step_phase == 1 else (1 if step_phase == 3 else 0)
-	var r_leg_y: int = -l_leg_y
-
-	# 1. Heavy pillar-like iron legs w/ molten knee vents
-	_rect(img, 12, 29 + cy + l_leg_y, 7, 10, iron_d)
-	_rect(img, 13, 29 + cy + l_leg_y, 5, 8, iron_m)
-	_rect(img, 12, 37 + cy + l_leg_y, 8, 2, iron_l)
-	_rect(img, 14, 32 + cy + l_leg_y, 3, 2, magma_b if cast_flare else magma_m)
-	_rect(img, 23, 29 + cy + r_leg_y, 7, 10, iron_d)
-	_rect(img, 24, 29 + cy + r_leg_y, 5, 8, iron_m)
-	_rect(img, 22, 37 + cy + r_leg_y, 8, 2, iron_l)
-	_rect(img, 25, 32 + cy + r_leg_y, 3, 2, magma_b if cast_flare else magma_m)
-
-	# 2. Hulking broad torso & furnace core grate
-	_ellipse(img, 20.5, 20.0 + float(cy), 12.2, 10.2, iron_d)
-	_ellipse(img, 20.5, 19.5 + float(cy), 10.8, 9.0, iron_m)
-	_ellipse(img, 20.5, 16.5 + float(cy), 9.4, 5.2, iron_l)
-	# Brass belt & slag loinplate
-	_rect(img, 12, 26 + cy, 18, 3, brass_d)
-	_line(img, 13, 26 + cy, 28, 26 + cy, brass_b)
-	_rect(img, 18, 28 + cy, 6, 4, iron_d)
-	_rect(img, 19, 29 + cy, 4, 2, magma_m)
-
-	# Glowing chest forge core behind iron bars
-	var core_r: float = 5.4 if cast_flare else (4.8 if (pulse == 1 or pulse == 2) else 4.3)
-	_ellipse(img, 20.5, 20.0 + float(cy), core_r, core_r * 0.85, magma_d)
-	_ellipse(img, 20.5, 20.0 + float(cy), core_r - 1.0, core_r * 0.72, magma_m)
-	_ellipse(img, 20.5, 20.0 + float(cy), core_r - 2.2, core_r * 0.50, magma_b)
-	_rect(img, 19, 19 + cy, 4, 2, core_w)
-	# Ribbed grate bars across the furnace window
-	_line(img, 18, 16 + cy, 18, 24 + cy, iron_d)
-	_line(img, 23, 16 + cy, 23, 24 + cy, iron_d)
-
-	# 3. Massive spiked iron pauldrons with glowing magma cracks
-	_ellipse(img, 8.5, 14.0 + float(cy), 5.8, 4.6, iron_d)
-	_ellipse(img, 8.5, 13.5 + float(cy), 4.8, 3.6, iron_l)
-	_line(img, 5, 14 + cy, 9, 16 + cy, magma_b if cast_flare else magma_m)
-	_line(img, 5, 10 + cy, 3, 7 + cy, brass_b)
-	_ellipse(img, 32.5, 14.0 + float(cy), 5.8, 4.6, iron_d)
-	_ellipse(img, 32.5, 13.5 + float(cy), 4.8, 3.6, iron_l)
-	_line(img, 36, 14 + cy, 32, 16 + cy, magma_b if cast_flare else magma_m)
-	_line(img, 36, 10 + cy, 38, 7 + cy, brass_b)
-
-	# 4. Horned furnace helm & glowing visor grate
-	_rect(img, 15, 6 + cy, 12, 8, iron_d)
-	_rect(img, 16, 7 + cy, 10, 6, iron_m)
-	_line(img, 16, 6 + cy, 25, 6 + cy, iron_l)
-	# Furnace vent horns
-	_line(img, 15, 7 + cy, 11, 2 + cy, iron_l)
-	_line(img, 14, 7 + cy, 11, 3 + cy, brass_d)
-	_px(img, 11, 2 + cy, magma_b if cast_flare else core_w)
-	_line(img, 26, 7 + cy, 30, 2 + cy, iron_l)
-	_line(img, 27, 7 + cy, 30, 3 + cy, brass_d)
-	_px(img, 30, 2 + cy, magma_b if cast_flare else core_w)
-	# Blazing furnace visor slit
-	_rect(img, 17, 9 + cy, 8, 2, magma_d)
-	_rect(img, 18, 9 + cy, 6, 1, core_w if cast_flare else magma_b)
-	_px(img, 20, 9 + cy, iron_d)
-	_px(img, 21, 9 + cy, iron_d)
-
-	# 5. Left massive molten gauntlet fist
-	var lf_y: int = 12 if cast_flare else (21 + cy + (1 if pulse == 1 else 0))
-	_rect(img, 2, lf_y - 3, 6, 8, iron_d)
-	_rect(img, 3, lf_y - 2, 4, 6, iron_m)
-	_rect(img, 2, lf_y + 2, 6, 2, magma_b if cast_flare else magma_m)
-	_px(img, 4, lf_y + 2, core_w)
-
-	# 6. Right colossal forged warhammer / furnace slam fist
-	var arm_y: int = 8 if cast_flare else (19 + cy + (-1 if pulse == 2 else 0))
-	_rect(img, 32, arm_y, 7, 7, iron_d)
-	_rect(img, 33, arm_y + 1, 5, 5, iron_m)
-	_line(img, 35, arm_y - 6, 35, arm_y + 11, brass_d)
-	_line(img, 36, arm_y - 6, 36, arm_y + 11, brass_b)
-	# Heavy glowing molten hammerhead
-	var hy: int = maxi(1, arm_y - 10) if cast_flare else mini(30, arm_y + 8)
-	_rect(img, 30, hy, 11, 7, iron_d)
-	_rect(img, 31, hy + 1, 9, 5, iron_l)
-	_rect(img, 30, hy + 2, 11, 2, magma_m)
-	_rect(img, 32, hy + 2, 7, 2, core_w if cast_flare else magma_b)
-
-	# 7. Erupting slag sparks on cast / furnace glow
-	if cast_flare:
-		_line(img, 20, 2, 20, 5, magma_b)
-		_px(img, 20, 1, core_w)
-		_px(img, 8, 5, magma_b)
-		_px(img, 33, 3, core_w)
-		_px(img, 5, 22, magma_m)
-		_px(img, 39, 24, magma_b)
-		_px(img, 14, 1, magma_m)
-	elif pulse == 2:
-		_px(img, 19, 3 + cy, magma_b)
-		_px(img, 22, 4 + cy, magma_m)
-
-	_outline(img, OUTLINE_COLOR)
-	return img
-
-
-static func _spr_boss_seraph(bob_dy: int, sway_dx: int, wing_phase: int, cast_flare: bool) -> Image:
-	# 38x38 Serafín Criogénico: floating ice angel w/ segmented prism wings, white-blue halo & frost lance
-	var img: Image = _new_img(38, 38)
-	var ice_d: Color = Color("#1e3d59")
-	var ice_m: Color = Color("#3a79a8")
-	var ice_l: Color = Color("#74c6f2")
-	var cyan_b: Color = Color("#54f0ff")
-	var white_c: Color = Color("#f0fcff")
-	var silv_d: Color = Color("#6a8296")
-	var silv_b: Color = Color("#d9eefc")
-
-	var cy: int = bob_dy
-	var cx: int = sway_dx
-	var spread_y: int = -3 if cast_flare else (-1 if wing_phase == 1 else (1 if wing_phase == 3 else 0))
-
-	# 1. Segmented crystalline prism wings (3 crystal feather tiers per side)
-	var wing_ys: Array[int] = [9, 15, 21]
-	var wing_lens: Array[int] = [14, 12, 9]
-	for wi: int in range(3):
-		var wy: int = clampi(wing_ys[wi] + cy + (spread_y if wi < 2 else -spread_y), 2, 28)
-		var wl: int = wing_lens[wi] + (2 if cast_flare else 0)
-		var lx_end: int = maxi(1, 16 + cx - wl)
-		var rx_end: int = mini(36, 21 + cx + wl)
-		# Left prism wing shard
-		_line(img, 16 + cx, 13 + wi * 2 + cy, lx_end, wy, ice_m)
-		_line(img, 16 + cx, 12 + wi * 2 + cy, lx_end + 1, maxi(1, wy - 1), white_c if cast_flare else ice_l)
-		_line(img, 15 + cx, 14 + wi * 2 + cy, lx_end + 2, mini(35, wy + 2), ice_d)
-		_px(img, lx_end, wy, white_c if cast_flare else cyan_b)
-		# Right prism wing shard
-		_line(img, 21 + cx, 13 + wi * 2 + cy, rx_end, wy, ice_m)
-		_line(img, 21 + cx, 12 + wi * 2 + cy, rx_end - 1, maxi(1, wy - 1), white_c if cast_flare else ice_l)
-		_line(img, 22 + cx, 14 + wi * 2 + cy, rx_end - 2, mini(35, wy + 2), ice_d)
-		_px(img, rx_end, wy, white_c if cast_flare else cyan_b)
-
-	# 2. Glowing white-blue geometric halo behind head
-	for ang_i: int in range(16):
-		var a: float = float(ang_i) * (TAU / 16.0)
-		var hx: int = int(round(18.5 + float(cx) + cos(a) * 6.0))
-		var hy: int = int(round(6.5 + float(cy) + sin(a) * 3.8))
-		_px(img, hx, hy, white_c if (cast_flare or (ang_i & 1) == 0) else cyan_b)
-
-	# 3. Flowing crystalline ice-marble robe & levitating lower shards
-	_ellipse(img, 18.5 + float(cx), 23.0 + float(cy), 4.6, 8.8, ice_d)
-	_ellipse(img, 18.5 + float(cx), 22.0 + float(cy), 3.6, 7.6, ice_m)
-	_line(img, 18 + cx, 15 + cy, 18 + cx, 32 + cy, silv_b)
-	_line(img, 19 + cx, 15 + cy, 19 + cx, 31 + cy, white_c)
-	# Floating lower ice skirt crystals
-	_line(img, 13 + cx, 26 + cy, 11 + cx, 34 + cy, ice_l)
-	_px(img, 11 + cx, 34 + cy, white_c)
-	_line(img, 24 + cx, 26 + cy, 26 + cx, 34 + cy, ice_l)
-	_px(img, 26 + cx, 34 + cy, white_c)
-	_line(img, 18 + cx, 30 + cy, 18 + cx, 36 + cy, cyan_b)
-	_px(img, 19 + cx, 35 + cy, white_c)
-
-	# 4. Silver-plated seraph bodice & glowing prism core
-	_ellipse(img, 18.5 + float(cx), 16.5 + float(cy), 5.2, 3.6, silv_d)
-	_ellipse(img, 18.5 + float(cx), 15.8 + float(cy), 4.4, 2.8, silv_b)
-	var cr: float = 2.6 if cast_flare else 2.0
-	_ellipse(img, 18.5 + float(cx), 17.5 + float(cy), cr, cr, cyan_b)
-	_px(img, 18 + cx, 17 + cy, white_c)
-	_px(img, 19 + cx, 17 + cy, white_c)
-
-	# 5. Faceted porcelain-ice head & serene glowing visor
-	_ellipse(img, 18.5 + float(cx), 9.0 + float(cy), 3.2, 3.8, silv_d)
-	_ellipse(img, 18.5 + float(cx), 8.6 + float(cy), 2.5, 3.1, silv_b)
-	_rect(img, 16 + cx, 8 + cy, 6, 2, ice_d)
-	_px(img, 17 + cx, 8 + cy, white_c)
-	_px(img, 20 + cx, 8 + cy, white_c)
-	# Vertical crown crest spire
-	_line(img, 18 + cx, 5 + cy, 18 + cx, 1 + cy, cyan_b)
-	_px(img, 18 + cx, 1 + cy, white_c)
-	_px(img, 19 + cx, 3 + cy, ice_l)
-
-	# 6. Crystalline frost lance held diagonally
-	var l_dy: int = -2 if cast_flare else 0
-	_line(img, 10 + cx, 29 + cy + l_dy, 31 + cx, 7 + cy + l_dy, ice_m)
-	_line(img, 11 + cx, 28 + cy + l_dy, 32 + cx, 6 + cy + l_dy, silv_b)
-	# Broad crystalline spearhead tip
-	_line(img, 29 + cx, 8 + cy + l_dy, 34 + cx, 3 + cy + l_dy, cyan_b)
-	_line(img, 30 + cx, 9 + cy + l_dy, 34 + cx, 3 + cy + l_dy, white_c)
-	_px(img, 35 + cx, 2 + cy + l_dy, white_c)
-	_rect(img, 27 + cx, 10 + cy + l_dy, 3, 2, ice_l)
-
-	# 7. Prism sparkles on cast
-	if cast_flare:
-		_px(img, 4, 4, white_c)
-		_px(img, 33, 18, cyan_b)
-		_px(img, 7, 25, cyan_b)
-		_px(img, 18, 0, white_c)
-		_px(img, 25, 3, white_c)
-
-	_outline(img, OUTLINE_COLOR)
-	return img
-
-
-static func _spr_shadow_clone(scarf_dx: int, body_dy: int, leg_phase: int, attack_frame: int) -> Image:
-	# 24x24 Clon de Sombra: ghostly jade-violet ninja silhouette w/ emerald eyes, flowing scarf & dark kunai
-	var img: Image = _new_img(24, 24)
-	var shadow_d: Color = Color("#1d162e")
-	var violet_m: Color = Color("#3b2859")
-	var violet_l: Color = Color("#63468f")
-	var jade_d: Color = Color("#144d47")
-	var jade_m: Color = Color("#248f77")
-	var jade_b: Color = Color("#46f5a3")
-	var eye_w: Color = Color("#e3fff0")
-	var blade_s: Color = Color("#87a8b0")
-	var blade_w: Color = Color("#e8ffff")
-
-	var ox: int = 1 if attack_frame == 2 else 0
-	var hy: int = body_dy
-
-	# 1. Flowing jade-violet shinobi scarf streaming behind
-	var sx: int = clampi(4 + scarf_dx + ox, 1, 8)
-	_line(img, 10 + ox, 9 + hy, sx, 10 + hy, jade_m)
-	_line(img, 9 + ox, 10 + hy, maxi(1, sx - 1), 12 + hy, violet_l)
-	_px(img, sx, 10 + hy, jade_b)
-	_px(img, maxi(1, sx - 1), 13 + hy, jade_d)
-
-	# 2. Agile crouched ninja legs
-	var l_step: int = -1 if leg_phase == 1 else (1 if leg_phase == 2 else 0)
-	_line(img, 10 + ox, 15 + hy, 8 + ox + l_step, 20, shadow_d)
-	_line(img, 11 + ox, 15 + hy, 9 + ox + l_step, 20, violet_m)
-	_line(img, 13 + ox, 15 + hy, 15 + ox - l_step, 20, shadow_d)
-	_line(img, 12 + ox, 15 + hy, 14 + ox - l_step, 20, violet_m)
-	_px(img, 8 + ox + l_step, 20, jade_d)
-	_px(img, 15 + ox - l_step, 20, jade_d)
-
-	# 3. Sleek wrapped shinobi torso & jade sash
-	_rect(img, 9 + ox, 10 + hy, 6, 6, shadow_d)
-	_rect(img, 10 + ox, 11 + hy, 4, 4, violet_m)
-	_line(img, 9 + ox, 14 + hy, 14 + ox, 14 + hy, jade_m)
-	_px(img, 11 + ox, 14 + hy, jade_b)
-	_px(img, 12 + ox, 11 + hy, violet_l)
-
-	# 4. Hooded ninja head & glowing emerald eyes
-	_ellipse(img, 12.0 + float(ox), 7.2 + float(hy), 3.6, 3.6, shadow_d)
-	_ellipse(img, 12.0 + float(ox), 6.8 + float(hy), 2.8, 2.8, violet_m)
-	_line(img, 10 + ox, 5 + hy, 14 + ox, 5 + hy, violet_l)
-	# Mask band & piercing emerald eyes
-	_rect(img, 9 + ox, 7 + hy, 6, 2, shadow_d)
-	_px(img, 11 + ox, 7 + hy, jade_b)
-	_px(img, 13 + ox, 7 + hy, eye_w)
-	_px(img, 14 + ox, 7 + hy, jade_b)
-
-	# 5. Dark kunai arm & attack slash arc
-	if attack_frame == 1:
-		# Windup pulling kunai back
-		_line(img, 9 + ox, 11 + hy, 6, 13 + hy, violet_m)
-		_line(img, 6, 13 + hy, 4, 15 + hy, blade_s)
-		_px(img, 4, 15 + hy, blade_w)
-	elif attack_frame == 2:
-		# Lunging emerald slash arc
-		_line(img, 14 + ox, 12 + hy, 18, 12 + hy, violet_l)
-		_line(img, 18, 12 + hy, 22, 11 + hy, blade_w)
-		_line(img, 16, 7, 21, 10, jade_b)
-		_line(img, 21, 10, 18, 17, jade_m)
-		_px(img, 22, 11, eye_w)
-	else:
-		# Poised dark kunai posture
-		_line(img, 14 + ox, 12 + hy, 16 + ox, 14 + hy, violet_l)
-		_line(img, 16 + ox, 14 + hy, 19 + ox, 13 + hy, blade_s)
-		_px(img, 19 + ox, 13 + hy, jade_b)
-
-	# Wispy ghostly aura specks at hem
-	_px(img, 7 + ox, 17, jade_d)
-	_px(img, 16 + ox, 16, jade_m)
-
-	_outline(img, OUTLINE_COLOR)
-	return img
 
 
 static func _spr_turret(pulse: int, recoil_dx: int, muzzle_arc: bool) -> Image:

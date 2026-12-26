@@ -5,6 +5,8 @@ const NEW_SFX: Array[String] = [
 	"die_spore_crawler", "die_void_acolyte", "die_coil_drone", "die_champion", "boss_die",
 	"shop_buy", "shop_deny", "trainer_train", "holy_smite", "frost", "fire_blast", "void_summon",
 	"mine_beep", "explosion", "smoke_bomb", "blade_flurry", "totem", "heavy_slam",
+	"voice_merchant", "voice_merchant2", "voice_trainer", "voice_trainer2", "dialog_pop", "coat_open", "emerald_chime",
+	"zone_warp", "codex_open", "codex_page", "die_volt_leech", "die_bone_sentinel", "boss_dive", "boss_tick", "boss_gear", "mastery",
 ]
 
 
@@ -16,6 +18,8 @@ func run(tree: SceneTree, check: Callable) -> void:
 	_test_buses(sm, check)
 	_restore(had_file, backup)
 	_test_composer(check)
+	_test_tavern(check)
+	_test_boss_scores(check)
 	await _test_music_manager(tree, check)
 
 
@@ -75,18 +79,94 @@ func _test_buses(sm: Node, check: Callable) -> void:
 
 func _test_composer(check: Callable) -> void:
 	var themes: Dictionary = (load("res://src/core/audio/music_themes.gd") as GDScript).get_script_constant_map()["THEMES"]
-	for id: String in ["title", "hub", "overworld", "ashen_foundry", "crystal_glacier", "dungeon_boss", "boss"]:
+	for id: String in ["title", "hub", "overworld", "ashen_foundry", "crystal_glacier", "volt_marsh", "bone_clockwork", "dungeon_boss", "boss"]:
 		check.call(themes.has(id), "Tema %s definido" % id)
+	var next: Dictionary = (load("res://src/core/audio/music_manager.gd") as GDScript).get_script_constant_map()["NEXT_THEMES"]
+	for z: Dictionary in ZoneRegistry.ZONES:
+		check.call(themes.has(z["id"]) and next.has(z["id"]), "%s tiene tema propio" % z["name"])
+	var scores: Dictionary = (load("res://src/core/audio/boss_scores.gd") as GDScript).get_script_constant_map()["SCORES"]
+	for id: String in next:
+		check.call(themes.has(id) and (next[id] as Array).all(func(n: String) -> bool: return themes.has(n) or scores.has(n)), "Temas siguientes de %s" % id)
 	for id: String in themes:
 		var t: Dictionary = themes[id]
 		var steps: int = 0
 		var ok: bool = true
 		for s: Dictionary in t["sections"]:
 			steps += int(s["steps"]) * (s["chords"] as Array).size()
-			ok = ok and (t["drums"] as Dictionary).has(s["drums"]) and (t["bassline"] as Dictionary).has(s["bass"])
+			ok = ok and (not s.has("drums") or (t["drums"] as Dictionary).has(s["drums"])) and (t["bassline"] as Dictionary).has(s["bass"])
 			ok = ok and (not s.has("melody") or (t["melody"] as Dictionary).has(s["melody"]))
 		check.call(ok, "Tema %s: secciones consistentes" % id)
 		check.call(float(steps) * 15.0 / float(t["bpm"]) >= 30.0, "Tema %s dura al menos 30 s" % id)
+
+
+func _test_tavern(check: Callable) -> void:
+	var composer: GDScript = load("res://src/core/audio/music_composer.gd") as GDScript
+	var t: Dictionary = (load("res://src/core/audio/music_themes.gd") as GDScript).get_script_constant_map()["THEMES"]["hub"]
+	for id: String in t["tunes"]:
+		var ok: bool = true
+		for bar: String in str(t["tunes"][id]).split("|"):
+			var steps: int = 0
+			for token: String in bar.split(" ", false):
+				steps += int({"e": 2, "q": 4, "d": 6, "h": 12}.get(token.right(1), 99))
+			ok = ok and steps == 12
+		check.call(ok, "Taberna: la tonada %s cuadra en 6/8" % id)
+	for s: Dictionary in t["sections"]:
+		if s.has("tune"):
+			var bars: int = str(t["tunes"][s["tune"]]).split("|").size()
+			check.call(bars == (s["chords"] as Array).size(), "Taberna: %s tiene un acorde por compas" % s["tune"])
+		for d: String in t["drums"][s["drums"]] if s.has("drums") else {}:
+			check.call(not d in ["kick", "snare", "hat"], "Taberna: sin bateria electronica (%s)" % d)
+	var wav: AudioStreamWAV = composer.new().call("render", "hub", 3) as AudioStreamWAV
+	var pcm: PackedByteArray = wav.data # data copia el buffer en cada lectura
+	var peak: int = 0
+	var jump: int = 0
+	var last: int = pcm.decode_s16(0)
+	for i: int in range(0, pcm.size(), 4):
+		var v: int = pcm.decode_s16(i)
+		peak = maxi(peak, absi(v))
+		jump = maxi(jump, absi(v - last))
+		last = v
+	check.call(peak > 8000 and peak < 30000, "Taberna: con senal y sin recorte (pico %d)" % peak)
+	var seam: int = absi(last - pcm.decode_s16(0))
+	check.call(seam <= jump / 2, "Taberna: el bucle cierra sin salto (%d, mayor paso interno %d)" % [seam, jump])
+
+
+## Cada jefe tiene su partitura de 8 bits: bien escrita, distinta y con el bucle sin costura.
+func _test_boss_scores(check: Callable) -> void:
+	var chip: GDScript = load("res://src/core/audio/chip_composer.gd") as GDScript
+	var scores: Dictionary = (load("res://src/core/audio/boss_scores.gd") as GDScript).get_script_constant_map()["SCORES"]
+	var next: Dictionary = (load("res://src/core/audio/music_manager.gd") as GDScript).get_script_constant_map()["NEXT_THEMES"]
+	check.call(not (chip.call("validate", {"bpm": 100.0, "instruments": {}, "order": ["a"], "patterns": {"a": {"tri": "C2:15"}}}) as Array).is_empty(), "El validador detecta un compas corto")
+	var parsed: Array = chip.call("parse", "C4:4 -:4 .:4 Bb3:4 | %", 16)
+	check.call(parsed == [Vector3i(0, 8, 60), Vector3i(12, 4, 58), Vector3i(16, 8, 60), Vector3i(28, 4, 58)], "Lectura de notas, ligaduras y repeticiones")
+	var seen: Dictionary = {}
+	for z: Dictionary in ZoneRegistry.ZONES:
+		var id: String = z["boss"]
+		if id == "":
+			continue
+		check.call(scores.has(id), "%s tiene tema propio" % z["boss_name"])
+		check.call((next[z["id"]] as Array).has(id), "%s se compone al entrar en su zona" % z["boss_name"])
+		var score: Dictionary = scores[id]
+		var bad: Array = chip.call("validate", score)
+		check.call(bad.is_empty(), "%s: partitura correcta %s" % [id, str(bad.slice(0, 3))])
+		var secs: float = chip.call("seconds", score)
+		check.call(secs >= 35.0 and secs <= 75.0, "%s dura %.0f s" % [id, secs])
+		seen[str(score["patterns"]).hash()] = true
+		var wav: AudioStreamWAV = chip.new().call("render", id, 1) as AudioStreamWAV
+		var pcm: PackedByteArray = wav.data
+		var peak: int = 0
+		var jump: int = 0
+		for i: int in range(0, pcm.size() - 8, 28):
+			peak = maxi(peak, absi(pcm.decode_s16(i)))
+			jump = maxi(jump, absi(pcm.decode_s16(i + 4) - pcm.decode_s16(i)))
+		check.call(peak > 8000 and peak < 32000, "%s: con senal y sin recorte (pico %d)" % [id, peak])
+		check.call(wav.loop_end * 4 == pcm.size() and wav.loop_begin < wav.loop_end / 2, "%s: bucle valido" % id)
+		var seam: int = absi(pcm.decode_s16(pcm.size() - 4) - pcm.decode_s16(wav.loop_begin * 4))
+		# La primera nota del bucle ya entra con su ataque: ese salto natural tampoco es un chasquido.
+		if wav.loop_begin > 0:
+			jump = maxi(jump, absi(pcm.decode_s16(wav.loop_begin * 4) - pcm.decode_s16(wav.loop_begin * 4 - 4)))
+		check.call(seam <= jump, "%s: el bucle cierra sin chasquido (%d, mayor paso interno %d)" % [id, seam, jump])
+	check.call(seen.size() == 6, "Los seis temas son distintos (%d)" % seen.size())
 
 
 func _test_music_manager(tree: SceneTree, check: Callable) -> void:
@@ -117,3 +197,16 @@ func _test_music_manager(tree: SceneTree, check: Callable) -> void:
 	check.call(str(mm.get("current_theme")) == "boss", "El jefe tiene su tema")
 	bus.emit_signal("boss_defeated", "X")
 	check.call(str(mm.get("current_theme")) == "hub", "Al vencer vuelve el tema de la zona")
+	for z: Dictionary in ZoneRegistry.ZONES:
+		if z["boss"] != "":
+			bus.emit_signal("zone_changed", z["id"], z["name"])
+			bus.emit_signal("boss_spawned", z["boss_name"], "", 1.0, 1.0)
+			check.call(str(mm.get("current_theme")) == z["boss"], "%s: suena su tema" % z["boss_name"])
+			bus.emit_signal("boss_defeated", z["boss_name"])
+			check.call(str(mm.get("current_theme")) == z["id"], "%s: al vencer vuelve su zona" % z["boss_name"])
+	limit = Time.get_ticks_msec() + 30000
+	bus.emit_signal("boss_spawned", "X", "", 1.0, 1.0)
+	while str(mm.get("playing_theme")) != "boss_archon" and Time.get_ticks_msec() < limit:
+		await tree.process_frame
+	check.call(str(mm.get("playing_theme")) == "boss_archon", "El tema del jefe llega a sonar")
+	bus.emit_signal("zone_changed", "hub", "Hub")

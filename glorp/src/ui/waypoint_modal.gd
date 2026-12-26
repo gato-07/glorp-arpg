@@ -3,46 +3,13 @@ extends PanelContainer
 
 signal closed()
 
-const ZONES: Array[Dictionary] = [
-	{
-		"id": "hub",
-		"name": "Bastión de Petrichor",
-		"sub": "Refugio seguro",
-		"accent": Color("#F0CA74"),
-	},
-	{
-		"id": "overworld",
-		"name": "Páramo de Esporas",
-		"sub": "Matriarca Fúngica",
-		"accent": Color("#6CD97B"),
-	},
-	{
-		"id": "ashen_foundry",
-		"name": "Forja Cenicienta",
-		"sub": "Coloso de Escoria",
-		"accent": Color("#FF7A38"),
-	},
-	{
-		"id": "crystal_glacier",
-		"name": "Páramo Cristalino",
-		"sub": "Serafín Criogénico",
-		"accent": Color("#6CD4FF"),
-	},
-	{
-		"id": "dungeon_boss",
-		"name": "Catedral de la Bobina Oscura",
-		"sub": "Arconte Crono-Viscoso",
-		"accent": Color("#B46BFF"),
-	},
-]
-
 var _zone_buttons: Dictionary = {}
 var _zone_status_labels: Dictionary = {}
 
 
 func _ready() -> void:
 	visible = false
-	custom_minimum_size = Vector2(300.0, 0.0)
+	custom_minimum_size = Vector2(340.0, 0.0)
 	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, UiTheme.PANEL_BG, 14, 10))
 	UiTheme.attach_corner_rivets(self)
 
@@ -67,15 +34,15 @@ func _ready() -> void:
 	root.add_child(UiTheme.make_divider())
 
 	# Zone list
-	for entry_var in ZONES:
+	for entry_var in ZoneRegistry.ZONES:
 		var entry: Dictionary = entry_var
 		var zid: String = String(entry["id"])
-		var zname: String = String(entry["name"])
-		var zsub: String = String(entry["sub"])
+		var zname: String = String(entry["short"])
+		var zsub: String = String(entry["boss_name"]) if entry["boss_name"] != "" else "Refugio seguro"
 		var zaccent: Color = entry["accent"] as Color
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0.0, 30.0)
+		btn.custom_minimum_size = Vector2(0.0, 26.0)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(_on_zone_pressed.bind(zid))
@@ -97,29 +64,27 @@ func _ready() -> void:
 		dot.color = zaccent
 		row.add_child(dot)
 
-		var text_col := VBoxContainer.new()
-		text_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		text_col.add_theme_constant_override("separation", 0)
-		row.add_child(text_col)
-
 		var name_lbl := Label.new()
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_lbl.text = zname
 		name_lbl.add_theme_font_size_override("font_size", 10)
 		name_lbl.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
-		text_col.add_child(name_lbl)
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_lbl)
 
 		var desc_lbl := Label.new()
 		desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		desc_lbl.text = zsub
 		desc_lbl.add_theme_font_size_override("font_size", 8)
 		desc_lbl.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
-		text_col.add_child(desc_lbl)
+		desc_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(desc_lbl)
 
 		var status_lbl := Label.new()
 		status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		status_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		status_lbl.custom_minimum_size = Vector2(54.0, 0.0)
+		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		status_lbl.add_theme_font_size_override("font_size", 8)
 		row.add_child(status_lbl)
 
@@ -148,7 +113,7 @@ func close_modal() -> void:
 
 func refresh() -> void:
 	var current_id: String = GameState.current_zone_id
-	for entry_var in ZONES:
+	for entry_var in ZoneRegistry.ZONES:
 		var entry: Dictionary = entry_var
 		var zid: String = String(entry["id"])
 		var zaccent: Color = entry["accent"] as Color

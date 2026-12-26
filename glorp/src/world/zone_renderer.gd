@@ -68,12 +68,21 @@ class _AnimatedPropEntry:
 	var current_idx: int = -1
 
 
+## Margen alrededor de la pantalla en el que los props siguen visibles y animados
+const VIEW_MARGIN: float = 96.0
+const VIEW_CHECK: float = 0.25
+
 var _floor_sprite: Sprite2D = null
 var _wall_body: StaticBody2D = null
 var _spawned_props: Array[Node2D] = []
 var _animated_props: Array[_AnimatedPropEntry] = []
 var _glow_nodes: Array[_PropGlow] = []
 var _anim_time: float = 0.0
+var _water_body: StaticBody2D = null
+var _active_props: Array[_AnimatedPropEntry] = []
+var _active_glows: Array[_PropGlow] = []
+var _view_timer: float = 0.0
+var _view_center: Vector2 = Vector2.INF
 
 
 func _process(delta: float) -> void:
@@ -81,8 +90,10 @@ func _process(delta: float) -> void:
 		return
 
 	_anim_time += delta
+	_view_timer -= delta
+	_update_view()
 
-	for entry: _AnimatedPropEntry in _animated_props:
+	for entry: _AnimatedPropEntry in _active_props:
 		if entry.sprite == null or not is_instance_valid(entry.sprite):
 			continue
 		var count: int = entry.frames.size()
@@ -95,7 +106,7 @@ func _process(delta: float) -> void:
 			entry.current_idx = idx
 			entry.sprite.texture = entry.frames[idx]
 
-	for glow: _PropGlow in _glow_nodes:
+	for glow: _PropGlow in _active_glows:
 		if glow == null or not is_instance_valid(glow):
 			continue
 		var wave: float = 0.0
@@ -111,6 +122,28 @@ func _process(delta: float) -> void:
 		var scale_val: float = 1.0 + wave * (glow.pulse_amp * 0.45)
 		glow.modulate.a = alpha_val
 		glow.scale = Vector2(scale_val, scale_val)
+
+
+## Oculta los props fuera de pantalla y deja en las listas activas solo lo que hay que animar.
+func _update_view() -> void:
+	var view: Rect2 = get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()
+	var center: Vector2 = view.get_center()
+	if _view_timer > 0.0 and center.distance_squared_to(_view_center) < 1024.0:
+		return
+	_view_timer = VIEW_CHECK
+	_view_center = center
+	view = view.grow(VIEW_MARGIN)
+	for prop: Node2D in _spawned_props:
+		if is_instance_valid(prop):
+			prop.visible = view.has_point(prop.position)
+	_active_props.clear()
+	for entry: _AnimatedPropEntry in _animated_props:
+		if is_instance_valid(entry.sprite) and entry.sprite.visible:
+			_active_props.append(entry)
+	_active_glows.clear()
+	for glow: _PropGlow in _glow_nodes:
+		if is_instance_valid(glow) and (glow.get_parent() as Node2D).visible:
+			_active_glows.append(glow)
 
 
 func build_zone(zone: ZoneData, props_container: Node2D) -> void:
@@ -136,6 +169,9 @@ func _clear() -> void:
 	_anim_time = 0.0
 	_animated_props.clear()
 	_glow_nodes.clear()
+	_active_props.clear()
+	_active_glows.clear()
+	_view_timer = 0.0
 
 	if _floor_sprite != null and is_instance_valid(_floor_sprite):
 		_floor_sprite.queue_free()
@@ -144,6 +180,9 @@ func _clear() -> void:
 	if _wall_body != null and is_instance_valid(_wall_body):
 		_wall_body.queue_free()
 	_wall_body = null
+	if _water_body != null and is_instance_valid(_water_body):
+		_water_body.queue_free()
+	_water_body = null
 
 	for prop_node: Node2D in _spawned_props:
 		if prop_node != null and is_instance_valid(prop_node):
@@ -151,60 +190,103 @@ func _clear() -> void:
 	_spawned_props.clear()
 
 
+## Solo se da colisión a los muros que tocan suelo, fusionados en rectángulos. El agua y los fosos van
+## en un cuerpo aparte ("low_obstacle") que los proyectiles ignoran.
 func _build_wall_colliders(zone: ZoneData) -> void:
+	_wall_body = _make_body("WallBody")
+	_water_body = _make_body("WaterBody")
+	_water_body.add_to_group("low_obstacle")
+
+	var w: int = zone.width
+	var h: int = zone.height
+	# 0 suelo, 1 muro, 2 foso; `edge` marca los que tocan suelo
+	var kind: PackedByteArray = PackedByteArray()
+	kind.resize(w * h)
+	var edge: PackedByteArray = PackedByteArray()
+	edge.resize(w * h)
+	for i: int in range(w * h):
+		match zone.tiles[i]:
+			ZoneData.TileType.WALL, ZoneData.TileType.VOID:
+				kind[i] = 1
+			ZoneData.TileType.GAP:
+				kind[i] = 2
+	for y: int in range(1, h - 1):
+		for x: int in range(1, w - 1):
+			if kind[y * w + x] == 0:
+				for dy: int in range(-w, w + 1, w):
+					for dx: int in range(-1, 2):
+						edge[y * w + x + dy + dx] = 1
+
+	for y: int in range(h):
+		for x: int in range(w):
+			var i: int = y * w + x
+			if kind[i] == 0 or edge[i] == 0:
+				continue
+			var a: Rect2i = _grow_rect(kind, w, h, x, y, true)
+			var b: Rect2i = _grow_rect(kind, w, h, x, y, false)
+			var best: Rect2i = a if _pending_in(edge, w, a) >= _pending_in(edge, w, b) else b
+			_add_rect_shape(_wall_body if kind[i] == 1 else _water_body, best)
+			for ry: int in range(best.position.y, best.end.y):
+				for rx: int in range(best.position.x, best.end.x):
+					edge[ry * w + rx] = 0
+
+
+func _make_body(body_name: String) -> StaticBody2D:
 	var body: StaticBody2D = StaticBody2D.new()
-	body.name = "WallBody"
+	body.name = body_name
 	body.collision_layer = 1
 	body.collision_mask = 0
 	add_child(body)
-	_wall_body = body
+	return body
 
+
+## Rectángulo de un mismo material desde (x, y): primero a lo ancho o primero a lo alto.
+func _grow_rect(kind: PackedByteArray, w: int, h: int, x: int, y: int, wide_first: bool) -> Rect2i:
+	var k: int = kind[y * w + x]
+	var rw: int = 1
+	var rh: int = 1
+	if wide_first:
+		while x + rw < w and kind[y * w + x + rw] == k:
+			rw += 1
+		while y + rh < h and _row_is(kind, w, x, y + rh, rw, k):
+			rh += 1
+	else:
+		while y + rh < h and kind[(y + rh) * w + x] == k:
+			rh += 1
+		while x + rw < w and _column_is(kind, w, x + rw, y, rh, k):
+			rw += 1
+	return Rect2i(x, y, rw, rh)
+
+
+func _row_is(kind: PackedByteArray, w: int, x: int, y: int, count: int, k: int) -> bool:
+	for i: int in range(count):
+		if kind[y * w + x + i] != k:
+			return false
+	return true
+
+
+func _column_is(kind: PackedByteArray, w: int, x: int, y: int, count: int, k: int) -> bool:
+	for i: int in range(count):
+		if kind[(y + i) * w + x] != k:
+			return false
+	return true
+
+
+func _pending_in(edge: PackedByteArray, w: int, r: Rect2i) -> int:
+	var n: int = 0
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
+			n += edge[y * w + x]
+	return n
+
+
+func _add_rect_shape(body: StaticBody2D, r: Rect2i) -> void:
 	var ts: float = float(ZoneData.TILE_SIZE)
-
-	for y: int in range(zone.height):
-		var run_start: int = -1
-		for x: int in range(zone.width):
-			var solid_edge: bool = _is_solid_adjacent_to_walkable(zone, x, y)
-			if solid_edge:
-				if run_start == -1:
-					run_start = x
-			elif run_start != -1:
-				_add_wall_run_shape(body, run_start, x - run_start, y, ts)
-				run_start = -1
-		if run_start != -1:
-			_add_wall_run_shape(body, run_start, zone.width - run_start, y, ts)
-
-
-func _add_wall_run_shape(
-	body: StaticBody2D,
-	start_x: int,
-	run_len: int,
-	tile_y: int,
-	tile_size: float
-) -> void:
 	var shape: RectangleShape2D = RectangleShape2D.new()
-	shape.size = Vector2(float(run_len) * tile_size, tile_size)
-
-	var col: CollisionShape2D = CollisionShape2D.new()
-	col.shape = shape
-	col.position = Vector2(
-		(float(start_x) + float(run_len) * 0.5) * tile_size,
-		(float(tile_y) + 0.5) * tile_size
-	)
-	body.add_child(col)
-
-
-func _is_solid_adjacent_to_walkable(zone: ZoneData, x: int, y: int) -> bool:
-	var t: int = zone.get_tile(x, y)
-	if t != ZoneData.TileType.WALL and t != ZoneData.TileType.VOID:
-		return false
-	for dy: int in range(-1, 2):
-		for dx: int in range(-1, 2):
-			if dx == 0 and dy == 0:
-				continue
-			if zone.is_walkable(x + dx, y + dy):
-				return true
-	return false
+	shape.size = Vector2(r.size) * ts
+	var owner_id: int = body.create_shape_owner(body)
+	body.shape_owner_set_transform(owner_id, Transform2D(0.0, (Vector2(r.position) + Vector2(r.size) * 0.5) * ts))
+	body.shape_owner_add_shape(owner_id, shape)
 
 
 func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
@@ -223,6 +305,7 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 			or prop_id == "prop_ice_spire"
 			or prop_id == "prop_lamp"
 			or prop_id == "prop_orrery"
+			or BiomeArt.has_sprite(prop_id)
 		)
 		var frames: Array[Texture2D] = []
 		var tex: Texture2D = null
@@ -257,6 +340,12 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 			# Dibujo de suelo: bajo entidades y sin sombra
 			prop_sprite.offset = Vector2.ZERO
 			prop_sprite.z_index = -5
+			if frames.size() > 1:
+				var decal_entry: _AnimatedPropEntry = _AnimatedPropEntry.new()
+				decal_entry.sprite = prop_sprite
+				decal_entry.frames = frames
+				decal_entry.fps = float(BiomeArt.FPS.get(prop_id, 5.0))
+				_animated_props.append(decal_entry)
 			props_container.add_child(prop_sprite)
 			_spawned_props.append(prop_sprite)
 			continue
@@ -282,6 +371,9 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 			shadow.scale = Vector2(1.45, 0.95)
 		elif prop_id == "prop_ice_spire":
 			shadow.scale = Vector2(1.15, 0.85)
+		elif BiomeArt.has_sprite(prop_id):
+			shadow.scale = Vector2(float(tex.get_width()) / 22.0, 0.95)
+			shadow.visible = prop_id != "prop_lily"
 		elif solid.x > 0.0:
 			shadow.scale = Vector2(solid.x / 14.0, 1.0)
 		prop_sprite.add_child(shadow)
@@ -302,7 +394,7 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 				"prop_orrery":
 					anim_entry.fps = 4.0
 				_:
-					anim_entry.fps = 6.5
+					anim_entry.fps = float(BiomeArt.FPS.get(prop_id, 6.5))
 			anim_entry.phase_frames = fposmod(phase_seed, float(frames.size()))
 			var initial_idx: int = int(floor(anim_entry.phase_frames)) % frames.size()
 			anim_entry.current_idx = initial_idx
@@ -392,6 +484,19 @@ func _attach_prop_glows(
 
 		"prop_orrery":
 			_add_glow(prop_sprite, "OrreryFloorGlow", Color(0.18, 0.72, 0.86), Color(0.92, 0.88, 0.60), 46.0, 0.22, 1.8, 0.12, phase_seed, true, Vector2.ZERO)
+
+		"prop_volt_bulb":
+			_add_glow(prop_sprite, "BulbFloorGlow", Color(0.52, 0.78, 0.16), Color(0.86, 1.0, 0.44), 34.0, 0.26, 3.6, 0.22, phase_seed, true, Vector2.ZERO)
+		"prop_rod":
+			_add_glow(prop_sprite, "RodFloorGlow", Color(0.46, 0.74, 0.18), Color(0.90, 1.0, 0.56), 40.0, 0.24, 7.5, 0.26, phase_seed, true, Vector2.ZERO)
+			_add_glow(prop_sprite, "RodHalo", Color(0.70, 0.94, 0.26), Color(0.97, 1.0, 0.82), 12.0, 0.20, 9.0, 0.30, phase_seed, false, Vector2(0.0, -tex_height * 0.80))
+		"prop_dynamo":
+			_add_glow(prop_sprite, "DynamoFloorGlow", Color(0.42, 0.72, 0.20), Color(0.88, 1.0, 0.50), 60.0, 0.30, 4.0, 0.18, phase_seed, true, Vector2.ZERO)
+		"prop_skull_lantern":
+			_add_glow(prop_sprite, "SkullFloorGlow", Color(0.96, 0.58, 0.18), Color(1.0, 0.88, 0.56), 40.0, 0.28, 5.0, 0.14, phase_seed, true, Vector2.ZERO)
+			_add_glow(prop_sprite, "SkullHalo", Color(1.0, 0.66, 0.24), Color(1.0, 0.94, 0.70), 11.0, 0.18, 6.0, 0.18, phase_seed, false, Vector2(0.0, -tex_height * 0.66))
+		"prop_ribcage":
+			_add_glow(prop_sprite, "RibFloorGlow", Color(0.92, 0.52, 0.16), Color(1.0, 0.84, 0.50), 48.0, 0.26, 4.2, 0.24, phase_seed, true, Vector2.ZERO)
 
 		"prop_arch":
 			var arch_shimmer: _PropGlow = _PropGlow.new(

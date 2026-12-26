@@ -8,6 +8,8 @@ enum Kind { CHUNK, GLOB, SHRED, SPARK, SMOKE, WISP, INWARD }
 const MAX_PARTICLES: int = 900
 const MAX_STAINS: int = 40
 const GRAVITY: float = 330.0
+## Lo que tarda un jefe en caer del todo.
+const BOSS_FALL: float = 2.0
 
 
 class Particle:
@@ -47,8 +49,12 @@ class Stain:
 class Ghost:
 	extends RefCounted
 
-	var texture: Texture2D = null
-	var pos: Vector2 = Vector2.ZERO
+	var frames: Array[Texture2D] = []
+	var pos: Vector2 = Vector2.ZERO   ## Pies del cuerpo
+	var push: Vector2 = Vector2.ZERO
+	var flip: bool = false
+	var boss: bool = false
+	var grow: float = 1.0
 	var color: Color = Color.WHITE
 	var age: float = 0.0
 	var total: float = 1.25
@@ -123,11 +129,18 @@ func _restore_time() -> void:
 
 func spawn_enemy(enemy_type: String, pos: Vector2, color: Color, push: Vector2, champion: bool) -> void:
 	var m: float = 1.6 if champion else 1.0
+	var body: Ghost = _body(enemy_type, pos + Vector2(0.0, 6.0), color, 0.52)
+	body.push = push * 14.0
+	body.grow = 1.18 if champion else 1.0
 	match enemy_type:
 		"void_acolyte":
 			_acolyte(pos, push, m)
 		"coil_drone":
 			_drone(pos, push, m)
+		"volt_leech":
+			_leech(pos, push, m)
+		"bone_sentinel":
+			_sentinel(pos, push, m)
 		_:
 			_spore(pos, push, m)
 	if champion:
@@ -142,19 +155,34 @@ func spawn_enemy(enemy_type: String, pos: Vector2, color: Color, push: Vector2, 
 
 func spawn_boss(pos: Vector2, boss_type: String, color: Color) -> void:
 	var pal: Array[Color] = _boss_palette(boss_type, color)
-	var ghost := Ghost.new()
-	ghost.texture = PixelArtFactory.get_sprite(boss_type)
-	ghost.pos = pos + Vector2(0.0, 10.0)
-	ghost.color = pal[0]
-	_ghosts.append(ghost)
+	# BossEntity y WorldRoot anuncian la misma muerte: un solo cuerpo
+	var already: bool = _ghosts.any(func(g: Ghost) -> bool: return g.boss and g.age < 0.1)
+	if not already:
+		_body(boss_type, pos + Vector2(0.0, 10.0), pal[0], BOSS_FALL).boss = true
 
 	_hit_stop(0.30, 420)
 	shake_requested.emit(6.0)
 	_ring(pos, 60.0, Color.WHITE, 0.35, 3)
-	for i: int in range(7):
-		var off := Vector2(_rng.randf_range(-20.0, 20.0), _rng.randf_range(-18.0, 10.0))
-		_delayed.append({"t": 0.14 + 0.15 * float(i), "stage": "pop", "pos": pos + off, "pal": pal, "type": boss_type})
-	_delayed.append({"t": 1.25, "stage": "final", "pos": pos, "pal": pal, "type": boss_type})
+	# Reventones cada vez más seguidos; tras el último se desploma y se deshace
+	for i: int in range(9):
+		var off := Vector2(_rng.randf_range(-22.0, 22.0), _rng.randf_range(-26.0, 8.0))
+		var u: float = float(i) / 8.0
+		_delayed.append({"t": 0.16 + BOSS_FALL * 0.72 * (1.0 - pow(1.0 - u, 1.5)), "stage": "pop", "pos": pos + off, "pal": pal, "type": boss_type})
+	_delayed.append({"t": BOSS_FALL, "stage": "final", "pos": pos, "pal": pal, "type": boss_type})
+
+
+# Cuerpo que cae con su animación de muerte. Los enemigos siempre miran al jugador.
+func _body(sprite_id: String, feet: Vector2, color: Color, total: float) -> Ghost:
+	var g := Ghost.new()
+	g.frames = PixelArtFactory.get_animation_frames(sprite_id, "death")
+	g.pos = feet
+	g.color = color
+	g.total = total
+	var player: Node2D = get_tree().get_first_node_in_group("player") as Node2D if is_inside_tree() else null
+	g.flip = player != null and player.global_position.x < feet.x
+	_ghosts.append(g)
+	queue_redraw()
+	return g
 
 
 func _boss_palette(boss_type: String, color: Color) -> Array[Color]:
@@ -167,13 +195,17 @@ func _boss_palette(boss_type: String, color: Color) -> Array[Color]:
 			return [Color("#a6f0ff"), Color("#ffffff"), Color("#5aa9ff"), Color("#c4b5fd")]
 		"boss_archon":
 			return [Color("#b46bff"), Color("#42f5e6"), Color("#f4d069"), Color("#33204f")]
+		"boss_eel":
+			return [Color("#ffe95a"), Color("#5cf2e0"), Color("#5a58a8"), Color("#1d4560")]
+		"boss_bonewright":
+			return [Color("#ff9a4a"), Color("#fff6dc"), Color("#dca646"), Color("#33263e")]
 	return [color, Color.WHITE, color.darkened(0.3), color.darkened(0.6)]
 
 
 func _run_stage(d: Dictionary) -> void:
 	var pos: Vector2 = d["pos"] as Vector2
 	var pal: Array[Color] = d["pal"] as Array[Color]
-	var mechanical: bool = d["type"] == "boss_colossus" or d["type"] == "boss_archon"
+	var mechanical: bool = d["type"] in ["boss_colossus", "boss_archon", "boss_bonewright"]
 	if d["stage"] == "pop":
 		_ring(pos, 26.0, pal[1], 0.24, 2)
 		_emit(Kind.SPARK, pos, 9, [Color.WHITE, pal[0], pal[1]], 70.0, 170.0, 0.2, 0.45, 2, 3, Vector2.ZERO)
@@ -235,6 +267,22 @@ func _drone(pos: Vector2, push: Vector2, m: float) -> void:
 	_emit(Kind.SMOKE, pos, int(5 * m), [Color("#3a3f4a"), Color("#565d6b")], 4.0, 16.0, 0.8, 1.5, 3, 6, Vector2.ZERO)
 	_ring(pos, 22.0 * m, Color("#afffff"), 0.16, 2)
 	_stain(pos + Vector2(0.0, 6.0), Color("#1c1a22"), 7.0 * m, int(8 * m))
+
+
+func _leech(pos: Vector2, push: Vector2, m: float) -> void:
+	_emit(Kind.GLOB, pos, int(14 * m), [Color("#5a66a8"), Color("#34386e"), Color("#9ab0e6")], 30.0, 105.0, 0.7, 1.2, 2, 4, push * 60.0)
+	_emit(Kind.SPARK, pos, int(16 * m), [Color("#ffe95a"), Color("#fffbd8"), Color("#5cf2e0")], 90.0, 200.0, 0.2, 0.45, 2, 2, push * 30.0)
+	_ring(pos + Vector2(0.0, 6.0), 26.0 * m, Color("#ffe95a"), 0.22, 2)
+	_ring(pos + Vector2(0.0, 6.0), 16.0 * m, Color("#bff5ea"), 0.40, 2)
+	_stain(pos + Vector2(0.0, 6.0) + push * 5.0, Color("#2a3066"), 10.0 * m, int(11 * m))
+
+
+func _sentinel(pos: Vector2, push: Vector2, m: float) -> void:
+	_emit(Kind.CHUNK, pos, int(16 * m), [Color("#e2d2ae"), Color("#fff6dc"), Color("#b09a80")], 25.0, 100.0, 1.3, 2.2, 2, 5, push * 50.0)
+	_emit(Kind.CHUNK, pos, int(9 * m), [Color("#dca646"), Color("#a06a2a"), Color("#ffe69a")], 40.0, 120.0, 1.2, 2.0, 2, 4, push * 40.0)
+	_emit(Kind.SMOKE, pos, int(5 * m), [Color("#6e5a50"), Color("#8a7768")], 4.0, 16.0, 0.7, 1.3, 3, 6, Vector2.ZERO)
+	_ring(pos, 20.0 * m, Color("#ffe69a"), 0.18, 2)
+	_stain(pos + Vector2(0.0, 6.0), Color("#5c4a3c"), 8.0 * m, int(8 * m))
 
 
 func _make(kind: int, pos: Vector2, color: Color, size: int, life: float) -> Particle:
@@ -404,16 +452,27 @@ func _step(p: Particle, delta: float) -> void:
 
 # --- Dibujo --------------------------------------------------------------------
 
+func _draw_body(g: Ghost) -> void:
+	var gt: float = clampf(g.age / g.total, 0.0, 0.999)
+	var tex: Texture2D = g.frames[int(gt * float(g.frames.size()))]
+	var at: Vector2 = g.pos + g.push * (1.0 - pow(1.0 - gt, 3.0))
+	var tint := Color.WHITE
+	if g.boss:
+		at += Vector2(_rng.randi_range(-2, 2), _rng.randi_range(-1, 1)) * (0.4 + gt)
+		var flash: float = 1.0 + 2.2 * absf(sin(g.age * 22.0)) * gt
+		tint = Color(flash, flash, flash).lerp(Color(g.color.r * 3.0, g.color.g * 3.0, g.color.b * 3.0), gt)
+	elif g.age < 0.06:
+		tint = Color(2.6, 2.6, 2.6)
+	var sz: Vector2 = tex.get_size() * g.grow
+	var margin: float = 4.0 if g.boss else 2.0
+	draw_set_transform(at.round(), 0.0, Vector2(-1.0 if g.flip else 1.0, 1.0))
+	draw_texture_rect(tex, Rect2(Vector2(-sz.x * 0.5, -sz.y + margin), sz), false, tint)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func _draw() -> void:
 	for g: Ghost in _ghosts:
-		if g.texture == null:
-			continue
-		var gt: float = g.age / g.total
-		var jitter := Vector2(_rng.randi_range(-2, 2), _rng.randi_range(-1, 1)) * (0.4 + gt)
-		var flash: float = 1.0 + 2.2 * absf(sin(g.age * 22.0)) * gt
-		var tint := Color(flash, flash, flash, 1.0).lerp(Color(g.color.r * 3.0, g.color.g * 3.0, g.color.b * 3.0), gt)
-		var sz: Vector2 = g.texture.get_size()
-		draw_texture(g.texture, (g.pos + Vector2(-sz.x * 0.5, -sz.y + 2.0) + jitter).round(), tint)
+		_draw_body(g)
 
 	for p: Particle in _particles:
 		var at := Vector2(roundf(p.pos.x), roundf(p.pos.y - p.height))

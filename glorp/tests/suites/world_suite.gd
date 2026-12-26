@@ -28,8 +28,8 @@ func _lobby(check: Callable) -> void:
 		check.call(ZoneGenerator.is_reachable(hub, start, targets[key] as Vector2i), "Lobby: se llega a %s" % key)
 	for id: String in NpcArt.SPRITES:
 		check.call(PixelArtFactory.get_sprite(id).get_width() > 8, "Sprite %s" % id)
-	check.call(PixelArtFactory.get_animation_frames("npc_merchant", "idle").size() == 6, "Mercader animado")
-	check.call(PixelArtFactory.get_animation_frames("npc_trainer", "idle").size() == 6, "Maestra animada")
+	check.call(PixelArtFactory.get_animation_frames("npc_merchant", "idle").size() == int(NpcArt.NPC_ANIMS["idle"]), "Mercader animado")
+	check.call(PixelArtFactory.get_animation_frames("npc_trainer", "idle").size() == int(NpcArt.NPC_ANIMS["idle"]), "Maestra animada")
 
 
 func _signature(gs: Node) -> String:
@@ -81,6 +81,7 @@ func _merchant(gs: Node, check: Callable) -> void:
 	var max_uniques: int = 0
 	for s: int in range(60):
 		gs.call("start_new_run", s)
+		gs.call("discover_zone", "dungeon_boss")
 		var uniques: int = 0
 		for o: RefCounted in gs.get("merchant").call("get_offers"):
 			if o.get("item").rarity == GameEnums.ItemRarity.UNIQUE:
@@ -100,7 +101,7 @@ func _count(gs: Node, id: String) -> int:
 
 ## Ingreso esperado de Esquirlas por zona, para calibrar MerchantStock.RARITY_PRICE.
 func _income() -> void:
-	for zid: String in ["overworld", "ashen_foundry", "crystal_glacier", "dungeon_boss"]:
+	for zid: String in ["overworld", "ashen_foundry", "crystal_glacier", "volt_marsh", "bone_clockwork", "dungeon_boss"]:
 		var z: ZoneData = ZoneGenerator.generate_zone(zid, 555)
 		var normal: int = 0
 		var champ: int = 0
@@ -110,7 +111,7 @@ func _income() -> void:
 				normal -= 1
 				champ += 1
 		print("   Esquirlas ~%s: %d (%d enemigos, %d campeones, %d cofres)" % [
-			zid, roundi(normal * 0.42 * 2.0 + champ * 4.0 + z.chests.size() * 6.0 + 27.0), normal, champ, z.chests.size()])
+			zid, roundi(normal * 0.22 * 1.5 + champ * 2.0 + z.chests.size() * 3.0 + 27.0), normal, champ, z.chests.size()])
 
 
 func _trainer(tree: SceneTree, gs: Node, check: Callable) -> void:
@@ -141,16 +142,14 @@ func _death_fx(tree: SceneTree, gs: Node, check: Callable) -> void:
 
 	var asked: Dictionary = {}
 	var bus: Node = tree.root.get_node("EventBus")
-	var on_shop: Callable = func() -> void: asked["shop"] = true
-	var on_trainer: Callable = func() -> void: asked["trainer"] = true
-	bus.connect("shop_requested", on_shop)
-	bus.connect("trainer_requested", on_trainer)
+	var on_dialog: Callable = func(id: String) -> void: asked[id] = true
+	bus.connect("dialog_requested", on_dialog)
 	for n: Node in tree.get_nodes_in_group("interactables"):
 		if n.call("is_npc"):
 			n.call("activate", null)
-	bus.disconnect("shop_requested", on_shop)
-	bus.disconnect("trainer_requested", on_trainer)
-	check.call(asked.size() == 2, "Hablar con cada NPC pide su panel")
+	bus.disconnect("dialog_requested", on_dialog)
+	check.call(asked.has("merchant") and asked.has("trainer"), "Hablar con cada NPC abre su diálogo")
+	(world.get("_hud").get("dialog_box") as Control).call("close_panel")
 
 	var fx: Node = world.get_node("DeathFx")
 	for i: int in range(60):

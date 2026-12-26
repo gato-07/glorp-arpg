@@ -12,10 +12,10 @@ const PHYS: int = GameEnums.DamageType.PHYSICAL
 static func register_all() -> void:
 	# CLÉRIGO
 	_passive("cleric_retribution", "cleric", "Vidriera Quebrada",
-		"Cuando rompen tu escudo, estalla en luz: daña y empuja a los enemigos cercanos. Máximo una vez por segundo.",
+		"Cuando rompen tu escudo, estalla en luz y empuja a los cercanos: 100/125/150% de daño. Máximo una vez por segundo.",
 		2, 3, "cleric_vow", WHITE, "shield_retribution")
 	_active("cleric_judgment", "cleric", "Juicio del Cénit",
-		"Un pilar de luz cae sobre el cursor tras 0.4s y aturde 0.8s a los enemigos.",
+		"Un pilar de luz cae sobre el cursor tras 0.4s: 100/125/150% de daño y aturde 0.8s.",
 		2, "cleric_hammer", WHITE, 24.0, 5.5, 190.0)
 	_passive("cleric_martyr", "cleric", "Reliquia del Mártir",
 		"Un golpe mortal no te mata: recuperas 25/40% de la Vida y eres invulnerable 1.5s. Se recarga en 90/60s.",
@@ -35,7 +35,7 @@ static func register_all() -> void:
 		"Tus críticos tienen 15/25/35% de probabilidad de que la próxima habilidad no cueste maná.",
 		3, 3, "mage_orbs", WHITE, "clearcast")
 	_active("mage_meteor", "mage", "Meteoro del Astrolabio",
-		"Invoca un meteoro que cae en 0.75s. Los supervivientes arden: 40% del daño extra en 3s.",
+		"Un meteoro cae en 0.75s: 100/125/150% de daño. Los supervivientes arden: un 40% extra en 3s.",
 		3, "mage_blizzard", WHITE, 32.0, 7.0, 200.0)
 
 	# BRUJO
@@ -49,7 +49,7 @@ static func register_all() -> void:
 		"Tus golpes ejecutan a enemigos por debajo del 10/15/20% de Vida. A un jefe así de herido le haces 15/25/35% más daño.",
 		3, 3, "warlock_blood_magic", DARK, "execute")
 	_active("warlock_tentacle", "warlock", "Tentáculo del Umbral",
-		"Brota un tentáculo durante 8s que azota al enemigo más cercano y lo ralentiza 30%.",
+		"Brota un tentáculo 8s: azota al enemigo más cercano (100/125/150% de daño) y lo ralentiza 30%.",
 		3, "warlock_agony", DARK, 24.0, 10.0, 150.0)
 
 	# INGENIERO
@@ -57,7 +57,7 @@ static func register_all() -> void:
 		"Recibes 5/10/15% menos de daño y, al ser golpeado, descargas un arco Tesla al enemigo más cercano (cada 1.5s).",
 		2, 3, "eng_coil", TECH, "reactive_plating")
 	_active("eng_mines", "engineer", "Minas Percutoras",
-		"Siembra 3 minas en el cursor. Duran 12s y explotan cuando un enemigo se acerca.",
+		"Siembra 3 minas en el cursor. Duran 12s y explotan en 38/42/46 px cuando un enemigo se acerca. Daño 100/125/150%.",
 		2, "eng_turret", TECH, 20.0, 7.0, 130.0)
 	_passive("eng_overclock", "engineer", "Reloj Desbocado",
 		"Torretas y drones disparan 25/50% más rápido y duran 2/4s más.",
@@ -77,7 +77,7 @@ static func register_all() -> void:
 		"8/14/20% de probabilidad de esquivar un golpe. Al esquivar, el Impulso se recarga.",
 		3, 3, "ninja_venom", PHYS, "evasion")
 	_active("ninja_rush", "ninja", "Senda de Cuchillas",
-		"Atraviesas a los enemigos cortando todo a tu paso. Si matas a alguno, se recarga al instante.",
+		"Atraviesas a los enemigos cortando todo a tu paso (daño 100/125/150%). Si matas a alguno, se recarga al instante.",
 		3, "ninja_smoke", PHYS, 14.0, 5.0, 120.0)
 
 	# ORCO
@@ -85,7 +85,7 @@ static func register_all() -> void:
 		"Tus críticos físicos abren una hemorragia: 40/60/80% del golpe como daño extra en 4s.",
 		2, 3, "orc_thick_skin", PHYS, "bleed")
 	_active("orc_leap", "orc", "Salto Demoledor",
-		"Saltas hasta el cursor sin recibir daño y aplastas la zona: empuja y ralentiza 50% durante 2s.",
+		"Saltas hasta el cursor sin recibir daño y aplastas la zona (daño 100/125/150%): empuja y ralentiza 50% durante 2/2.5/3s.",
 		2, "orc_warcry", PHYS, 16.0, 7.0, 140.0)
 	_passive("orc_frenzy", "orc", "Festín de Cráneos",
 		"Cada muerte da 4/6/8% de vel. de ataque y 2/3/4% de movimiento durante 5s. Acumula hasta 5.",

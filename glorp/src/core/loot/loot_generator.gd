@@ -1,6 +1,11 @@
 class_name LootGenerator
 extends RefCounted
 
+const UNIQUE_BASE: float = 0.65
+const UNIQUE_PER_LEVEL: float = 0.095
+# Un único de dos manos ocupa también la ranura secundaria.
+const TWO_HAND_MULT: float = 1.5
+
 const RARE_FIRST: Array[String] = [
 	"Grito",
 	"Filo",
@@ -104,13 +109,13 @@ static func _pick_weighted_item(
 	var weights: Array[float] = []
 	var total_weight: float = 0.0
 	for candidate: ItemData in pool:
-		var base_w: float = 1.0
+		var base_w: float = candidate.drop_weight
 		if (
 			candidate.category == GameEnums.ItemCategory.WEAPON
 			and candidate.handedness != GameEnums.WeaponHandedness.OFFHAND_ONLY
 			and candidate.base_max_damage > 0.0
 		):
-			base_w = 1.15
+			base_w *= 1.15
 		var w: float = _affinity_weight(candidate.affinity_tree, tree_points, base_w)
 		weights.append(w)
 		total_weight += w
@@ -162,8 +167,15 @@ static func _pick_weighted_unique(
 	return templates[templates.size() - 1]
 
 
-static func _make_unique_affix(tpl: Dictionary) -> AffixData:
-	var bonuses: StatBlock = (tpl.get("bonuses", StatBlock.new()) as StatBlock).duplicate_block()
+## Los bonos de plantilla de un único valen al 100 % hacia el nivel de objeto 5.
+static func unique_scale(item_level: int) -> float:
+	return UNIQUE_BASE + UNIQUE_PER_LEVEL * float(maxi(1, item_level) - 1)
+
+
+static func _make_unique_affix(tpl: Dictionary, item_level: int, two_hand: bool) -> AffixData:
+	var bonuses: StatBlock = AffixDatabase.scale_block(
+		tpl.get("bonuses", StatBlock.new()) as StatBlock,
+		unique_scale(item_level) * (TWO_HAND_MULT if two_hand else 1.0))
 	var a: AffixData = AffixData.new()
 	a.id = "unique_affix"
 	a.display_name = str(tpl.get("display_name", "Único"))
@@ -224,7 +236,7 @@ static func _apply_affixes(
 			if not matched.is_empty():
 				inst.display_name = str(matched.get("display_name", inst.base_data.display_name))
 				inst.unique_effect_text = str(matched.get("unique_effect_text", ""))
-				inst.affixes.append(_make_unique_affix(matched))
+				inst.affixes.append(_make_unique_affix(matched, inst.item_level, inst.base_data.handedness == GameEnums.WeaponHandedness.TWO_HAND))
 			else:
 				var used_u: Array[String] = []
 				for i: int in range(4):
@@ -261,11 +273,14 @@ static func create_instance(
 	return inst
 
 
+## zone_tier limita qué únicos pueden salir (min_tier de la plantilla) y, sin rareza forzada, su
+## probabilidad.
 static func generate_item(
 	item_level: int,
 	forced_rarity: int = -1,
 	rng: RandomNumberGenerator = null,
-	tree_points: Dictionary = {}
+	tree_points: Dictionary = {},
+	zone_tier: int = 6
 ) -> ItemInstance:
 	var r: RandomNumberGenerator = _ensure_rng(rng)
 	var lvl: int = maxi(1, item_level)
@@ -277,20 +292,19 @@ static func generate_item(
 		var w_common: float = maxf(18.0, 46.0 - bonus)
 		var w_magic: float = 32.0 + bonus * 0.30
 		var w_rare: float = 17.0 + bonus * 0.45
-		var w_unique: float = 5.0 + bonus * 0.25
-		var total_w: float = w_common + w_magic + w_rare + w_unique
-		var roll: float = r.randf() * total_w
-		if roll < w_unique:
+		var roll: float = r.randf() * (w_common + w_magic + w_rare)
+		if LegendaryOdds.roll("normal", zone_tier, r):
 			rarity = GameEnums.ItemRarity.UNIQUE
-		elif roll < w_unique + w_rare:
+		elif roll < w_rare:
 			rarity = GameEnums.ItemRarity.RARE
-		elif roll < w_unique + w_rare + w_magic:
+		elif roll < w_rare + w_magic:
 			rarity = GameEnums.ItemRarity.MAGIC
 		else:
 			rarity = GameEnums.ItemRarity.COMMON
 
 	if rarity == GameEnums.ItemRarity.UNIQUE:
-		var templates: Array[Dictionary] = ItemDatabase.get_unique_templates()
+		var templates: Array[Dictionary] = ItemDatabase.get_unique_templates().filter(
+			func(t: Dictionary) -> bool: return int(t.get("min_tier", 1)) <= zone_tier)
 		var tpl: Dictionary = _pick_weighted_unique(templates, r, tree_points)
 		var base_id: String = str(tpl.get("base_id", "greatsword_2h"))
 		var base_data: ItemData = ItemDatabase.get_item_data(base_id)
@@ -303,7 +317,7 @@ static func generate_item(
 		u_inst.quantity = 1
 		u_inst.display_name = str(tpl.get("display_name", base_data.display_name))
 		u_inst.unique_effect_text = str(tpl.get("unique_effect_text", ""))
-		u_inst.affixes.append(_make_unique_affix(tpl))
+		u_inst.affixes.append(_make_unique_affix(tpl, lvl, base_data.handedness == GameEnums.WeaponHandedness.TWO_HAND))
 		return u_inst
 
 	var pool: Array[ItemData] = ItemDatabase.get_equippable_pool()
@@ -322,11 +336,28 @@ static func generate_item(
 	return inst
 
 
+## Las pociones básicas son lo más común; el resto aparece según su drop_weight.
+static func _roll_consumable_id(rng: RandomNumberGenerator) -> String:
+	var pool: Array[ItemData] = ItemDatabase.get_consumable_pool()
+	var total: float = 0.0
+	for c: ItemData in pool:
+		total += c.drop_weight
+	var roll: float = rng.randf() * total
+	for c: ItemData in pool:
+		roll -= c.drop_weight
+		if roll <= 0.0:
+			return c.id
+	return "potion_hp"
+
+
+## zone_tier: progreso de la zona (ZoneRegistry.tier_of). Los mapas grandes traen unas 2,4 veces más
+## grupos y el doble de cofres: cada uno suelta menos equipo para que el total por zona sea similar.
 static func roll_enemy_drops(
 	tier: String,
 	level: int,
 	rng: RandomNumberGenerator = null,
-	tree_points: Dictionary = {}
+	tree_points: Dictionary = {},
+	zone_tier: int = 1
 ) -> Array[ItemInstance]:
 	var r: RandomNumberGenerator = _ensure_rng(rng)
 	var lvl: int = maxi(1, level)
@@ -334,92 +365,68 @@ static func roll_enemy_drops(
 
 	match tier:
 		"boss":
-			var main_rarity: int = (
-				GameEnums.ItemRarity.UNIQUE
-				if r.randf() < 0.35
-				else GameEnums.ItemRarity.RARE
-			)
-			var main_drop: ItemInstance = generate_item(lvl, main_rarity, r, tree_points)
-			if main_drop != null:
-				drops.append(main_drop)
-
-			var extra_rarity: int = (
-				GameEnums.ItemRarity.RARE
-				if r.randf() < 0.35
-				else GameEnums.ItemRarity.MAGIC
-			)
-			var extra_drop: ItemInstance = generate_item(lvl, extra_rarity, r, tree_points)
-			if extra_drop != null:
-				drops.append(extra_drop)
-
+			_add_gear(drops, lvl, _roll_rarity("boss", zone_tier, r, 1.0, 1.0), r, tree_points, zone_tier)
+			_add_gear(drops, lvl, GameEnums.ItemRarity.RARE if r.randf() < 0.35 else GameEnums.ItemRarity.MAGIC, r, tree_points, zone_tier)
 			if r.randf() < 0.50:
-				var bonus_drop: ItemInstance = generate_item(lvl, GameEnums.ItemRarity.MAGIC, r, tree_points)
-				if bonus_drop != null:
-					drops.append(bonus_drop)
-
-			var hp_pot: ItemInstance = create_instance("potion_hp", GameEnums.ItemRarity.COMMON, lvl, 2)
-			if hp_pot != null:
-				drops.append(hp_pot)
-			var mana_pot: ItemInstance = create_instance("potion_mana", GameEnums.ItemRarity.COMMON, lvl, 1)
-			if mana_pot != null:
-				drops.append(mana_pot)
-			var shards: ItemInstance = create_instance("glorp_shard", GameEnums.ItemRarity.COMMON, lvl, r.randi_range(8, 16))
-			if shards != null:
-				drops.append(shards)
+				_add_gear(drops, lvl, GameEnums.ItemRarity.MAGIC, r, tree_points, zone_tier)
+			_add_stack(drops, "potion_hp", 2)
+			_add_stack(drops, "potion_mana", 1)
+			_add_stack(drops, _roll_consumable_id(r), 1)
+			_add_stack(drops, "glorp_shard", r.randi_range(8, 16))
 
 		"champion":
-			var c_roll: float = r.randf()
-			var c_rarity: int = GameEnums.ItemRarity.MAGIC
-			if c_roll < 0.08:
-				c_rarity = GameEnums.ItemRarity.UNIQUE
-			elif c_roll < 0.38:
-				c_rarity = GameEnums.ItemRarity.RARE
-			var c_drop: ItemInstance = generate_item(lvl, c_rarity, r, tree_points)
-			if c_drop != null:
-				drops.append(c_drop)
-
-			if r.randf() < 0.45:
-				var pot_id: String = "potion_hp" if r.randf() < 0.65 else "potion_mana"
-				var pot: ItemInstance = create_instance(pot_id, GameEnums.ItemRarity.COMMON, lvl, 1)
-				if pot != null:
-					drops.append(pot)
-
+			if r.randf() < 0.65:
+				_add_gear(drops, lvl, _roll_rarity("champion", zone_tier, r, 0.26, 1.0), r, tree_points, zone_tier)
+			if r.randf() < 0.40:
+				_add_stack(drops, _roll_consumable_id(r), 1)
 			if r.randf() < 0.50:
-				var c_shards: ItemInstance = create_instance("glorp_shard", GameEnums.ItemRarity.COMMON, lvl, r.randi_range(2, 5))
-				if c_shards != null:
-					drops.append(c_shards)
+				_add_stack(drops, "glorp_shard", r.randi_range(1, 3))
 
 		"chest":
-			var count: int = 2 if r.randf() < 0.55 else 1
-			for i: int in range(count):
-				var ch_roll: float = r.randf()
-				var ch_rarity: int = GameEnums.ItemRarity.COMMON
-				if ch_roll < 0.10:
-					ch_rarity = GameEnums.ItemRarity.UNIQUE
-				elif ch_roll < 0.45:
-					ch_rarity = GameEnums.ItemRarity.RARE
-				elif ch_roll < 0.85:
-					ch_rarity = GameEnums.ItemRarity.MAGIC
-				var ch_drop: ItemInstance = generate_item(lvl, ch_rarity, r, tree_points)
-				if ch_drop != null:
-					drops.append(ch_drop)
-
-			var chest_pot_id: String = "potion_hp" if r.randf() < 0.65 else "potion_mana"
-			var chest_pot: ItemInstance = create_instance(chest_pot_id, GameEnums.ItemRarity.COMMON, lvl, 1)
-			if chest_pot != null:
-				drops.append(chest_pot)
+			for i: int in range(2 if r.randf() < 0.25 else 1):
+				_add_gear(drops, lvl, _roll_rarity("chest", zone_tier, r, 0.24, 0.72), r, tree_points, zone_tier)
+			_add_stack(drops, _roll_consumable_id(r), 1)
 
 		_:
-			# "normal"
-			if r.randf() < 0.38:
-				if r.randf() < 0.45:
-					var n_pot_id: String = "potion_hp" if r.randf() < 0.65 else "potion_mana"
-					var n_pot: ItemInstance = create_instance(n_pot_id, GameEnums.ItemRarity.COMMON, lvl, 1)
-					if n_pot != null:
-						drops.append(n_pot)
-				else:
-					var n_item: ItemInstance = generate_item(lvl, -1, r, tree_points)
-					if n_item != null:
-						drops.append(n_item)
+			var roll: float = r.randf()
+			if roll < 0.10:
+				_add_stack(drops, _roll_consumable_id(r), 1)
+			elif roll < 0.19:
+				_add_gear(drops, lvl, -1, r, tree_points, zone_tier)
 
 	return drops
+
+
+## Esquirlas sueltas que añade el mundo aparte de roll_enemy_drops. had_drop: ya soltó Esquirlas.
+static func roll_world_shards(kind: String, had_drop: bool, rng: RandomNumberGenerator = null) -> int:
+	var r: RandomNumberGenerator = _ensure_rng(rng)
+	match kind:
+		"boss":
+			return r.randi_range(10, 20)
+		"chest":
+			return r.randi_range(2, 4)
+		"champion":
+			return 0 if had_drop else r.randi_range(1, 3)
+	return r.randi_range(1, 2) if not had_drop and r.randf() < 0.22 else 0
+
+
+# rare y magic son acumulados: lo que no llega a magic es común.
+static func _roll_rarity(source: String, zone_tier: int, rng: RandomNumberGenerator, rare: float, magic: float) -> int:
+	if LegendaryOdds.roll(source, zone_tier, rng):
+		return GameEnums.ItemRarity.UNIQUE
+	var roll: float = rng.randf()
+	if roll < rare:
+		return GameEnums.ItemRarity.RARE
+	return GameEnums.ItemRarity.MAGIC if roll < magic else GameEnums.ItemRarity.COMMON
+
+
+static func _add_gear(drops: Array[ItemInstance], lvl: int, rarity: int, rng: RandomNumberGenerator, tree_points: Dictionary, zone_tier: int) -> void:
+	var it: ItemInstance = generate_item(lvl, rarity, rng, tree_points, zone_tier)
+	if it != null:
+		drops.append(it)
+
+
+static func _add_stack(drops: Array[ItemInstance], id: String, quantity: int) -> void:
+	var it: ItemInstance = create_instance(id, GameEnums.ItemRarity.COMMON, 1, quantity)
+	if it != null:
+		drops.append(it)

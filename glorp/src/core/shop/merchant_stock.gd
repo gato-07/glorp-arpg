@@ -3,11 +3,11 @@ extends RefCounted
 ## Inventario del mercader. Se paga con Esquirlas y solo se renueva al subir de nivel o al
 ## derrotar un jefe. Mismo run_seed + nivel + jefes => mismas ofertas.
 
-const GEAR_COUNT: int = 6
+const GEAR_COUNT: int = 5
 const POTION_IDS: Array[String] = ["potion_hp", "potion_mana"]
 const POTION_PRICE: int = 5
 
-# Una zona limpia rinde unas 70-90 Esquirlas (world_suite.gd, _income): a nivel 1 un raro cuesta
+# Una zona limpia rinde unas 70-90 Esquirlas (tests/tools/balance_sim.gd): a nivel 1 un raro cuesta
 # dos tercios de una zona y un único casi zona y media.
 const RARITY_PRICE: Dictionary = {
 	GameEnums.ItemRarity.COMMON: 12,
@@ -42,6 +42,32 @@ func reset(seed_value: int) -> void:
 	offers.clear()
 
 
+func to_dict() -> Dictionary:
+	var list: Array = []
+	for o: Offer in offers:
+		if o.item != null:
+			list.append({"item": o.item.to_dict(), "price": o.price, "unlimited": o.unlimited, "sold": o.sold})
+	return {"seed": _seed, "bosses": _bosses, "stock_level": _stock_level, "stock_bosses": _stock_bosses, "offers": list}
+
+
+## Las ofertas se guardan tal cual: así recargar no renueva la tienda ni repone lo vendido.
+func load_dict(d: Dictionary) -> void:
+	reset(int(d.get("seed", 0)))
+	_bosses = int(d.get("bosses", 0))
+	_stock_level = int(d.get("stock_level", -1))
+	_stock_bosses = int(d.get("stock_bosses", -1))
+	for raw: Variant in (d.get("offers", []) as Array):
+		var od: Dictionary = raw as Dictionary
+		var offer := Offer.new()
+		offer.item = ItemInstance.from_dict(od.get("item", {}) as Dictionary)
+		if offer.item == null:
+			continue
+		offer.price = int(od.get("price", 0))
+		offer.unlimited = bool(od.get("unlimited", false))
+		offer.sold = bool(od.get("sold", false))
+		offers.append(offer)
+
+
 func notify_boss_defeated() -> void:
 	_bosses += 1
 
@@ -67,7 +93,7 @@ static func price_for(item: ItemInstance) -> int:
 	if item == null or item.base_data == null:
 		return 0
 	if item.is_consumable():
-		return POTION_PRICE
+		return item.base_data.shop_price if item.base_data.shop_price > 0 else POTION_PRICE
 	var base: float = float(RARITY_PRICE.get(item.rarity, 12))
 	return int(round(base * (1.0 + 0.05 * float(maxi(0, item.item_level - 1)))))
 
@@ -112,7 +138,7 @@ func _roll_offers() -> void:
 			has_unique = true
 		var item: ItemInstance = null
 		for _try: int in range(6):
-			item = LootGenerator.generate_item(GameState.level, rarity, rng, tree_points)
+			item = LootGenerator.generate_item(GameState.level, rarity, rng, tree_points, GameState.progress_tier())
 			if item != null and item.base_data != null and not seen.has(item.base_data.id):
 				break
 		if item == null or item.base_data == null:
@@ -120,13 +146,20 @@ func _roll_offers() -> void:
 		seen[item.base_data.id] = true
 		_add_offer(item, false)
 
+	# Una rareza consumible distinta en cada renovación.
+	var curios: Array[ItemData] = ItemDatabase.get_consumable_pool().filter(
+		func(d: ItemData) -> bool: return not POTION_IDS.has(d.id))
+	if not curios.is_empty():
+		var pick: ItemData = curios[rng.randi_range(0, curios.size() - 1)]
+		_add_offer(LootGenerator.create_instance(pick.id, GameEnums.ItemRarity.COMMON, 1, 1), true)
+
 
 func _roll_rarity(rng: RandomNumberGenerator, slot: int) -> int:
 	# El primer equipo siempre es asequible; el último siempre es tentador.
 	if slot == 0:
 		return GameEnums.ItemRarity.COMMON
 	if slot == GEAR_COUNT - 1:
-		return GameEnums.ItemRarity.UNIQUE if rng.randf() < 0.35 else GameEnums.ItemRarity.RARE
+		return GameEnums.ItemRarity.UNIQUE if rng.randf() < LegendaryOdds.at_tier(LegendaryOdds.MERCHANT, GameState.progress_tier()) else GameEnums.ItemRarity.RARE
 	var roll: float = rng.randf()
 	if roll < 0.25:
 		return GameEnums.ItemRarity.COMMON

@@ -3,6 +3,7 @@ extends RefCounted
 
 static var _items: Dictionary = {}
 static var _initialized: bool = false
+static var _unique_templates: Array[Dictionary] = []
 
 
 static func _ensure_initialized() -> void:
@@ -86,7 +87,7 @@ static func _register_default_items() -> void:
 		"iron_blade_1h",
 		"Hoja de Hierro",
 		"Acero fiable de los exploradores de Vanguardia.",
-		"sword_1h",
+		"iron_blade_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		8.0, 13.0, 1.15, 0.0,
@@ -120,7 +121,7 @@ static func _register_default_items() -> void:
 		"solar_mace_1h",
 		"Maza de Aether",
 		"Brilla con una luz tibia que repele la corrupción.",
-		"sword_1h",
+		"solar_mace_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		9.0, 15.0, 1.08, 0.0,
@@ -139,7 +140,7 @@ static func _register_default_items() -> void:
 		"katana_shadow_1h",
 		"Katana del Crepúsculo",
 		"Forjada en acero ahumado; dibuja tajos silenciosos.",
-		"katana",
+		"katana_shadow_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		9.0, 15.0, 1.38, 0.0,
@@ -158,7 +159,7 @@ static func _register_default_items() -> void:
 		"war_axe_orc_2h",
 		"Gran Hacha de Sangre",
 		"Hoja mellada que aúlla al hendir escudos enteros.",
-		"axe_orc",
+		"war_axe_orc_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		21.0, 34.0, 0.80, 0.0,
@@ -177,7 +178,7 @@ static func _register_default_items() -> void:
 		"void_dagger_1h",
 		"Daga del Vacío",
 		"Su filo corta el aire con un susurro sombrío.",
-		"dagger_void",
+		"void_dagger_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		7.0, 11.0, 1.45, 0.0,
@@ -195,7 +196,7 @@ static func _register_default_items() -> void:
 		"coil_halberd_2h",
 		"Alabarda de Bobina",
 		"Asta industrial rematada con un emisor Tesla.",
-		"halberd_tech",
+		"coil_halberd_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		17.0, 28.0, 0.90, 0.0,
@@ -214,7 +215,7 @@ static func _register_default_items() -> void:
 		"astral_rapier_1h",
 		"Estoque de Aether",
 		"Aguja cristalina que perfora barreras arcanas.",
-		"wand_beam",
+		"astral_rapier_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		8.0, 14.0, 1.34, 0.0,
@@ -234,7 +235,7 @@ static func _register_default_items() -> void:
 		"shuriken_pouch_1h",
 		"Sello de Shurikens",
 		"Estrellas plegables lanzadas con precisión quirúrgica.",
-		"shuriken_icon",
+		"shuriken_pouch_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		7.0, 12.0, 1.50, 0.0,
@@ -253,7 +254,7 @@ static func _register_default_items() -> void:
 		"arcane_staff_2h",
 		"Báculo del Astrolabio",
 		"Aros giratorios proyectan orbes de luz concentrada.",
-		"staff_arcane",
+		"arcane_staff_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		15.0, 24.0, 0.96, 0.0,
@@ -272,7 +273,7 @@ static func _register_default_items() -> void:
 		"void_wand_1h",
 		"Varita de Entropía",
 		"Dispara dardos púrpuras que corroen la voluntad.",
-		"wand_beam",
+		"void_wand_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		8.0, 14.0, 1.25, 0.0,
@@ -290,7 +291,7 @@ static func _register_default_items() -> void:
 		"tesla_baton_1h",
 		"Porra Tesla",
 		"Zumba con electricidad recuperada de las ruinas.",
-		"baton_tech",
+		"tesla_baton_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		8.0, 14.0, 1.22, 0.0,
@@ -310,7 +311,7 @@ static func _register_default_items() -> void:
 		"scrap_shotgun_2h",
 		"Trabuco de Bobina Rota",
 		"Escupe metralla electrificada en un cono salvaje.",
-		"shotgun",
+		"scrap_shotgun_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		19.0, 31.0, 0.78, 0.0,
@@ -328,7 +329,7 @@ static func _register_default_items() -> void:
 		"ember_blunderbuss_2h",
 		"Cañón de Escoria",
 		"Boca ancha cargada con clavos al rojo vivo.",
-		"shotgun",
+		"ember_blunderbuss_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		22.0, 35.0, 0.72, 0.0,
@@ -348,7 +349,7 @@ static func _register_default_items() -> void:
 		"prism_emitter_2h",
 		"Emisor Prismático",
 		"Proyecta un haz continuo de luz blanca abrasadora.",
-		"wand_beam",
+		"prism_emitter_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		13.0, 20.0, 1.15, 0.0,
@@ -367,7 +368,7 @@ static func _register_default_items() -> void:
 		"void_siphon_2h",
 		"Sifón Abisal",
 		"Conecta una vena de sombra que drena la energía vital.",
-		"staff_arcane",
+		"void_siphon_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		13.0, 21.0, 1.12, 0.0,
@@ -387,7 +388,7 @@ static func _register_default_items() -> void:
 		"saw_boomerang_1h",
 		"Búmeran de Sierra Tesla",
 		"Disco dentado magnetizado que vuelve tras rebanar.",
-		"boomerang_icon",
+		"saw_boomerang_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		9.0, 15.0, 1.18, 0.0,
@@ -406,7 +407,7 @@ static func _register_default_items() -> void:
 		"crescent_glaive_1h",
 		"Chakram del Eclipse",
 		"Aro lunar que regresa envuelto en sombras.",
-		"boomerang_icon",
+		"crescent_glaive_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		9.0, 15.0, 1.22, 0.0,
@@ -425,7 +426,7 @@ static func _register_default_items() -> void:
 		"eclipse_hammer_2h",
 		"Martillo del Eclipse",
 		"Forjado en obsidiana lunar; absorbe esencia vital.",
-		"greatsword_2h",
+		"eclipse_hammer_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		20.0, 32.0, 0.78, 0.0,
@@ -444,7 +445,7 @@ static func _register_default_items() -> void:
 		"crag_maul_2h",
 		"Maza Sísmica de Guerra",
 		"Cada golpe levanta un cráter en la piedra húmeda.",
-		"axe_orc",
+		"crag_maul_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		23.0, 36.0, 0.72, 0.0,
@@ -464,7 +465,7 @@ static func _register_default_items() -> void:
 		"dawn_censer_2h",
 		"Incensario del Alba",
 		"Su impacto libera una ola radiante de purificación.",
-		"staff_arcane",
+		"dawn_censer_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		18.0, 29.0, 0.84, 0.0,
@@ -484,7 +485,7 @@ static func _register_default_items() -> void:
 		"grim_scythe_2h",
 		"Guadaña de Cosecha",
 		"Siega espíritus errantes en un estallido sombrío.",
-		"scythe",
+		"grim_scythe_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
 		20.0, 32.0, 0.82, 0.0,
@@ -503,7 +504,7 @@ static func _register_default_items() -> void:
 		"aether_buckler",
 		"Broquel de Aether",
 		"Escudo ligero reforzado con runas blancas.",
-		"shield",
+		"aether_buckler",
 		GameEnums.WeaponHandedness.OFFHAND_ONLY,
 		GameEnums.EquipSlot.OFF_HAND,
 		0.0, 0.0, 1.0, 14.0,
@@ -522,7 +523,7 @@ static func _register_default_items() -> void:
 		"void_focus",
 		"Orbe del Vacío",
 		"Esfera levitante que concentra corrientes oscuras.",
-		"focus_void",
+		"void_focus",
 		GameEnums.WeaponHandedness.OFFHAND_ONLY,
 		GameEnums.EquipSlot.OFF_HAND,
 		0.0, 0.0, 1.0, 4.0,
@@ -540,7 +541,7 @@ static func _register_default_items() -> void:
 		"capacitor_shield",
 		"Escudo Condensador",
 		"Almacena energía de impacto en celdas de vidrio.",
-		"shield",
+		"capacitor_shield",
 		GameEnums.WeaponHandedness.OFFHAND_ONLY,
 		GameEnums.EquipSlot.OFF_HAND,
 		0.0, 0.0, 1.0, 18.0,
@@ -558,7 +559,7 @@ static func _register_default_items() -> void:
 		"vanguard_vest",
 		"Jubón de Vanguardia",
 		"Cuero reforzado para resistir el clima húmedo de Petrichor.",
-		"chest",
+		"vanguard_vest",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.CHEST,
 		18.0,
@@ -572,7 +573,7 @@ static func _register_default_items() -> void:
 		"petrichor_helm",
 		"Yelmo de Petrichor",
 		"Casco sellado contra esporas y lluvia ácida.",
-		"helm",
+		"petrichor_helm",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.HEAD,
 		11.0,
@@ -587,7 +588,7 @@ static func _register_default_items() -> void:
 		"spore_plate",
 		"Coraza de Espora",
 		"Placas endurecidas por micelio subterráneo.",
-		"chest",
+		"spore_plate",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.CHEST,
 		26.0,
@@ -603,7 +604,7 @@ static func _register_default_items() -> void:
 		"aether_grips",
 		"Guantes de Aether",
 		"Tejido conductivo que agiliza cada estocada.",
-		"gloves",
+		"aether_grips",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.HANDS,
 		7.0,
@@ -618,7 +619,7 @@ static func _register_default_items() -> void:
 		"kinetic_boots",
 		"Botas Cinéticas",
 		"Muelles ocultos impulsan cada zancada.",
-		"boots",
+		"kinetic_boots",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.FEET,
 		8.0,
@@ -632,7 +633,7 @@ static func _register_default_items() -> void:
 		"coil_helm",
 		"Casco de Bobina",
 		"Antenas diminutas estabilizan las descargas cercanas.",
-		"helm",
+		"coil_helm",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.HEAD,
 		12.0,
@@ -647,7 +648,7 @@ static func _register_default_items() -> void:
 		"void_gauntlets",
 		"Guanteletes del Vacío",
 		"Garras metálicas bañadas en bruma oscura.",
-		"gloves",
+		"void_gauntlets",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.HANDS,
 		9.0,
@@ -663,7 +664,7 @@ static func _register_default_items() -> void:
 		"strider_boots",
 		"Grebas del Errante",
 		"Botas equilibradas para terreno pantanoso.",
-		"boots",
+		"strider_boots",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.FEET,
 		9.0,
@@ -678,7 +679,7 @@ static func _register_default_items() -> void:
 		"paul_hoof_boots",
 		"Pezuña de Cabra de Paul",
 		"Nadie sabe por qué correr así funciona, pero funciona.",
-		"hoof_boots",
+		"paul_hoof_boots",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.FEET,
 		7.0,
@@ -692,7 +693,7 @@ static func _register_default_items() -> void:
 		"crit_lens_helm",
 		"Lentes del Fabricante",
 		"Las fracturas del enemigo brillan en rojo neón.",
-		"lens_helm",
+		"crit_lens_helm",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.HEAD,
 		9.0,
@@ -707,7 +708,7 @@ static func _register_default_items() -> void:
 		"tentacle_carapace",
 		"Coraza de Tentáculos",
 		"Zarcillos tibios se alimentan de cada herida infligida.",
-		"chest",
+		"tentacle_carapace",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.CHEST,
 		14.0,
@@ -722,7 +723,7 @@ static func _register_default_items() -> void:
 		"crowbar_gauntlets",
 		"Guanteletes Palanca",
 		"El primer impacto siempre duele como abrir una caja.",
-		"gloves",
+		"crowbar_gauntlets",
 		GameEnums.ItemCategory.ARMOR,
 		GameEnums.EquipSlot.HANDS,
 		10.0,
@@ -739,7 +740,7 @@ static func _register_default_items() -> void:
 		"bone_amulet",
 		"Amuleto de Hueso",
 		"Reliquia tallada que palpita con energía tenue.",
-		"amulet",
+		"bone_amulet",
 		GameEnums.ItemCategory.ACCESSORY,
 		GameEnums.EquipSlot.AMULET,
 		0.0,
@@ -756,7 +757,7 @@ static func _register_default_items() -> void:
 		"prism_amulet",
 		"Amuleto Prismático",
 		"Refracta conjuros y estática por igual.",
-		"amulet",
+		"prism_amulet",
 		GameEnums.ItemCategory.ACCESSORY,
 		GameEnums.EquipSlot.AMULET,
 		0.0,
@@ -771,7 +772,7 @@ static func _register_default_items() -> void:
 		"copper_ring",
 		"Anillo de Cobre",
 		"Sencillo y conductor; refuerza el agarre.",
-		"ring",
+		"copper_ring",
 		GameEnums.ItemCategory.ACCESSORY,
 		GameEnums.EquipSlot.RING_1,
 		0.0,
@@ -785,7 +786,7 @@ static func _register_default_items() -> void:
 		"obsidian_ring",
 		"Anillo de Obsidiana",
 		"Frío al tacto; afila el instinto letal.",
-		"ring",
+		"obsidian_ring",
 		GameEnums.ItemCategory.ACCESSORY,
 		GameEnums.EquipSlot.RING_1,
 		0.0,
@@ -801,7 +802,7 @@ static func _register_default_items() -> void:
 		"ukulele_relic",
 		"Ukelele de Tormenta",
 		"...y su música fue eléctrica.",
-		"relic",
+		"ukulele_relic",
 		GameEnums.ItemCategory.ACCESSORY,
 		GameEnums.EquipSlot.RELIC,
 		0.0,
@@ -817,7 +818,7 @@ static func _register_default_items() -> void:
 		"syringe_relic",
 		"Jeringa Biomecánica",
 		"Acelera el pulso a un ritmo peligrosamente eficiente.",
-		"relic",
+		"syringe_relic",
 		GameEnums.ItemCategory.ACCESSORY,
 		GameEnums.EquipSlot.RELIC,
 		0.0,
@@ -833,7 +834,7 @@ static func _register_default_items() -> void:
 		"bustling_fungus_amulet",
 		"Hongo Bullicioso",
 		"Exhala esporas curativas cuando te quedas quieto.",
-		"mushroom_amulet",
+		"bustling_fungus_amulet",
 		GameEnums.ItemCategory.ACCESSORY,
 		GameEnums.EquipSlot.AMULET,
 		0.0,
@@ -848,7 +849,7 @@ static func _register_default_items() -> void:
 		"hook_ring",
 		"Anillo Gancho Sensible",
 		"Siente tus errores y dispara chispas extra por compasión.",
-		"ring",
+		"hook_ring",
 		GameEnums.ItemCategory.ACCESSORY,
 		GameEnums.EquipSlot.RING_1,
 		0.0,
@@ -864,7 +865,7 @@ static func _register_default_items() -> void:
 		"wisp_jar_relic",
 		"Fuego Fatuo en Tarro",
 		"Una chispa enojada que susurra hechizos cruzados.",
-		"wisp_relic",
+		"wisp_jar_relic",
 		GameEnums.ItemCategory.ACCESSORY,
 		GameEnums.EquipSlot.RELIC,
 		0.0,
@@ -881,7 +882,7 @@ static func _register_default_items() -> void:
 		"shaped_glass_amulet",
 		"Amuleto de Cristal Frágil",
 		"Multiplica tu letalidad... a costa de tu fragilidad.",
-		"amulet",
+		"shaped_glass_amulet",
 		GameEnums.ItemCategory.ACCESSORY,
 		GameEnums.EquipSlot.AMULET,
 		0.0,
@@ -898,6 +899,7 @@ static func _register_default_items() -> void:
 	p_hp.category = GameEnums.ItemCategory.CONSUMABLE
 	p_hp.max_stack = 20
 	p_hp.heal_hp = 65.0
+	p_hp.drop_weight = 9.0
 	_register(p_hp)
 
 	var p_mana: ItemData = ItemData.new()
@@ -908,6 +910,7 @@ static func _register_default_items() -> void:
 	p_mana.category = GameEnums.ItemCategory.CONSUMABLE
 	p_mana.max_stack = 20
 	p_mana.restore_mana = 45.0
+	p_mana.drop_weight = 5.0
 	_register(p_mana)
 
 	# --- Materiales ---
@@ -919,6 +922,9 @@ static func _register_default_items() -> void:
 	shard.category = GameEnums.ItemCategory.MATERIAL
 	shard.max_stack = 99
 	_register(shard)
+
+	for extra: ItemData in ItemCatalogExtra.build():
+		_register(extra)
 
 
 static func get_item_data(id: String) -> ItemData:
@@ -951,7 +957,37 @@ static func get_equippable_pool() -> Array[ItemData]:
 	return list
 
 
+## Consumibles que pueden aparecer como botín o en la tienda, con su drop_weight.
+static func get_consumable_pool() -> Array[ItemData]:
+	_ensure_initialized()
+	var list: Array[ItemData] = []
+	for key: Variant in _items.keys():
+		var item: ItemData = _items[key] as ItemData
+		if item.category == GameEnums.ItemCategory.CONSUMABLE:
+			list.append(item)
+	return list
+
+
+## Tier de zona a partir del cual cae cada único; los que no están aquí salen desde el primero.
+## Ordenados por lo que mejoran a un personaje de su nivel (tests/tools/balance_sim.gd).
+const UNIQUE_MIN_TIER: Dictionary = {
+	"tuna_1h": 2, "teddy_relic": 2, "petrichor_helm": 2, "ukulele_relic": 2, "cleaver_1h": 2,
+	"bone_whip_1h": 2, "solar_mace_1h": 2, "star_orb_1h": 2, "jet_boots": 2, "grim_scythe_2h": 2,
+	"bear_pelt": 3, "hourglass_relic": 3, "void_dagger_1h": 3, "paladin_plate": 3, "war_axe_orc_2h": 3, "serpent_ring": 3,
+	"shuriken_pouch_1h": 4, "prism_amulet": 4, "claws_1h": 4,
+}
+
+
 static func get_unique_templates() -> Array[Dictionary]:
+	if _unique_templates.is_empty():
+		_unique_templates = _build_unique_templates()
+		_unique_templates.append_array(ItemCatalogExtra.unique_templates())
+		for t: Dictionary in _unique_templates:
+			t["min_tier"] = int(UNIQUE_MIN_TIER.get(t["base_id"], 1))
+	return _unique_templates
+
+
+static func _build_unique_templates() -> Array[Dictionary]:
 	var templates: Array[Dictionary] = []
 
 	var b1: StatBlock = StatBlock.new()

@@ -5,6 +5,15 @@ const MAP_WIDTH: float = 140.0
 const MAP_HEIGHT: float = 110.0
 const HEADER_HEIGHT: float = 14.0
 const REDRAW_INTERVAL: float = 0.08
+## Mapa grande: segunda pulsación de Tab. Cabe por encima del HUD (273 px).
+const LARGE_SIZE: Vector2 = Vector2(312.0, 254.0)
+const LARGE_POS: Vector2 = Vector2(164.0, 12.0)
+
+const WALL_COL: Color = Color(0.68, 0.64, 0.56, 0.80)
+const PATH_COL: Color = Color(0.46, 0.39, 0.30, 0.70)
+const ACCENT_COL: Color = Color(0.26, 0.96, 0.90, 0.72)
+const FLOOR_COL: Color = Color(0.22, 0.25, 0.34, 0.60)
+const GAP_COL: Color = Color(0.10, 0.20, 0.32, 0.55)
 
 var zone_ref: ZoneData = null
 var player_ref: Node2D = null
@@ -12,6 +21,13 @@ var player_ref: Node2D = null
 var _timer: float = 0.0
 var _pulse: float = 0.0
 var _title_label: Label
+var _large: bool = false
+var _corner_pos: Vector2 = Vector2.ZERO
+# Un píxel por casilla explorada; solo se repinta el entorno del jugador cuando descubre algo
+var _map_img: Image = null
+var _map_tex: ImageTexture = null
+var _map_zone: ZoneData = null
+var _map_version: int = -1
 
 
 func _ready() -> void:
@@ -33,7 +49,36 @@ func _ready() -> void:
 	_title_label.text = "Mapa"
 	add_child(_title_label)
 
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, UiTheme.TESLA_CYAN)
+
+
+## Tab: oculto, esquina, grande, oculto.
+func cycle() -> void:
+	if not visible:
+		_corner_pos = position
+		_set_large(false)
+		visible = true
+	elif not _large:
+		_set_large(true)
+	else:
+		_set_large(false)
+		visible = false
+
+
+func is_large() -> bool:
+	return _large
+
+
+func _set_large(on: bool) -> void:
+	if on == _large:
+		return
+	_large = on
+	custom_minimum_size = LARGE_SIZE if on else Vector2(MAP_WIDTH, MAP_HEIGHT)
+	size = custom_minimum_size
+	position = LARGE_POS if on else _corner_pos
+	_title_label.size.x = size.x - 12.0
+	queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -73,74 +118,57 @@ func _draw() -> void:
 		return
 
 	var inner := Rect2(4.0, HEADER_HEIGHT + 3.0, size.x - 8.0, size.y - HEADER_HEIGHT - 8.0)
-	var fit_x: int = int(floor(inner.size.x / float(zw)))
-	var fit_y: int = int(floor(inner.size.y / float(zh)))
-	var cell: int = clampi(mini(fit_x, fit_y), 2, 4)
+	var fit: float = minf(inner.size.x / float(zw), inner.size.y / float(zh))
+	var cell: int = clampi(floori(fit), 2, 5 if _large else 4)
 
 	var player_tile := Vector2i(int(zw * 0.5), int(zh * 0.5))
 	var has_player: bool = (player_ref != null and is_instance_valid(player_ref))
 	if has_player:
 		player_tile = zone_ref.world_to_tile(player_ref.global_position)
 
-	var origin_x: float = inner.position.x + floor((inner.size.x - float(zw * cell)) * 0.5)
-	var origin_y: float = inner.position.y + floor((inner.size.y - float(zh * cell)) * 0.5)
+	# Centrado en el jugador sin enseñar más allá del borde del mapa
+	var origin_x: float = _scroll_origin(inner.position.x, inner.size.x, zw, cell, player_tile.x)
+	var origin_y: float = _scroll_origin(inner.position.y, inner.size.y, zh, cell, player_tile.y)
 
-	if zw * cell > int(inner.size.x):
-		origin_x = inner.position.x + floor(inner.size.x * 0.5) - float(player_tile.x * cell)
-	if zh * cell > int(inner.size.y):
-		origin_y = inner.position.y + floor(inner.size.y * 0.5) - float(player_tile.y * cell)
+	_refresh_map(player_tile)
+	var shown: Rect2 = inner.intersection(Rect2(origin_x, origin_y, float(zw * cell), float(zh * cell)))
+	draw_texture_rect_region(_map_tex, shown, Rect2((shown.position - Vector2(origin_x, origin_y)) / float(cell), shown.size / float(cell)))
 
-	var wall_col := Color(0.68, 0.64, 0.56, 0.80)
-	var path_col := Color(0.46, 0.39, 0.30, 0.56)
-	var accent_col := Color(0.26, 0.96, 0.90, 0.72)
-	var floor_col := Color(0.22, 0.25, 0.34, 0.44)
-
-	for ty: int in range(zh):
-		var py: float = origin_y + float(ty * cell)
-		if py + float(cell) < inner.position.y or py >= inner.end.y:
-			continue
-		for tx: int in range(zw):
-			if not zone_ref.is_explored(tx, ty):
-				continue
-			var px: float = origin_x + float(tx * cell)
-			if px + float(cell) < inner.position.x or px >= inner.end.x:
-				continue
-			var tile_val: int = zone_ref.get_tile(tx, ty)
-			var col: Color = _classify_tile_color(tile_val, wall_col, path_col, accent_col, floor_col)
-			if col.a > 0.0:
-				draw_rect(Rect2(px, py, float(cell), float(cell)), col, true)
+	# Cofres vistos y sin abrir (dorado)
+	for ch: Vector2i in zone_ref.chests:
+		if zone_ref.is_explored(ch.x, ch.y) and not GameState.opened_chests.has(zone_ref.chest_key(ch)):
+			var cp := _tile_center(origin_x, origin_y, ch, cell)
+			if inner.has_point(cp):
+				draw_rect(Rect2(cp.x - 1.5, cp.y - 1.5, 3.0, 3.0), Color("#FFD94A"), true)
 
 	# Portals (Void Violet dot)
 	for portal_var in zone_ref.portals:
 		var ptile: Vector2i = _extract_tile(portal_var)
 		if ptile.x < 0 or ptile.y < 0:
 			continue
-		var pp := _tile_center(origin_x, origin_y, ptile, cell)
-		if inner.grow(2.0).has_point(pp):
-			draw_rect(Rect2(pp.x - 2.0, pp.y - 2.0, 5.0, 5.0), Color(0.10, 0.04, 0.16, 0.9), true)
-			draw_rect(Rect2(pp.x - 1.0, pp.y - 1.0, 3.0, 3.0), UiTheme.VOID_VIOLET, true)
+		var pp := _pinned(_tile_center(origin_x, origin_y, ptile, cell), inner)
+		draw_rect(Rect2(pp.x - 2.0, pp.y - 2.0, 5.0, 5.0), Color(0.10, 0.04, 0.16, 0.9), true)
+		draw_rect(Rect2(pp.x - 1.0, pp.y - 1.0, 3.0, 3.0), UiTheme.VOID_VIOLET, true)
 
 	# Waypoint (Tesla Cyan diamond)
 	var wp_tile: Vector2i = zone_ref.waypoint_tile
 	if wp_tile.x >= 0 and wp_tile.y >= 0:
-		var wp_pos := _tile_center(origin_x, origin_y, wp_tile, cell)
-		if inner.grow(2.0).has_point(wp_pos):
-			var pts := PackedVector2Array([
-				wp_pos + Vector2(0.0, -3.5),
-				wp_pos + Vector2(3.5, 0.0),
-				wp_pos + Vector2(0.0, 3.5),
-				wp_pos + Vector2(-3.5, 0.0),
-			])
-			draw_colored_polygon(pts, UiTheme.TESLA_CYAN)
+		var wp_pos := _pinned(_tile_center(origin_x, origin_y, wp_tile, cell), inner)
+		var pts := PackedVector2Array([
+			wp_pos + Vector2(0.0, -3.5),
+			wp_pos + Vector2(3.5, 0.0),
+			wp_pos + Vector2(0.0, 3.5),
+			wp_pos + Vector2(-3.5, 0.0),
+		])
+		draw_colored_polygon(pts, UiTheme.TESLA_CYAN)
 
 	# Boss arena marker (Crimson cross)
 	var boss_tile: Vector2i = zone_ref.boss_spawn
 	if boss_tile.x >= 0 and boss_tile.y >= 0:
-		var bp := _tile_center(origin_x, origin_y, boss_tile, cell)
-		if inner.grow(2.0).has_point(bp):
-			draw_rect(Rect2(bp.x - 3.0, bp.y - 3.0, 6.0, 6.0), Color(0.79, 0.20, 0.27, 0.40), true)
-			draw_line(bp + Vector2(-2.5, -2.5), bp + Vector2(2.5, 2.5), Color("#FF4C5E"), 1.0)
-			draw_line(bp + Vector2(-2.5, 2.5), bp + Vector2(2.5, -2.5), Color("#FF4C5E"), 1.0)
+		var bp := _pinned(_tile_center(origin_x, origin_y, boss_tile, cell), inner)
+		draw_rect(Rect2(bp.x - 3.0, bp.y - 3.0, 6.0, 6.0), Color(0.79, 0.20, 0.27, 0.40), true)
+		draw_line(bp + Vector2(-2.5, -2.5), bp + Vector2(2.5, 2.5), Color("#FF4C5E"), 1.0)
+		draw_line(bp + Vector2(-2.5, 2.5), bp + Vector2(2.5, -2.5), Color("#FF4C5E"), 1.0)
 
 	# Player marker (gold pulsing beacon)
 	if has_player:
@@ -161,20 +189,53 @@ func _get_zone_height() -> int:
 	return zone_ref.height if zone_ref != null else 0
 
 
-func _classify_tile_color(tile_val: int, wall_col: Color, path_col: Color, accent_col: Color, floor_col: Color) -> Color:
+func _scroll_origin(from: float, span: float, tiles: int, cell: int, focus: int) -> float:
+	var total: float = float(tiles * cell)
+	if total <= span:
+		return from + floorf((span - total) * 0.5)
+	return from + clampf(floorf(span * 0.5) - float(focus * cell), floorf(span - total), 0.0)
+
+
+## Lo que queda fuera del recuadro se pega al borde: así siempre se sabe hacia dónde está.
+func _pinned(p: Vector2, inner: Rect2) -> Vector2:
+	return Vector2(clampf(p.x, inner.position.x + 3.0, inner.end.x - 3.0), clampf(p.y, inner.position.y + 3.0, inner.end.y - 3.0))
+
+
+func _refresh_map(player_tile: Vector2i) -> void:
+	var full: bool = _map_zone != zone_ref or _map_tex == null
+	if not full and _map_version == zone_ref.explored_version:
+		return
+	# Si se exploró con el mapa cerrado no basta con el entorno del jugador
+	var area := Rect2i(0, 0, zone_ref.width, zone_ref.height)
+	if not full and zone_ref.explored_version - _map_version < 60:
+		area = area.intersection(Rect2i(player_tile - Vector2i(12, 12), Vector2i(25, 25)))
+	if full:
+		_map_zone = zone_ref
+		_map_img = Image.create_empty(zone_ref.width, zone_ref.height, false, Image.FORMAT_RGBA8)
+	_map_version = zone_ref.explored_version
+	for ty: int in range(area.position.y, area.end.y):
+		for tx: int in range(area.position.x, area.end.x):
+			if zone_ref.is_explored(tx, ty):
+				_map_img.set_pixel(tx, ty, _tile_color(zone_ref.get_tile(tx, ty)))
+	if full:
+		_map_tex = ImageTexture.create_from_image(_map_img)
+	else:
+		_map_tex.update(_map_img)
+
+
+func _tile_color(tile_val: int) -> Color:
 	match tile_val:
-		ZoneData.TileType.VOID:
-			return Color(0.0, 0.0, 0.0, 0.0)
 		ZoneData.TileType.FLOOR:
-			return floor_col
+			return FLOOR_COL
 		ZoneData.TileType.PATH:
-			return path_col
+			return PATH_COL
 		ZoneData.TileType.WALL:
-			return wall_col
+			return WALL_COL
 		ZoneData.TileType.ACCENT:
-			return accent_col
-		_:
-			return Color(0.0, 0.0, 0.0, 0.0)
+			return ACCENT_COL
+		ZoneData.TileType.GAP:
+			return GAP_COL
+	return Color(0.0, 0.0, 0.0, 0.0)
 
 
 func _tile_center(ox: float, oy: float, tile: Vector2i, cell: int) -> Vector2:

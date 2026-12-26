@@ -4,6 +4,27 @@ extends CharacterBody2D
 signal died(enemy: Enemy, world_pos: Vector2)
 
 const PROJECTILE_SCENE: PackedScene = preload("res://src/entities/projectile.tscn")
+const SPAWN_TIME: float = 0.42
+const HURT_TIME: float = 0.18
+## El mordisco del reptador no tiene aviso propio: se agazapa mientras termina su recarga.
+const BITE_TELL: float = 0.30
+const BAR_Y: Dictionary = {"spore_crawler": -26.0, "void_acolyte": -28.0, "coil_drone": -29.0, "volt_leech": -26.0, "bone_sentinel": -38.0}
+
+## Sanguijuela: aviso, vuelo y cuánto se queda varada tras caer.
+const LEECH_WINDUP: float = 0.46
+const LEECH_AIR: float = 0.40
+const LEECH_FLOP: float = 0.95
+const LEECH_RANGE: float = 84.0
+const LEECH_RADIUS: float = 22.0
+## Centinela: aviso del mazazo, alcance, y ventana en la que queda sin guardia.
+const SENTINEL_WINDUP: float = 0.62
+const SENTINEL_REACH: float = 40.0
+const SENTINEL_SPREAD: float = 0.95
+const SENTINEL_OPEN: float = 1.35
+const SENTINEL_TURN: float = 1.7
+const GUARD_ARC: float = 1.05
+const GUARD_MULT: float = 0.25
+const OPEN_MULT: float = 1.25
 
 var enemy_type: String = "spore_crawler"
 var is_champion: bool = false
@@ -24,9 +45,25 @@ var _flash_timer: float = 0.0
 var _knockback: Vector2 = Vector2.ZERO
 var _orbit_sign: float = 1.0
 var _anim_time: float = 0.0
+var _walk_phase: float = 0.0
+var _windup_total: float = 0.3
 var _action_anim_timer: float = 0.0
-var _action_anim_name: String = "attack"
+var _action_anim_total: float = 0.28
+var _hurt_timer: float = 0.0
+var _spawn_timer: float = 0.0
+var _bite_tell: float = 0.0
+var _squash: Vector2 = Vector2.ONE
+var _recoil: Vector2 = Vector2.ZERO
 var _dead: bool = false
+## Solo volt_leech (swim, wind, air, flop) y bone_sentinel (guard, wind, strike, open).
+var _state: String = ""
+var _state_time: float = 0.0
+var _jump_from: Vector2 = Vector2.ZERO
+var _jump_to: Vector2 = Vector2.ZERO
+var _height: float = 0.0
+var _guard_dir: Vector2 = Vector2.RIGHT
+var _block_timer: float = 0.0
+var _layer: HazardLayer = null
 var _configured: bool = false
 var _status_drawn: bool = false
 var _has_texture: bool = false
@@ -34,9 +71,7 @@ var status: StatusEffects = StatusEffects.new(self)
 
 var _sprite: Sprite2D = null
 var _collision: CollisionShape2D = null
-var _frames_idle: Array[Texture2D] = []
-var _frames_walk: Array[Texture2D] = []
-var _frames_action: Array[Texture2D] = []
+var _anims: Dictionary = {}
 
 
 func _ready() -> void:
@@ -44,12 +79,16 @@ func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 1
 	_orbit_sign = -1.0 if randf() < 0.5 else 1.0
-	_anim_time = randf_range(0.0, TAU)
+	# Desfase propio: un grupo no respira ni pisa a la vez
+	_anim_time = randf_range(0.0, 10.0)
+	_walk_phase = randf()
+	_spawn_timer = SPAWN_TIME + randf_range(0.0, 0.18)
 	_ensure_nodes()
 	if not _configured:
 		setup(enemy_type, enemy_level, is_champion)
 	else:
 		_apply_visuals()
+	_sprite.modulate.a = 0.0
 
 
 func setup(p_type: String, p_level: int = 1, p_champion: bool = false) -> void:
@@ -80,6 +119,22 @@ func setup(p_type: String, p_level: int = 1, p_champion: bool = false) -> void:
 			xp_reward = 30 + enemy_level * 8
 			_aggro_range = 170.0
 			_attack_cooldown = 1.65
+		"volt_leech":
+			max_hp = 30.0 + lvl * 11.0
+			move_speed = 72.0
+			attack_damage = 10.0 + lvl * 3.4
+			attack_type = GameEnums.DamageType.BIZARRE_TECH
+			xp_reward = 30 + enemy_level * 8
+			_aggro_range = 160.0
+			_attack_cooldown = 1.9
+		"bone_sentinel":
+			max_hp = 60.0 + lvl * 20.0
+			move_speed = 31.0
+			attack_damage = 12.0 + lvl * 4.0
+			attack_type = GameEnums.DamageType.PHYSICAL
+			xp_reward = 42 + enemy_level * 10
+			_aggro_range = 155.0
+			_attack_cooldown = 1.5
 		_:
 			enemy_type = "spore_crawler"
 			max_hp = 38.0 + lvl * 14.0
@@ -94,6 +149,12 @@ func setup(p_type: String, p_level: int = 1, p_champion: bool = false) -> void:
 		max_hp *= 2.2
 		attack_damage *= 1.3
 		xp_reward = int(round(float(xp_reward) * 2.4))
+
+	_state = {"volt_leech": "swim", "bone_sentinel": "guard"}.get(enemy_type, "")
+	_state_time = 0.0
+	_height = 0.0
+	if _layer != null:
+		_layer.clear()
 
 	hp = max_hp
 	_attack_timer = randf_range(0.25, 0.8)
@@ -118,61 +179,94 @@ func _ensure_nodes() -> void:
 		add_child(_collision)
 
 
-func _load_anim_frames(anim_name: String) -> Array[Texture2D]:
-	var result: Array[Texture2D] = []
-	var raw: Array = PixelArtFactory.get_animation_frames(enemy_type, anim_name)
-	for f: Variant in raw:
-		if f is Texture2D:
-			result.append(f as Texture2D)
-	return result
-
-
 func _apply_visuals() -> void:
 	if _sprite == null:
 		return
-	_action_anim_name = "cast" if enemy_type == "void_acolyte" else "attack"
-	_frames_idle = _load_anim_frames("idle")
-	_frames_walk = _load_anim_frames("walk")
-	_frames_action = _load_anim_frames(_action_anim_name)
+	_anims.clear()
+	# La muerte la dibuja DeathFx; se deja lista aquí para no construirla en pleno combate.
+	for anim: String in CreatureArt.anims_of(enemy_type):
+		_anims["act" if anim == "cast" or anim == "attack" else anim] = PixelArtFactory.get_animation_frames(enemy_type, anim)
 
-	if _frames_idle.is_empty():
-		var fallback: Texture2D = PixelArtFactory.get_sprite(enemy_type)
-		if fallback != null:
-			_frames_idle.append(fallback)
-	if _frames_walk.is_empty():
-		_frames_walk = _frames_idle.duplicate()
-	if _frames_action.is_empty():
-		_frames_action = _frames_idle.duplicate()
-
-	_has_texture = not _frames_idle.is_empty()
+	_has_texture = not (_anims["idle"] as Array).is_empty()
 	if _has_texture:
-		var tex: Texture2D = _frames_idle[0]
-		_sprite.texture = tex
-		_sprite.position = Vector2(0.0, -float(tex.get_height()) * 0.5 + 2.0)
-	if is_champion:
-		scale = Vector2(1.18, 1.18)
-		_sprite.modulate = Color(0.75, 0.90, 1.18, 1.0)
-	else:
-		scale = Vector2.ONE
-		_sprite.modulate = Color.WHITE
+		_show_frame("idle", 0)
+	scale = Vector2(1.18, 1.18) if is_champion else Vector2.ONE
+	_sprite.modulate = _base_tint()
 	queue_redraw()
 
 
-func _update_animation(moving: bool, acting: bool) -> void:
+func _base_tint() -> Color:
+	return Color(0.75, 0.90, 1.18, 1.0) if is_champion else Color.WHITE
+
+
+func _show_frame(anim: String, idx: int) -> void:
+	var frames: Array = _anims[anim] as Array
+	var tex: Texture2D = frames[clampi(idx, 0, frames.size() - 1)] as Texture2D
+	if _sprite.texture != tex:
+		_sprite.texture = tex
+		# Pivote en los pies: el aplastado y el giro no despegan a la criatura del suelo
+		_sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5 + 2.0)
+
+
+func _animate(delta: float, move_ratio: float) -> void:
 	if _sprite == null or not _has_texture:
 		return
-	var frames: Array[Texture2D] = _frames_idle
-	var fps: float = 4.5
-	if acting and not _frames_action.is_empty():
-		frames = _frames_action
-		fps = 10.0
-	elif moving and not _frames_walk.is_empty():
-		frames = _frames_walk
-		fps = 8.0
-	if frames.is_empty():
-		return
-	var idx: int = int(floor(_anim_time * fps)) % frames.size()
-	_sprite.texture = frames[idx]
+	_hurt_timer = maxf(0.0, _hurt_timer - delta)
+	_spawn_timer = maxf(0.0, _spawn_timer - delta)
+	_walk_phase = fposmod(_walk_phase + delta * CreatureArt.loop_fps(enemy_type, true) / 8.0 * move_ratio, 1.0)
+
+	if _state != "":
+		_show_state_frame(move_ratio)
+	elif _windup_timer > 0.0:
+		_show_frame("act", CreatureArt.windup_frame(1.0 - _windup_timer / _windup_total))
+	elif _action_anim_timer > 0.0:
+		_show_frame("act", CreatureArt.release_frame(1.0 - _action_anim_timer / _action_anim_total))
+	elif _hurt_timer > 0.0:
+		_show_frame("hurt", 0 if _hurt_timer > HURT_TIME * 0.5 else 1)
+	elif _bite_tell > 0.0:
+		_show_frame("act", CreatureArt.windup_frame(_bite_tell))
+	elif move_ratio > 0.05:
+		_show_frame("walk", int(_walk_phase * 8.0))
+	else:
+		_show_frame("idle", int(_anim_time * CreatureArt.loop_fps(enemy_type, false)) % 8)
+
+	_squash = _squash.lerp(Vector2.ONE, clampf(delta * 13.0, 0.0, 1.0))
+	_recoil = _recoil.move_toward(Vector2.ZERO, delta * 38.0)
+	var pop := Vector2.ONE
+	if _spawn_timer > 0.0:
+		var t: float = clampf(1.0 - _spawn_timer / SPAWN_TIME, 0.0, 1.0)
+		pop = Vector2(1.0 + sin(t * PI) * 0.22, sin(t * PI * 0.62) / sin(PI * 0.62))
+		_sprite.modulate.a = minf(1.0, t * 2.5)
+	elif _sprite.modulate.a < 1.0:
+		_sprite.modulate.a = 1.0
+	_sprite.scale = _squash * pop
+	_sprite.rotation = lerpf(_sprite.rotation, clampf(velocity.x / 60.0, -1.0, 1.0) * 0.07, clampf(delta * 8.0, 0.0, 1.0))
+	_sprite.position = _recoil - Vector2(0.0, _height)
+	if enemy_type == "coil_drone":
+		_sprite.position.y -= 3.0 + sin(_anim_time * 3.0) * 1.6
+
+
+func _show_state_frame(move_ratio: float) -> void:
+	match _state:
+		"wind":
+			_show_frame("act", CreatureArt.windup_frame(1.0 - _state_time / _windup_total))
+		"air":
+			_show_frame("act", 3 + mini(2, int((1.0 - _state_time / LEECH_AIR) * 3.0)))
+		"strike":
+			_show_frame("act", 3 if _state_time > 0.12 else 4)
+		"flop", "open":
+			_show_frame("open", int(_anim_time * 10.0) % 8)
+		_:
+			if _block_timer > 0.0:
+				_show_frame("block", 0 if _block_timer > 0.09 else 1)
+			elif _hurt_timer > 0.0:
+				_show_frame("hurt", 0 if _hurt_timer > HURT_TIME * 0.5 else 1)
+			elif _state == "swim":
+				_show_frame("swim", int(_anim_time * CreatureArt.loop_fps(enemy_type, move_ratio > 0.05)) % 8)
+			elif move_ratio > 0.05:
+				_show_frame("walk", int(_walk_phase * 8.0))
+			else:
+				_show_frame("idle", int(_anim_time * CreatureArt.loop_fps(enemy_type, false)) % 8)
 
 
 func apply_knockback(impulse: Vector2) -> void:
@@ -182,7 +276,18 @@ func apply_knockback(impulse: Vector2) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 7.0, Color(0.0, 0.0, 0.0, 0.36))
+	if _state != "swim":
+		draw_circle(Vector2.ZERO, 7.0 - _height * 0.08, Color(0.0, 0.0, 0.0, 0.36))
+	else:
+		# Ondas sobre su lomo: lo único que la delata
+		for i: int in range(2):
+			var w: float = fposmod(_anim_time * 0.9 + float(i) * 0.5, 1.0)
+			draw_arc(Vector2.ZERO, 5.0 + w * 12.0, 0.0, TAU, 20, Color(0.75, 0.95, 0.90, 0.45 * (1.0 - w)), 1.4)
+	if enemy_type == "bone_sentinel" and (_state == "guard" or _state == "wind"):
+		# De qué lado para los golpes
+		var ga: float = _guard_dir.angle()
+		draw_arc(Vector2.ZERO, 17.0, ga - GUARD_ARC, ga + GUARD_ARC, 14, Color(0.05, 0.03, 0.08, 0.6), 5.0)
+		draw_arc(Vector2.ZERO, 17.0, ga - GUARD_ARC, ga + GUARD_ARC, 14, Color.WHITE if _block_timer > 0.0 else Color("#dca646"), 2.6)
 	if is_champion:
 		var pulse: float = 0.28 + 0.14 * sin(_anim_time * 4.5)
 		draw_circle(Vector2.ZERO, 10.5, Color(0.32, 0.65, 1.0, pulse))
@@ -201,13 +306,13 @@ func _draw() -> void:
 	if hp < max_hp or is_champion:
 		var bar_w: float = 20.0 if is_champion else 16.0
 		var bar_h: float = 3.0
-		var top_y: float = -20.0
+		var top_y: float = float(BAR_Y.get(enemy_type, -24.0))
 		draw_rect(Rect2(Vector2(-bar_w * 0.5 - 1.0, top_y - 1.0), Vector2(bar_w + 2.0, bar_h + 2.0)), Color(0.04, 0.03, 0.06, 0.9))
 		var ratio: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
 		var fill_col: Color = Color("#4DA3FF") if is_champion else Color("#E84855")
 		draw_rect(Rect2(Vector2(-bar_w * 0.5, top_y), Vector2(bar_w * ratio, bar_h)), fill_col)
 	if status.any_active():
-		status.draw_on(self, -20.0, 8.0, _anim_time)
+		status.draw_on(self, float(BAR_Y.get(enemy_type, -24.0)), 8.0, _anim_time)
 
 
 func _physics_process(delta: float) -> void:
@@ -239,29 +344,31 @@ func _physics_process(delta: float) -> void:
 		if _sprite != null:
 			if _flash_timer > 0.0:
 				_sprite.modulate = Color(2.5, 2.5, 2.5, 1.0)
-			elif _windup_timer > 0.0:
-				_sprite.modulate = Color(1.5, 0.8, 1.8, 1.0) if enemy_type == "void_acolyte" else Color(0.8, 1.8, 2.0, 1.0)
-			elif is_champion:
-				_sprite.modulate = Color(0.75, 0.90, 1.18, 1.0)
 			else:
-				_sprite.modulate = Color.WHITE
+				_sprite.modulate = _base_tint()
 
 	_attack_timer = maxf(0.0, _attack_timer - delta)
+	if _state != "":
+		_state_step(delta, time_scale)
+		return
 	if _action_anim_timer > 0.0:
 		_action_anim_timer = maxf(0.0, _action_anim_timer - delta)
 
 	if _windup_timer > 0.0:
 		_windup_timer -= delta
 		if _sprite != null and _flash_timer <= 0.0:
-			_sprite.modulate = Color(1.6, 0.75, 2.0, 1.0) if enemy_type == "void_acolyte" else Color(0.7, 2.0, 2.0, 1.0)
-		_update_animation(false, true)
+			# El destello crece con la carga: se lee cuánto falta para el disparo
+			var hot: Color = Color(1.6, 0.75, 2.0, 1.0) if enemy_type == "void_acolyte" else Color(0.7, 2.0, 2.0, 1.0)
+			_sprite.modulate = _base_tint().lerp(hot, clampf(1.15 - _windup_timer / _windup_total, 0.0, 1.0))
+		_animate(delta, 0.0)
 		velocity = _knockback
 		move_and_slide()
 		if _windup_timer <= 0.0:
 			_fire_projectile(_pending_shot_dir)
-			_action_anim_timer = 0.22
+			_start_release(0.34)
+			_recoil = -_pending_shot_dir * 3.5
 			if _sprite != null:
-				_sprite.modulate = Color(0.75, 0.90, 1.18, 1.0) if is_champion else Color.WHITE
+				_sprite.modulate = _base_tint()
 		queue_redraw()
 		return
 
@@ -269,6 +376,7 @@ func _physics_process(delta: float) -> void:
 	if player_node == null:
 		velocity = _knockback
 		move_and_slide()
+		_animate(delta, 0.0)
 		return
 
 	var to_player: Vector2 = player_node.global_position - global_position
@@ -279,15 +387,18 @@ func _physics_process(delta: float) -> void:
 		_sprite.flip_h = dir.x < 0.0
 
 	var move_dir: Vector2 = Vector2.ZERO
+	_bite_tell = 0.0
 	var player_hidden: bool = player_node.has_method("is_stealthed") and bool(player_node.call("is_stealthed"))
 	if dist <= _aggro_range and not player_hidden:
 		match enemy_type:
 			"spore_crawler":
 				if dist > 15.0:
 					move_dir = dir
+				if dist <= 30.0 and _attack_timer < BITE_TELL:
+					_bite_tell = 1.0 - _attack_timer / BITE_TELL
 				if dist <= 22.0 and _attack_timer <= 0.0:
 					_attack_timer = _attack_cooldown
-					_action_anim_timer = 0.28
+					_start_release(0.36)
 					_knockback += dir * 48.0
 					if player_node.has_method("receive_damage"):
 						player_node.call("receive_damage", attack_damage, attack_type)
@@ -303,6 +414,7 @@ func _physics_process(delta: float) -> void:
 				if dist <= 150.0 and _attack_timer <= 0.0:
 					_attack_timer = _attack_cooldown
 					_windup_timer = 0.30
+					_windup_total = 0.30
 					_pending_shot_dir = dir
 			"coil_drone":
 				var tangent: Vector2 = Vector2(-dir.y, dir.x) * _orbit_sign
@@ -315,21 +427,165 @@ func _physics_process(delta: float) -> void:
 				if dist <= 158.0 and _attack_timer <= 0.0:
 					_attack_timer = _attack_cooldown
 					_windup_timer = 0.18
+					_windup_total = 0.18
 					_pending_shot_dir = dir
-
-	var is_moving: bool = move_dir.length_squared() > 0.01
-	_update_animation(is_moving, _action_anim_timer > 0.0)
-	var bob_y: float = sin(_anim_time * 7.0) * 1.2 if is_moving else 0.0
-	if _sprite != null:
-		var base_y: float = -float(_sprite.texture.get_height()) * 0.5 + 2.0 if _sprite.texture != null else -7.0
-		if enemy_type == "coil_drone":
-			base_y -= 2.5 + sin(_anim_time * 5.0) * 1.5
-		_sprite.position.y = base_y + bob_y
 
 	velocity = move_dir * move_speed * time_scale + _knockback
 	move_and_slide()
+	_animate(delta, move_dir.length())
 	if is_champion:
 		queue_redraw()
+
+
+# --- Sanguijuela y centinela -------------------------------------------------------
+
+func _tell(at: Vector2, radius: float, fuse: float, color: Color, extra: Dictionary) -> void:
+	if _layer == null:
+		_layer = HazardLayer.new()
+		add_child(_layer)
+	_layer.add(at, radius, fuse, attack_damage, attack_type, color, extra)
+
+
+func _enter(state: String, duration: float) -> void:
+	_state = state
+	_state_time = duration
+
+
+# Todo su reloj (aviso incluido) corre con el mismo delta: ralentizados avisan más despacio y
+# congelados se quedan a medias, pero el golpe siempre cae cuando lo dice el suelo.
+func _state_step(delta: float, time_scale: float) -> void:
+	_state_time = maxf(0.0, _state_time - delta)
+	_block_timer = maxf(0.0, _block_timer - delta)
+	var player_node: Node2D = get_tree().get_first_node_in_group("player") as Node2D
+	if _layer != null:
+		for h: Dictionary in _layer.advance(delta, player_node):
+			var wr: Node = get_tree().get_first_node_in_group("world_root")
+			if wr != null and wr.has_method("add_shake"):
+				wr.call("add_shake", 1.6)
+			SoundManager.play_sfx("tesla_zap" if enemy_type == "volt_leech" else "slam", 0.12, -10.0)
+	var to_player: Vector2 = player_node.global_position - global_position if player_node != null else Vector2.ZERO
+	var dist: float = to_player.length() if player_node != null else INF
+	var dir: Vector2 = to_player / dist if dist > 0.001 and dist < INF else Vector2.RIGHT
+	var hunting: bool = dist <= _aggro_range and not (player_node.has_method("is_stealthed") and bool(player_node.call("is_stealthed")))
+	var move_dir: Vector2 = Vector2.ZERO
+	if enemy_type == "volt_leech":
+		move_dir = _leech_step(dir, dist, hunting, player_node)
+	else:
+		move_dir = _sentinel_step(delta, dir, dist, hunting)
+	if _state != "air":
+		velocity = move_dir * move_speed * time_scale + _knockback
+		move_and_slide()
+	_animate(delta, move_dir.length())
+	queue_redraw()
+
+
+func _leech_step(dir: Vector2, dist: float, hunting: bool, player_node: Node2D) -> Vector2:
+	match _state:
+		"wind":
+			if _state_time <= 0.0:
+				_jump_from = global_position
+				_enter("air", LEECH_AIR)
+		"air":
+			var u: float = 1.0 - _state_time / LEECH_AIR
+			global_position = _jump_from.lerp(_jump_to, u)
+			_height = sin(u * PI) * 24.0
+			_knockback = Vector2.ZERO
+			if _state_time <= 0.0:
+				_height = 0.0
+				_squash = Vector2(1.35, 0.65)
+				_enter("flop", LEECH_FLOP)
+		"flop":
+			if _state_time <= 0.0:
+				_attack_timer = _attack_cooldown
+				_enter("swim", 0.0)
+		_:
+			if absf(dir.x) > 0.1 and dist < INF:
+				_sprite.flip_h = dir.x < 0.0
+			if not hunting:
+				return Vector2.ZERO
+			if dist <= LEECH_RANGE and _attack_timer <= 0.0 and _clear_jump(player_node.global_position):
+				_jump_to = player_node.global_position
+				_windup_total = LEECH_WINDUP
+				_enter("wind", LEECH_WINDUP)
+				_tell(_jump_to, LEECH_RADIUS, LEECH_WINDUP + LEECH_AIR, Color("#FFE95A"), {"style": "volt"})
+				return Vector2.ZERO
+			# Merodea en arco hasta poder saltar
+			if dist > LEECH_RANGE * 0.8:
+				return dir
+			return (Vector2(-dir.y, dir.x) * _orbit_sign - dir * (0.5 if dist < 44.0 else 0.0)).normalized() * 0.75
+	return Vector2.ZERO
+
+
+func _clear_jump(to: Vector2) -> bool:
+	var wr: Node = get_tree().get_first_node_in_group("world_root")
+	var z: ZoneData = wr.call("get_current_zone") as ZoneData if wr != null and wr.has_method("get_current_zone") else null
+	if z == null:
+		return true
+	for i: int in range(1, 7):
+		var tile: Vector2i = z.world_to_tile(global_position.lerp(to, float(i) / 6.0))
+		if not z.is_walkable(tile.x, tile.y):
+			return false
+	return true
+
+
+func _sentinel_step(delta: float, dir: Vector2, dist: float, hunting: bool) -> Vector2:
+	_sprite.flip_h = _guard_dir.x < 0.0
+	match _state:
+		"wind":
+			if _state_time <= 0.0:
+				_squash = Vector2(1.16, 0.86)
+				_enter("strike", 0.26)
+		"strike":
+			if _state_time <= 0.0:
+				_enter("open", SENTINEL_OPEN)
+		"open":
+			if _state_time <= 0.0:
+				_attack_timer = _attack_cooldown
+				_enter("guard", 0.0)
+		_:
+			if not hunting:
+				return Vector2.ZERO
+			# Gira despacio: rodearlo es la forma de pasar el escudo
+			var turn: float = angle_difference(_guard_dir.angle(), dir.angle())
+			_guard_dir = _guard_dir.rotated(clampf(turn, -SENTINEL_TURN * delta, SENTINEL_TURN * delta))
+			if dist <= SENTINEL_REACH - 6.0 and _attack_timer <= 0.0 and absf(turn) < 0.6:
+				_windup_total = SENTINEL_WINDUP
+				_enter("wind", SENTINEL_WINDUP)
+				_tell(global_position, SENTINEL_REACH, SENTINEL_WINDUP, Color("#FFB347"), {"style": "bone", "shape": "cone", "dir": _guard_dir.angle(), "spread": SENTINEL_SPREAD})
+				_knockback = Vector2.ZERO
+				return Vector2.ZERO
+			if dist > 24.0:
+				return dir
+	return Vector2.ZERO
+
+
+## Con la guardia alta frena los golpes del jugador que llegan de frente; tras atacar, encaja más.
+func _guard_mult(source: int, hitter: Node2D) -> float:
+	if enemy_type != "bone_sentinel":
+		return 1.0
+	if _state == "open":
+		return OPEN_MULT
+	if source != PlayerPassives.SRC_DIRECT or hitter == null or _state == "strike":
+		return 1.0
+	var from: Vector2 = hitter.global_position - global_position
+	return GUARD_MULT if absf(angle_difference(_guard_dir.angle(), from.angle())) <= GUARD_ARC else 1.0
+
+
+## Se retira sin dar experiencia ni botín: lo usa su jefe al caer.
+func dismiss() -> void:
+	if _dead:
+		return
+	_dead = true
+	var wr: Node = get_tree().get_first_node_in_group("world_root")
+	if wr != null and wr.has_method("spawn_death_fx"):
+		wr.call("spawn_death_fx", enemy_type, global_position + Vector2(0.0, -6.0), GameEnums.damage_type_color(attack_type), Vector2.ZERO, false)
+	queue_free()
+
+
+func _start_release(duration: float) -> void:
+	_action_anim_total = duration
+	_action_anim_timer = duration
+	_squash = Vector2(1.16, 0.86)
 
 
 func _fire_projectile(dir: Vector2) -> void:
@@ -373,23 +629,33 @@ func _get_effects_layer() -> Node:
 func take_damage(amount: float, damage_type: int, is_crit: bool = false, source: int = PlayerPassives.SRC_DIRECT) -> float:
 	if _dead or amount <= 0.0:
 		return 0.0
+	GameState.discover_character(enemy_type)
 	var passives: PlayerPassives = PlayerPassives.of(get_tree())
 	if passives != null:
 		var hit: Dictionary = passives.modify_hit(self, amount, is_crit, source)
 		amount = float(hit["amount"])
 		is_crit = bool(hit["crit"])
-	var final_dmg: float = maxf(1.0, amount)
-	hp = maxf(0.0, hp - final_dmg)
-	_flash_timer = 0.11
-	SoundManager.play_sfx("crit" if is_crit else "hit", 0.12, -8.5)
-
 	var player_node: Node2D = get_tree().get_first_node_in_group("player") as Node2D
+	var guard: float = _guard_mult(source, player_node)
+	var blocked: bool = guard < 1.0
+	var final_dmg: float = maxf(1.0, amount * guard)
+	hp = maxf(0.0, hp - final_dmg)
+	if blocked:
+		_block_timer = 0.18
+	else:
+		_flash_timer = 0.11
+		_hurt_timer = HURT_TIME
+	_squash = Vector2(1.26, 0.76) if is_crit else Vector2(1.16, 0.85)
+	SoundManager.play_sfx("crit" if is_crit else "hit", 0.12, -13.0 if blocked else -8.5)
+
 	if player_node != null:
 		var push_dir: Vector2 = (global_position - player_node.global_position).normalized()
 		if push_dir.length_squared() > 0.01:
-			_knockback = push_dir * (48.0 if is_champion else 82.0)
+			_knockback = push_dir * (48.0 if is_champion else 82.0) * (0.35 if blocked else 1.0)
+			_recoil = push_dir * (4.5 if is_crit else 3.0)
 
-	_show_damage(final_dmg, Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type), is_crit)
+	var num_color: Color = Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type)
+	_show_damage(final_dmg, Color("#B09A80") if blocked else num_color, is_crit and not blocked)
 	if passives != null:
 		passives.on_hit_landed(is_crit, source)
 		if hp > 0.0 and hp <= max_hp * PlayerPassives.execute_threshold():

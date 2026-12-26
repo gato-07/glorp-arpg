@@ -1,0 +1,279 @@
+class_name NpcDialogue
+extends RefCounted
+## Guion de los NPC del lobby. Los datos van en LINES[npc][momento]; greeting() elige según lo vivido.
+## Añadir una charla o un comentario es añadir una línea.
+
+const MERCHANT: String = "merchant"
+const TRAINER: String = "trainer"
+
+const NAMES: Dictionary = {MERCHANT: "Bibb Tresbolsas", TRAINER: "Orvelia, la Séptima Mano"}
+
+const LINES: Dictionary = {
+	MERCHANT: {
+		"first": [
+			"¡Jeh! Un rostro nuevo… con todos los dientes, además. Acércate, acércate. Bibb tiene lo que buscas. Y lo que no deberías buscar.",
+			"Psst. Aquí, viajero. ¿Ves este abrigo? Pesa más que una conciencia. Y está todo en venta.",
+		],
+		"return": [
+			"¡Ah, mi cliente favorito! Se lo digo a todos los que vuelven. Son pocos.",
+			"Jeh, jeh… Ya oía tintinear esas esquirlas desde la plaza.",
+			"¡Bienvenido, forastero! Mercancía fresca. Bueno… fresca para estar enterrada.",
+			"Mira despacio. Toca rápido. Paga antes de lo segundo.",
+			"Baja la voz y sube la bolsa, amigo. Hoy hay género del bueno.",
+			"¿Otra vez por aquí? Eso es que sigues entero. Más o menos.",
+		],
+		"death": [
+			"¡Jah! Te han traído a rastras. Los muertos no regatean, ¿sabes? Compra algo que pare golpes.",
+			"Uf. Hueles a derrota y a esporas. Tengo cura para una de las dos.",
+			"Caíste, ¿eh? Mala suerte. Peor equipo. Lo segundo lo arreglo yo.",
+		],
+		"boss_matriarch": ["¿Tumbaste a la Matriarca? ¡Jeh! Llevo una semana estornudando de alegría."],
+		"boss_colossus": ["El Coloso de la forja, hecho chatarra… ¿No te habrás guardado un tornillo para Bibb?"],
+		"boss_seraph": ["Dicen que el Serafín cayó del cielo de hielo. Dicen que fuiste tú. Yo digo: ¡descuento! …Es broma."],
+		"boss_archon": ["Entraste en la Catedral y saliste. Nadie sale. Voy a cobrarte igual, pero con respeto."],
+		"veteran": [
+			"Mírate. Cuando llegaste no levantabas ni mis precios.",
+			"Con esos brazos ya puedes cargar mercancía seria. De la que muerde.",
+		],
+		"broke": [
+			"Bolsillos vacíos, ¿eh? Mirar es gratis. Suspirar, casi.",
+			"Oigo tus pasos, pero no tus esquirlas. Mal asunto, amigo.",
+		],
+		"open": [
+			"¿Qué va a ser?",
+			"Elige bien. O elige caro, jeh.",
+			"Todo tiene historia. No la preguntes.",
+		],
+		"buy": [
+			"¡Jeh, jeh! Gracias, forastero.",
+			"Buen ojo. El otro que tenía ese ojo también era bueno.",
+			"Trato hecho. Sin recibos, sin testigos.",
+			"Un placer. Para mí, al menos.",
+			"¡Vendido! Límpiale la sangre antes de usarlo.",
+		],
+		"buy_rare": [
+			"Ohh… esa pieza. Me dará pena hasta la cena.",
+			"¡Eso es género de reyes! De reyes muertos, pero reyes.",
+		],
+		"buy_potion": [
+			"De un trago. Y no mires el fondo del frasco.",
+			"Sabe a óxido. Es que lleva óxido.",
+		],
+		"poor": [
+			"¡Eso no llega, amigo! Vuelve con el bolsillo más gordo.",
+			"¿Fiado? Jeh. Fiado se murió en la forja.",
+			"Te faltan esquirlas. A mí me falta paciencia.",
+		],
+		"full": [
+			"No te cabe ni una excusa más. Vacía ese petate.",
+			"¿Dónde lo vas a meter? ¿En la bota? Haz sitio primero.",
+		],
+		"sold": [
+			"Voló. Y no, no guardo otro debajo del sombrero.",
+			"Tarde. Ese ya tiene dueño: tú, probablemente.",
+		],
+		"leave": [
+			"Vuelve pronto… o vuelve, sin más.",
+			"Que no te maten sin pasar antes por aquí, ¿eh?",
+			"Jeh. Hasta la próxima, forastero.",
+			"Aquí estaré. El abrigo no me deja correr.",
+		],
+		"talk": [
+			"¿Glorp? Jeh. Unos dicen que es lo que quedó cuando la lluvia se cansó de ser agua. Yo digo que tiene buen precio por frasco.",
+			"Tres bolsas llevo: lo que encuentro, lo que compro y lo que me sigue. Esa última no la abro de noche.",
+			"El del frasco se llama Socio. Entiende de cuentas. Mastica a los morosos.",
+			"¿Orvelia? Llevamos aquí los dos desde antes de la muralla. Nunca me ha comprado nada. Nunca me ha quitado el ojo de encima.",
+			"El dispensador de la plaza no es mío. Escupe cosas raras y no saluda. Competencia desleal, lo llamo.",
+			"Las esquirlas caen de todo lo que rompes. Piénsalo: vas por ahí partiendo monederos con patas.",
+			"En la forja aún martillea algo. No forja nada. Solo golpea, y golpea… Compré ese yunque barato.",
+			"¿Qué hay debajo del embozo? Jeh… Eso, forastero, sí que no está en venta.",
+		],
+		"barks": [
+			"Psst… por aquí, forastero.",
+			"¿Qué te falta, amigo? ¿Un brazo?",
+			"Género raro. Precios raros.",
+			"Lo que llevas puesto da pena. Tengo remedio.",
+			"Garantía de por vida. La tuya, no la mía.",
+			"¿Esquirlas? Las huelo desde aquí.",
+			"No preguntes de quién era esto.",
+			"Jeh, jeh, jeh…",
+		],
+	},
+	TRAINER: {
+		"first": [
+			"Has llegado… Descansa la mirada en esta llama. Soy Orvelia. Mis manos dan forma a la fuerza de quienes aún caminan.",
+			"Otro viajero que la lluvia no quiso llevarse. Acércate. Lo que hayas aprendido con dolor, yo puedo volverlo fuerza.",
+		],
+		"return": [
+			"Has vuelto, viajero. La vela no se ha apagado.",
+			"Escuché tus pasos antes que tu nombre. Son más firmes que ayer.",
+			"Bienvenido de nuevo. Toma aliento. Aquí nada te persigue.",
+			"La piedra recuerda a pocos. Yo procuro recordarlos a todos.",
+			"Sigues en pie. Hay días en que eso ya es una plegaria cumplida.",
+		],
+		"death": [
+			"Caíste. Y, sin embargo, aquí estás… No temas al final, viajero. Teme dejar de levantarte.",
+			"La oscuridad te tuvo un instante, y te devolvió. Aún le pesas demasiado.",
+			"Respira. Lo que hoy te derribó será mañana el peldaño donde apoyes el pie.",
+		],
+		"boss_matriarch": ["La Matriarca ya no canta entre las esporas. Fue madre de muchos… Llévala contigo con cuidado."],
+		"boss_colossus": ["El Coloso duerme al fin. Su fuego fue un deber que nadie le perdonó. Tú lo liberaste."],
+		"boss_seraph": ["Incluso el hielo guarda luto por el Serafín. En tu mano queda su frío. No dejes que llegue al pecho."],
+		"boss_archon": ["El Arconte ha callado. Esperé siglos ese silencio… y ahora no sé qué hacer con él."],
+		"veteran": [
+			"Apenas reconozco a quien llegó temblando a esta plaza. Conserva algo de aquel temblor: era honesto.",
+			"Tu sombra se ha hecho larga, viajero. Procura que siga siendo tuya.",
+		],
+		"points": [
+			"Siento en ti fuerza sin nombre todavía. Dame la mano, y se lo pondremos.",
+			"Traes experiencia que aún no es tuya del todo. Permíteme.",
+		],
+		"open": [
+			"Dime qué deseas llegar a ser.",
+			"Cierra los ojos. Elige sin prisa.",
+			"Siete senderos. Ninguno es mentira.",
+		],
+		"train": [
+			"Así sea. Que te sostenga cuando yo no pueda.",
+			"Hecho está. ¿Lo notas? Duele un poco, al principio.",
+			"Tu forma cambia. Tu nombre permanece.",
+			"Bien. Un peldaño más lejos de la ceniza.",
+		],
+		"train_strength": ["Que tu brazo sea firme… y tu mano, capaz de soltar."],
+		"train_dexterity": ["Sé como la lluvia: nadie esquiva lo que no ve venir."],
+		"train_vitality": ["Late más hondo. Que al mundo le cueste perderte."],
+		"train_intelligence": ["Comprender también es una herida. La llevarás bien."],
+		"train_white_magic": ["Una luz pequeña basta, si no la escondes."],
+		"train_dark_magic": ["Mira al abismo, si has de hacerlo. Pero no le prometas nada."],
+		"train_bizarre_tech": ["Engranajes y milagros… A veces no sé distinguirlos. Tú tampoco lo intentes."],
+		"empty": [
+			"No queda en ti fuerza que moldear. Sal, viajero. Mide tu voluntad con almas más vastas que la tuya… y vuelve.",
+			"Aún no. Busca a los grandes que duermen tras el portal. Lo que guardan te hará crecer.",
+			"Mis manos están vacías, como las tuyas. El camino las llenará.",
+		],
+		"leave": [
+			"Ve con calma. La llama estará encendida.",
+			"Que el camino te sea leve… o que te haga fuerte.",
+			"Busca almas más grandes, viajero. Y no pierdas la tuya.",
+			"Hasta que vuelvas. Porque volverás.",
+		],
+		"talk": [
+			"Fuimos siete quienes sostuvimos este bastión. Seis manos se cerraron. Yo soy la que quedó abierta.",
+			"El glorp no es un mal, viajero. Es memoria que olvidó su forma. Por eso imita todo lo que toca.",
+			"¿Los señores que duermen tras el portal? También ellos juraron proteger algo. Reza para no jurar tanto como ellos.",
+			"Enciendo esta vela por cada uno que cruza. Nunca he sabido cuál de ellas me corresponde.",
+			"Bibb finge que no recuerda. Pero cada noche deja una moneda junto a la fuente. Siempre la misma.",
+			"Hay quien busca un trono, y quien busca una salida. Al final del camino, ambos encuentran la misma puerta.",
+			"Los muñecos del patio llevan el nombre de mis maestros. Golpéalos sin culpa: lo habrían preferido.",
+			"Una vez soñé que la lluvia cesaba. Desperté llorando, y no supe si de alivio.",
+		],
+		"barks": [
+			"Viajero… acércate a la luz.",
+			"La lluvia recuerda todos los nombres.",
+			"Hay fuerza en ti que aún no despierta.",
+			"Siete manos hubo. Queda una.",
+			"No te apresures. El final sabe esperar.",
+			"Toda llama pequeña tuvo miedo del viento.",
+		],
+	},
+}
+
+const BOSS_BY_ZONE: Dictionary = {
+	"overworld": "boss_matriarch", "ashen_foundry": "boss_colossus",
+	"crystal_glacier": "boss_seraph", "dungeon_boss": "boss_archon",
+}
+
+## Lo que cada NPC ya sabe de esta partida. Se reinicia al cambiar de run_seed (otro personaje o partida).
+static var _seed: int = -1
+static var _met: Dictionary = {}
+static var _told: Dictionary = {}
+static var _died: Dictionary = {}
+static var _last: Dictionary = {}
+
+
+static func _sync() -> void:
+	if _seed == GameState.run_seed:
+		return
+	_seed = GameState.run_seed
+	_met.clear()
+	_told.clear()
+	_died.clear()
+	# Una partida cargada ya avanzada: se conocían de antes, y sus jefes ya son noticia vieja.
+	if GameState.level > 1 or not GameState.defeated_bosses.is_empty():
+		for npc: String in LINES:
+			_met[npc] = true
+			for zone: String in GameState.defeated_bosses:
+				_told[npc + zone] = true
+
+
+static func notify_player_died() -> void:
+	_sync()
+	for npc: String in LINES:
+		_died[npc] = true
+
+
+## Línea al azar de un momento, sin repetir la inmediatamente anterior.
+static func pick(npc: String, moment: String) -> String:
+	var pool: Array = (LINES[npc] as Dictionary).get(moment, [])
+	if pool.is_empty():
+		return ""
+	var key: String = npc + moment
+	var i: int = randi() % pool.size()
+	if pool.size() > 1 and i == int(_last.get(key, -1)):
+		i = (i + 1) % pool.size()
+	_last[key] = i
+	return str(pool[i])
+
+
+## Las charlas van en orden y dan la vuelta: así se escuchan todas.
+static func next_talk(npc: String) -> String:
+	var pool: Array = LINES[npc]["talk"]
+	var i: int = int(_last.get(npc + "talk", -1)) + 1
+	_last[npc + "talk"] = i
+	return str(pool[i % pool.size()])
+
+
+static func greeting_moment(npc: String) -> String:
+	_sync()
+	if not _met.has(npc):
+		return "first"
+	if _died.has(npc):
+		return "death"
+	for zone: String in BOSS_BY_ZONE:
+		if GameState.defeated_bosses.has(zone) and not _told.has(npc + zone):
+			return BOSS_BY_ZONE[zone]
+	if npc == TRAINER and GameState.unspent_attr_points > 0 and randf() < 0.6:
+		return "points"
+	if npc == MERCHANT and GameState.shards < MerchantStock.POTION_PRICE and randf() < 0.6:
+		return "broke"
+	if GameState.level >= 8 and randf() < 0.3:
+		return "veteran"
+	return "return"
+
+
+static func greeting(npc: String) -> String:
+	var moment: String = greeting_moment(npc)
+	_met[npc] = true
+	if moment == "death":
+		_died.erase(npc)
+	for zone: String in BOSS_BY_ZONE:
+		if BOSS_BY_ZONE[zone] == moment:
+			_told[npc + zone] = true
+	return pick(npc, moment)
+
+
+## Reacción de Bibb a MerchantStock.buy().
+static func shop_reaction(ok: bool, offer: MerchantStock.Offer) -> String:
+	if ok:
+		if offer.item.is_consumable():
+			return pick(MERCHANT, "buy_potion")
+		return pick(MERCHANT, "buy_rare" if offer.item.rarity >= GameEnums.ItemRarity.RARE else "buy")
+	if offer.sold:
+		return pick(MERCHANT, "sold")
+	return pick(MERCHANT, "poor" if GameState.shards < offer.price else "full")
+
+
+static func train_reaction(attr_key: String, spent: int) -> String:
+	if spent <= 0:
+		return pick(TRAINER, "empty")
+	return pick(TRAINER, "train_" + attr_key if randf() < 0.5 else "train")

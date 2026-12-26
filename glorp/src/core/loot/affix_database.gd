@@ -1,6 +1,9 @@
 class_name AffixDatabase
 extends RefCounted
 
+const LEVEL_BASE: float = 0.60
+const LEVEL_STEP: float = 0.11
+
 
 static func _make_affix(
 	id: String,
@@ -22,6 +25,12 @@ static func _make_affix(
 
 static func get_prefixes() -> Array[AffixData]:
 	var list: Array[AffixData] = []
+
+	# Fuego y escarcha
+	list.append(_make_affix("prefix_ember", "Ígneo", true, GameEnums.DamageType.PHYSICAL, StatBlock.from_dict(
+		{"flat_physical_damage": 5.0, "crit_chance_bonus": 0.02})))
+	list.append(_make_affix("prefix_frost", "Gélido", true, GameEnums.DamageType.WHITE_MAGIC, StatBlock.from_dict(
+		{"flat_white_damage": 5.0, "res_physical": 0.03})))
 
 	# Físico
 	var p_brutal: StatBlock = StatBlock.new()
@@ -129,6 +138,12 @@ static func get_prefixes() -> Array[AffixData]:
 
 static func get_suffixes() -> Array[AffixData]:
 	var list: Array[AffixData] = []
+
+	# Fuego y escarcha
+	list.append(_make_affix("suffix_pyre", "de la Pira", false, GameEnums.DamageType.PHYSICAL, StatBlock.from_dict(
+		{"strength": 2, "flat_physical_damage": 3.0})))
+	list.append(_make_affix("suffix_winter", "del Invierno", false, GameEnums.DamageType.WHITE_MAGIC, StatBlock.from_dict(
+		{"flat_mana": 18.0, "res_white": 0.06})))
 
 	# Físico
 	var s_titan: StatBlock = StatBlock.new()
@@ -281,11 +296,19 @@ static func roll_affix(
 		picked = pool[r.randi_range(0, pool.size() - 1)]
 
 	var lvl: int = maxi(1, item_level)
-	var level_scale: float = 1.0 + float(lvl - 1) * 0.14
-	var roll_mult: float = r.randf_range(0.85, 1.25) * level_scale
+	var roll_mult: float = r.randf_range(0.85, 1.25) * level_scale(lvl)
+	return _make_affix(picked.id, picked.display_name, picked.is_prefix, picked.school, scale_block(picked.bonuses, roll_mult))
 
+
+## Arranca bajo para que las primeras piezas no multipliquen el poder y crece hasta el final.
+static func level_scale(item_level: int) -> float:
+	return LEVEL_BASE + LEVEL_STEP * float(maxi(1, item_level) - 1)
+
+
+## Escala un bloque de bonos. Los porcentajes crecen a la mitad de ritmo y con tope; el tope nunca
+## queda por debajo del valor original.
+static func scale_block(src: StatBlock, roll_mult: float) -> StatBlock:
 	var scaled: StatBlock = StatBlock.new()
-	var src: StatBlock = picked.bonuses
 
 	if src.strength != 0:
 		scaled.strength = maxi(1, int(round(float(src.strength) * roll_mult)))
@@ -318,25 +341,25 @@ static func roll_affix(
 		scaled.flat_tech_damage = roundf(src.flat_tech_damage * roll_mult)
 
 	if src.crit_chance_bonus != 0.0:
-		scaled.crit_chance_bonus = minf(0.18, src.crit_chance_bonus * (1.0 + (roll_mult - 1.0) * 0.5))
+		scaled.crit_chance_bonus = snappedf(minf(maxf(0.18, src.crit_chance_bonus), src.crit_chance_bonus * (1.0 + (roll_mult - 1.0) * 0.5)), 0.001)
 	if src.attack_speed_bonus != 0.0:
-		scaled.attack_speed_bonus = minf(0.40, src.attack_speed_bonus * (1.0 + (roll_mult - 1.0) * 0.45))
+		scaled.attack_speed_bonus = snappedf(minf(maxf(0.40, src.attack_speed_bonus), src.attack_speed_bonus * (1.0 + (roll_mult - 1.0) * 0.45)), 0.01) # se muestra con dos decimales
 	if src.move_speed_bonus != 0.0:
-		scaled.move_speed_bonus = minf(32.0, roundf(src.move_speed_bonus * (1.0 + (roll_mult - 1.0) * 0.4)))
+		scaled.move_speed_bonus = minf(maxf(32.0, src.move_speed_bonus), roundf(src.move_speed_bonus * (1.0 + (roll_mult - 1.0) * 0.4)))
 	if src.life_leech_bonus != 0.0:
-		scaled.life_leech_bonus = minf(0.12, src.life_leech_bonus * (1.0 + (roll_mult - 1.0) * 0.45))
+		scaled.life_leech_bonus = snappedf(minf(maxf(0.12, src.life_leech_bonus), src.life_leech_bonus * (1.0 + (roll_mult - 1.0) * 0.45)), 0.001)
 	if src.tech_proc_bonus != 0.0:
-		scaled.tech_proc_bonus = minf(0.25, src.tech_proc_bonus * (1.0 + (roll_mult - 1.0) * 0.5))
+		scaled.tech_proc_bonus = snappedf(minf(maxf(0.25, src.tech_proc_bonus), src.tech_proc_bonus * (1.0 + (roll_mult - 1.0) * 0.5)), 0.001)
 	if src.cooldown_reduction_bonus != 0.0:
-		scaled.cooldown_reduction_bonus = minf(0.18, src.cooldown_reduction_bonus * (1.0 + (roll_mult - 1.0) * 0.45))
+		scaled.cooldown_reduction_bonus = snappedf(minf(maxf(0.18, src.cooldown_reduction_bonus), src.cooldown_reduction_bonus * (1.0 + (roll_mult - 1.0) * 0.45)), 0.001)
 
 	if src.res_physical != 0.0:
-		scaled.res_physical = minf(0.28, src.res_physical * (1.0 + (roll_mult - 1.0) * 0.5))
+		scaled.res_physical = snappedf(minf(maxf(0.28, src.res_physical), src.res_physical * (1.0 + (roll_mult - 1.0) * 0.5)), 0.001)
 	if src.res_white != 0.0:
-		scaled.res_white = minf(0.28, src.res_white * (1.0 + (roll_mult - 1.0) * 0.5))
+		scaled.res_white = snappedf(minf(maxf(0.28, src.res_white), src.res_white * (1.0 + (roll_mult - 1.0) * 0.5)), 0.001)
 	if src.res_dark != 0.0:
-		scaled.res_dark = minf(0.28, src.res_dark * (1.0 + (roll_mult - 1.0) * 0.5))
+		scaled.res_dark = snappedf(minf(maxf(0.28, src.res_dark), src.res_dark * (1.0 + (roll_mult - 1.0) * 0.5)), 0.001)
 	if src.res_tech != 0.0:
-		scaled.res_tech = minf(0.28, src.res_tech * (1.0 + (roll_mult - 1.0) * 0.5))
+		scaled.res_tech = snappedf(minf(maxf(0.28, src.res_tech), src.res_tech * (1.0 + (roll_mult - 1.0) * 0.5)), 0.001)
 
-	return _make_affix(picked.id, picked.display_name, picked.is_prefix, picked.school, scaled)
+	return scaled

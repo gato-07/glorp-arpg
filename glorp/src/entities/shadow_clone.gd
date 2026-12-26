@@ -7,6 +7,8 @@ const BOSS_SLASH_RANGE: float = 36.0
 const SLASH_INTERVAL: float = 0.55
 const MOVE_SPEED: float = 148.0
 const ORBIT_RADIUS: float = 24.0
+const SPLIT_TIME: float = 0.22
+const FADE_TIME: float = 0.9
 
 var _damage: float = 12.0
 var _duration: float = 10.0
@@ -21,6 +23,9 @@ var _facing_left: bool = false
 var _moving: bool = false
 var _expired: bool = false
 var _has_texture: bool = false
+var _split_from: Vector2 = Vector2.INF
+var _guardian: bool = false
+var _slashes: int = 0
 
 var _sprite: Sprite2D = null
 var _idle_frames: Array[Texture2D] = []
@@ -53,6 +58,27 @@ func setup(p_damage: float, p_duration: float = 10.0) -> void:
 		queue_redraw()
 
 
+## El clon se desprende del cuerpo del héroe. guardian: puede sacrificarse por él.
+func split_from(origin: Vector2, guardian: bool) -> void:
+	_split_from = origin
+	_guardian = guardian
+
+
+## Recibe un golpe en lugar del jugador y se deshace. False si ya no puede.
+func sacrifice(player: Player) -> bool:
+	if _expired or not _guardian:
+		return false
+	_expired = true
+	VfxForge.play("sil", player.global_position, {"tex": _sprite.texture, "flip": _facing_left, "ramp": "jade", "life": 0.5, "radius": 10.0, "aim": Vector2.RIGHT if _facing_left else Vector2.LEFT})
+	VfxForge.play("cross", player.global_position + Vector2(0.0, -8.0), {"ramp": "gold", "radius": 13.0, "life": 0.3})
+	VfxForge.play("paper", player.global_position + Vector2(0.0, -8.0), {"radius": 24.0, "amount": 5, "life": 0.6})
+	VfxForge.play("smoke", global_position + Vector2(0.0, -7.0), {"ramp": "jade", "radius": 13.0, "amount": 6, "life": 0.4})
+	EventBus.floating_text_requested.emit(player.global_position + Vector2(0.0, -20.0), "¡Señuelo!", Color("#48E59B"))
+	SoundManager.play_sfx("ninja_clone", 0.10, -8.0)
+	queue_free()
+	return true
+
+
 func _ensure_nodes() -> void:
 	if _sprite == null:
 		_sprite = Sprite2D.new()
@@ -63,7 +89,7 @@ func _ensure_nodes() -> void:
 
 func _load_anim_list(anim_name: String) -> Array[Texture2D]:
 	var result: Array[Texture2D] = []
-	var raw: Array = PixelArtFactory.get_animation_frames("shadow_clone", anim_name)
+	var raw: Array = PixelArtFactory.get_shadow_frames(GameState.appearance, anim_name)
 	for f: Variant in raw:
 		if f is Texture2D:
 			result.append(f as Texture2D)
@@ -74,15 +100,6 @@ func _load_frames() -> void:
 	_idle_frames = _load_anim_list("idle")
 	_walk_frames = _load_anim_list("walk")
 	_attack_frames = _load_anim_list("attack")
-
-	if _idle_frames.is_empty():
-		var fallback: Texture2D = PixelArtFactory.get_sprite("shadow_clone")
-		if fallback != null:
-			_idle_frames.append(fallback)
-	if _walk_frames.is_empty() and not _idle_frames.is_empty():
-		_walk_frames = _idle_frames.duplicate()
-	if _attack_frames.is_empty() and not _idle_frames.is_empty():
-		_attack_frames = _idle_frames.duplicate()
 
 	_has_texture = not _idle_frames.is_empty()
 	if _sprite != null and _has_texture:
@@ -168,11 +185,8 @@ func _perform_slash(target: Node2D, dir: Vector2) -> void:
 	_attack_anim_timer = 0.22
 	_lunge_offset = dir * 6.5
 
-	var origin: Vector2 = global_position + Vector2(0.0, -6.0)
-	var wr: Node = get_tree().get_first_node_in_group("world_root")
-	if wr != null and wr.has_method("spawn_slash_arc"):
-		wr.call("spawn_slash_arc", origin, dir, 26.0, Color("#B46BFF"))
-		wr.call("spawn_slash_arc", origin + dir * 2.0, dir, 21.0, Color("#48E59B"))
+	_slashes += 1
+	VfxForge.play("slash", global_position + Vector2(0.0, -7.0), {"aim": dir, "radius": 21.0, "ramp": "violet" if _slashes % 2 == 0 else "jade", "life": 0.2})
 
 	SoundManager.play_sfx("swing", 0.14, -13.0)
 
@@ -185,64 +199,63 @@ func _update_animation() -> void:
 		return
 
 	var frames: Array[Texture2D] = _idle_frames
-	var fps: float = 5.0
-	if _attack_anim_timer > 0.0 and not _attack_frames.is_empty():
+	var idx: int = HeroMotion.loop_frame("idle", _anim_time + _orbit_speed)
+	if _attack_anim_timer > 0.0:
 		frames = _attack_frames
-		fps = 14.0
-	elif _moving and not _walk_frames.is_empty():
+		idx = HeroMotion.action_frame("attack", 1.0 - _attack_anim_timer / 0.22)
+	elif _moving:
 		frames = _walk_frames
-		fps = 10.0
-
-	if frames.is_empty():
-		return
-
-	var idx: int = int(floor(_anim_time * fps)) % frames.size()
+		idx = HeroMotion.loop_frame("walk", _anim_time * 1.25)
 	var tex: Texture2D = frames[idx]
 	_sprite.texture = tex
 	_sprite.flip_h = _facing_left
 
 	var shimmer: float = 0.5 + 0.5 * sin(_anim_time * 7.0)
-	var jade: Color = Color(0.36, 0.96, 0.70, 0.74)
-	var violet: Color = Color(0.76, 0.48, 1.0, 0.78)
+	var jade: Color = Color(0.80, 1.15, 1.0, 0.78)
+	var violet: Color = Color(1.10, 0.92, 1.25, 0.82)
 	var tint: Color = jade.lerp(violet, shimmer)
 	if _attack_anim_timer > 0.0:
 		tint = Color(0.86, 1.0, 0.94, 0.92)
-	if _remaining < 1.2:
-		tint.a *= clampf(_remaining / 1.2, 0.25, 1.0)
+	if _remaining < FADE_TIME:
+		# Se apaga a parpadeos, no en un fundido liso
+		tint.a *= 0.35 if int(_anim_time * VfxForge.FPS) % 3 == 0 else 0.85
 	_sprite.modulate = tint
 
-	var bob: float = sin(_anim_time * 10.0) * 1.1 if _moving else sin(_anim_time * 4.0) * 0.6
-	_sprite.position = Vector2(_lunge_offset.x, -float(tex.get_height()) * 0.5 + 2.0 + bob + _lunge_offset.y)
+	_sprite.position = Vector2(_lunge_offset.x, -float(tex.get_height()) * 0.5 + 2.0 + _lunge_offset.y)
+	if _split_from.is_finite() and _anim_time < SPLIT_TIME:
+		# Sale del héroe como silueta estirada y clara
+		var t: float = roundf(_anim_time / SPLIT_TIME * 5.0) / 5.0
+		_sprite.position += to_local(_split_from) * (1.0 - t)
+		_sprite.scale = Vector2(1.0 + 0.5 * (1.0 - t), 1.0 - 0.25 * (1.0 - t))
+		_sprite.modulate = Color(1.6, 2.2, 1.9, 0.85) if _guardian else Color(1.9, 1.4, 2.4, 0.85)
+	else:
+		_sprite.scale = Vector2.ONE
 
 
 func _expire() -> void:
 	if _expired:
 		return
 	_expired = true
-	var wr: Node = get_tree().get_first_node_in_group("world_root")
-	if wr != null and wr.has_method("spawn_burst"):
-		wr.call("spawn_burst", global_position + Vector2(0.0, -7.0), Color("#B46BFF"), 18.0)
-		wr.call("spawn_burst", global_position + Vector2(0.0, -7.0), Color("#48E59B"), 12.0)
+	VfxForge.play("sil", global_position, {"tex": _sprite.texture, "flip": _facing_left, "ramp": "violet", "life": 0.45})
+	VfxForge.play("smoke", global_position + Vector2(0.0, -7.0), {"ramp": "smoke", "radius": 12.0, "amount": 6, "life": 0.4})
 	queue_free()
 
 
 func _draw() -> void:
-	var pulse: float = 0.5 + 0.5 * sin(_anim_time * 5.0)
-	draw_set_transform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 6.5, Color(0.04, 0.01, 0.08, 0.36))
-	draw_circle(Vector2.ZERO, 9.0 + pulse * 1.5, Color(0.45, 0.26, 0.72, 0.18))
-	draw_arc(Vector2.ZERO, 8.5, 0.0, TAU, 18, Color(0.28, 0.90, 0.61, 0.30 + pulse * 0.15), 1.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var frame: int = int(_anim_time * VfxForge.FPS)
+	VfxForge.shadow(self, Vector2(0.0, 1.0), 7.0, 0.42)
+	# Jirones que se escapan de los pies
+	for i: int in range(4):
+		var u: float = fposmod(float(frame) * 0.07 + float(i) * 0.25, 1.0)
+		var x: float = (VfxForge.rnd(i, int(float(frame) * 0.07 + float(i) * 0.25)) - 0.5) * 14.0
+		VfxForge.px(self, Vector2(x, -10.0 * u), 2.0, 2.0 if u < 0.6 else 1.0, Color(VfxForge.RAMPS["violet"][1 if i % 2 == 0 else 0] as Color, 0.8 * (1.0 - u)))
+	if _guardian:
+		# Cinta jade: este clon puede recibir un golpe por ti
+		var side: float = 1.0 if _facing_left else -1.0
+		for k: int in range(5):
+			var y: float = -13.0 + roundf(sin(float(frame) * 0.5 + float(k)) * 1.5)
+			VfxForge.px(self, Vector2(side * (4.0 + float(k) * 2.0), y), 2.0, 2.0, VfxForge.RAMPS["jade"][1 if k < 4 else 2] as Color)
 
 	if not _has_texture:
-		var col: Color = Color(0.45, 0.92, 0.70, 0.72) if sin(_anim_time * 6.0) >= 0.0 else Color(0.72, 0.42, 1.0, 0.72)
-		draw_rect(Rect2(_lunge_offset + Vector2(-4.5, -13.0), Vector2(9.0, 12.0)), col)
-
-	# Tiny duration bar
-	var bar_w: float = 14.0
-	var bar_h: float = 2.0
-	var top_y: float = -20.0
-	var ratio: float = clampf(_remaining / maxf(0.1, _duration), 0.0, 1.0)
-	draw_rect(Rect2(Vector2(-bar_w * 0.5 - 1.0, top_y - 1.0), Vector2(bar_w + 2.0, bar_h + 2.0)), Color(0.04, 0.02, 0.08, 0.82))
-	var fill_col: Color = Color("#48E59B").lerp(Color("#B46BFF"), 1.0 - ratio)
-	draw_rect(Rect2(Vector2(-bar_w * 0.5, top_y), Vector2(bar_w * ratio, bar_h)), fill_col)
+		draw_rect(Rect2(_lunge_offset + Vector2(-4.5, -13.0), Vector2(9.0, 12.0)), Color(0.45, 0.92, 0.70, 0.72))
+	VfxForge.gauge(self, -25.0, _remaining / maxf(0.1, _duration), VfxForge.RAMPS["jade" if _guardian else "violet"][1] as Color)

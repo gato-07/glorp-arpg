@@ -16,6 +16,8 @@ func _init() -> void:
 		GameEnums.EquipSlot.RELIC: null,
 		GameEnums.EquipSlot.MAIN_HAND: null,
 		GameEnums.EquipSlot.OFF_HAND: null,
+		GameEnums.EquipSlot.BELT: null,
+		GameEnums.EquipSlot.CLOAK: null,
 	}
 
 

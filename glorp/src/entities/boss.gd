@@ -1,10 +1,23 @@
 class_name BossEntity
 extends CharacterBody2D
+## Cuerpo común de los jefes: despertar, ritmo de ataques, avisos, segunda fase, aturdimiento,
+## animación y muerte. La ficha de cada uno está en BossCatalog y sus ataques en su BossBrain.
 
 signal boss_killed(boss_pos: Vector2)
 
 const PROJECTILE_SCENE: PackedScene = preload("res://src/entities/projectile.tscn")
 const ACTIVATE_RANGE: float = 175.0
+const FLOATERS: Array[String] = ["boss_seraph", "boss_archon"]
+## Ataques cuyo sostén se reproduce entero de principio a fin en vez de repetirse.
+const PROGRESS_HOLD: Array[String] = ["leap", "toll"]
+const WAKE_TIME: float = 1.15
+const PHASE_TIME: float = 1.20
+## Fracción de PHASE_TIME en la que el cuerpo se rompe (cuadro 6 de 14 de la animación).
+const PHASE_BREAK: float = 6.0 / 14.0
+const STAGGER_TIME: float = 0.75
+const STAGGER_COOLDOWN: float = 9.0
+## Vida (fracción) que hay que quitarle de golpe para que se tambalee; la cuenta se enfría sola.
+const STAGGER_POISE: float = 0.11
 
 var boss_type: String = "boss_archon"
 var boss_name: String = "Arconte Crono-Viscoso"
@@ -17,31 +30,63 @@ var xp_reward: int = 350
 
 var _aura_color: Color = Color("#5CE1D6")
 var _phase2_color: Color = Color("#C24BFF")
-var _phase2_toast: String = "¡El Arconte desata el Pulso Crono-Abisal!"
+var _phase2_toast: String = ""
+var _data: Dictionary = {}
+var _brain: BossBrain = null
 
 var _activated: bool = false
 var _phase2: bool = false
+var _second_look: bool = false
 var _dead: bool = false
 var _anim_time: float = 0.0
 var _attack_timer: float = 1.2
 var _attack_index: int = 0
 var _windup_timer: float = 0.0
-var _cast_anim_timer: float = 0.0
+var _windup_total: float = 0.34
+var _gesture: String = ""
+var _release_timer: float = 0.0
+var _release_total: float = 0.34
+var _hold_timer: float = 0.0
+var _hold_total: float = 0.0
+var _hurt_timer: float = 0.0
+var _wake_timer: float = 0.0
+var _phase_timer: float = 0.0
+var _phase_queued: bool = false
+var _stagger_timer: float = 0.0
+var _stagger_wait: float = 0.0
+var _poise: float = 0.0
+var _root_timer: float = 0.0
+var _busy: bool = false
+var _home_in_room: bool = false
+var _walk_phase: float = 0.0
+var _squash: Vector2 = Vector2.ONE
+var _jolt: Vector2 = Vector2.ZERO
+var _height: float = 0.0
 var _pending_attack: int = -1
 var _flash_timer: float = 0.0
 
+## Avisos pendientes: es la misma lista que _layer.warnings.
 var _hazards: Array[Dictionary] = []
 var _queued_actions: Array[Dictionary] = []
 var _lunge_timer: float = 0.0
+var _lunge_total: float = 0.36
 var _lunge_dir: Vector2 = Vector2.RIGHT
+var _lunge_speed: float = 205.0
+var _lunge_damage: float = 0.0
+var _lunge_type: int = 0
+var _lunge_hit: bool = false
+var _leap: Dictionary = {}
+var _ghost_timer: float = 0.0
+var _minions: Array[Node] = []
 
 var _sprite: Sprite2D = null
 var _collision: CollisionShape2D = null
+var _layer: HazardLayer = null
 var _has_texture: bool = false
 var status: StatusEffects = StatusEffects.new(self, true)
-var _frames_idle: Array[Texture2D] = []
-var _frames_walk: Array[Texture2D] = []
-var _frames_cast: Array[Texture2D] = []
+var _anims: Dictionary = {}
+var _art_pending: Array[PackedStringArray] = []
+var _is_set_up: bool = false
 
 
 func _ready() -> void:
@@ -50,71 +95,58 @@ func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 1
 	_ensure_nodes()
-	_apply_visuals()
+	# El mundo lo añade y lo configura justo después: aún no se sabe qué arte dibujar
+	if _is_set_up:
+		_apply_visuals()
 
 
 func setup(p_level: int = 3, p_boss_type: String = "boss_archon") -> void:
 	boss_level = maxi(1, p_level)
-	boss_type = p_boss_type if p_boss_type != "" else "boss_archon"
+	boss_type = p_boss_type if BossCatalog.DATA.has(p_boss_type) else "boss_archon"
 	_configure_boss_archetype()
+	_is_set_up = true
 	hp = max_hp
 	_activated = false
 	_phase2 = false
+	_second_look = false
 	_dead = false
-	_hazards.clear()
+	_ensure_nodes()
+	_layer.clear()
 	_queued_actions.clear()
 	status.clear()
-	_attack_timer = 1.15
+	_attack_timer = 0.45
 	_attack_index = 0
 	_windup_timer = 0.0
-	_cast_anim_timer = 0.0
+	_release_timer = 0.0
+	_hold_timer = 0.0
+	_phase_timer = 0.0
+	_phase_queued = false
+	_stagger_timer = 0.0
+	_stagger_wait = 0.0
+	_poise = 0.0
+	_root_timer = 0.0
+	_busy = false
+	_height = 0.0
+	_leap = {}
 	_pending_attack = -1
 	_lunge_timer = 0.0
 	if is_node_ready():
-		_ensure_nodes()
 		_apply_visuals()
 
 
 func _configure_boss_archetype() -> void:
-	var lvl: float = float(boss_level)
-	match boss_type:
-		"boss_matriarch":
-			boss_name = "Matriarca Fúngica"
-			boss_subtitle = "Reina del Páramo de Esporas"
-			max_hp = 920.0 + lvl * 110.0
-			move_speed = 38.0
-			xp_reward = 220
-			_aura_color = Color("#7CFF9E")
-			_phase2_color = Color("#FF7AE0")
-			_phase2_toast = "¡%s libera su Frenesí de Esporas!" % boss_name
-		"boss_colossus":
-			boss_name = "Coloso de Escoria"
-			boss_subtitle = "Guardián de la Forja Cenicienta"
-			max_hp = 1280.0 + lvl * 145.0
-			move_speed = 30.0
-			xp_reward = 290
-			_aura_color = Color("#FF7A2E")
-			_phase2_color = Color("#FF3D1F")
-			_phase2_toast = "¡%s fractura la Forja en Erupción!" % boss_name
-		"boss_seraph":
-			boss_name = "Serafín Criogénico"
-			boss_subtitle = "Heraldo del Páramo Cristalino"
-			max_hp = 1600.0 + lvl * 175.0
-			move_speed = 42.0
-			xp_reward = 360
-			_aura_color = Color("#63D8FF")
-			_phase2_color = Color("#C9F2FF")
-			_phase2_toast = "¡%s despierta las Prisiones Astrales!" % boss_name
-		_:
-			boss_type = "boss_archon"
-			boss_name = "Arconte Crono-Viscoso"
-			boss_subtitle = "Señor de la Bobina Oscura"
-			max_hp = 2050.0 + lvl * 220.0
-			move_speed = 34.0
-			xp_reward = 460
-			_aura_color = Color("#5CE1D6")
-			_phase2_color = Color("#C24BFF")
-			_phase2_toast = "¡%s desata el Pulso Crono-Abisal!" % boss_name
+	_data = BossCatalog.get_data(boss_type)
+	var hp_curve: Array = _data["hp"] as Array
+	boss_name = str(_data["name"])
+	boss_subtitle = str(_data["subtitle"])
+	max_hp = float(hp_curve[0]) + float(hp_curve[1]) * float(boss_level)
+	move_speed = float(_data["speed"])
+	xp_reward = int(_data["xp"])
+	_aura_color = _data["aura"] as Color
+	_phase2_color = _data["aura2"] as Color
+	_phase2_toast = str(_data["toast"]) % boss_name
+	_brain = BossCatalog.make_brain(boss_type)
+	_brain.boss = self
 
 
 func _ensure_nodes() -> void:
@@ -130,174 +162,390 @@ func _ensure_nodes() -> void:
 		_collision.shape = shape
 		_collision.position = Vector2(0.0, -4.0)
 		add_child(_collision)
-
-
-func _load_anim_frames(anim_name: String) -> Array[Texture2D]:
-	var result: Array[Texture2D] = []
-	var raw: Array = PixelArtFactory.get_animation_frames(boss_type, anim_name)
-	for f: Variant in raw:
-		if f is Texture2D:
-			result.append(f as Texture2D)
-	return result
+	if _layer == null:
+		_layer = HazardLayer.new()
+		_hazards = _layer.warnings
+		add_child(_layer)
 
 
 func _apply_visuals() -> void:
 	if _sprite == null:
 		return
-	_frames_idle = _load_anim_frames("idle")
-	_frames_walk = _load_anim_frames("walk")
-	_frames_cast = _load_anim_frames("cast")
-
-	if _frames_idle.is_empty():
-		var fallback: Texture2D = PixelArtFactory.get_sprite(boss_type)
-		if fallback != null:
-			_frames_idle.append(fallback)
-	if _frames_walk.is_empty():
-		_frames_walk = _frames_idle.duplicate()
-	if _frames_cast.is_empty():
-		_frames_cast = _frames_idle.duplicate()
-
-	_has_texture = not _frames_idle.is_empty()
-	if _has_texture:
-		var tex: Texture2D = _frames_idle[0]
-		_sprite.texture = tex
-		_sprite.position = Vector2(0.0, -float(tex.get_height()) * 0.5 + 4.0)
+	_anims.clear()
+	var minions: Array[String] = []
+	minions.assign(_data["minions"] as Array)
+	CreatureArt.warm(boss_type, minions)
+	_art_pending.clear()
+	for id: String in [boss_type] + minions:
+		for anim: String in CreatureArt.anims_of(id):
+			_art_pending.append(PackedStringArray([id, anim]))
+	_has_texture = true
+	_show_frame("sleep", 0)
 	queue_redraw()
 
 
-func _update_animation(moving: bool, casting: bool) -> void:
+# --- Consultas y ayudas para los BossBrain --------------------------------------
+
+func patterns() -> Array:
+	return _data["patterns"] as Array
+
+
+func pattern_count() -> int:
+	return patterns().size() if _phase2 else int(_data["phase1"])
+
+
+func aura_now() -> Color:
+	return _phase2_color if _second_look else _aura_color
+
+
+func get_player() -> Node2D:
+	return get_tree().get_first_node_in_group("player") as Node2D
+
+
+func aim_at(player: Node2D) -> Vector2:
+	var d: Vector2 = player.global_position - global_position if player != null else Vector2.RIGHT
+	return d.normalized() if d.length_squared() > 0.01 else Vector2.RIGHT
+
+
+func sfx(id: String, volume_db: float) -> void:
+	SoundManager.play_sfx(id, 0.08, volume_db)
+
+
+func burst(at: Vector2, color: Color, radius: float) -> void:
+	var wr: Node = _get_world_root()
+	if wr != null and wr.has_method("spawn_burst"):
+		wr.call("spawn_burst", at, color, radius)
+
+
+func shake(strength: float) -> void:
+	var wr: Node = _get_world_root()
+	if wr != null and wr.has_method("add_shake"):
+		wr.call("add_shake", strength)
+
+
+func lightning(points: Array[Vector2]) -> void:
+	var wr: Node = _get_world_root()
+	if wr != null and wr.has_method("spawn_chain_lightning"):
+		wr.call("spawn_chain_lightning", points)
+
+
+## Onda que sale del jefe; solo adorno.
+func wave(color: Color, radius: float) -> void:
+	_layer.add_wave(global_position, radius, color)
+
+
+func leave_ghost(color: Color, life: float = 0.28) -> void:
+	if _sprite.texture != null:
+		_layer.add_ghost(_sprite.texture, global_position + _sprite.position, _sprite.offset, _sprite.flip_h, color, life)
+
+
+## Sala del jefe en tiles; vacía si la zona no tiene o el jefe no despertó dentro de ella.
+func _room() -> Rect2i:
+	var z: ZoneData = _zone()
+	return z.boss_room_rect if z != null and _home_in_room else Rect2i()
+
+
+func _zone() -> ZoneData:
+	var wr: Node = _get_world_root()
+	return wr.call("get_current_zone") as ZoneData if wr != null and wr.has_method("get_current_zone") else null
+
+
+## Punto pisable más cercano a want, con sitio alrededor y dentro de la sala del jefe.
+func safe_spot(want: Vector2) -> Vector2:
+	var z: ZoneData = _zone()
+	if z == null:
+		return want
+	var room: Rect2i = _room()
+	var bounds := Rect2i(0, 0, z.width, z.height) if not room.has_area() else room
+	var tile: Vector2i = z.world_to_tile(want).clamp(bounds.position, bounds.end - Vector2i.ONE)
+	if z.world_to_tile(want) == tile and _roomy(z, tile):
+		return want
+	for r: int in range(0, 14):
+		var best: Vector2i = Vector2i(-1, -1)
+		var best_d: float = INF
+		for y: int in range(-r, r + 1):
+			for x: int in range(-r, r + 1):
+				if maxi(absi(x), absi(y)) != r:
+					continue
+				var q: Vector2i = tile + Vector2i(x, y)
+				if bounds.has_point(q) and _roomy(z, q):
+					var d: float = z.tile_to_world(q).distance_squared_to(want)
+					if d < best_d:
+						best_d = d
+						best = q
+		if best.x >= 0:
+			return z.tile_to_world(best)
+	return global_position
+
+
+# El cuerpo mide casi dos tiles: además del suyo deben pisarse los cuatro vecinos.
+func _roomy(z: ZoneData, t: Vector2i) -> bool:
+	for d: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		if not z.is_walkable(t.x + d.x, t.y + d.y):
+			return false
+	return true
+
+
+func summon(enemy_type: String, offset: Vector2) -> void:
+	var wr: Node = _get_world_root()
+	if wr == null or not wr.has_method("spawn_enemy"):
+		return
+	var at: Vector2 = safe_spot(global_position + offset)
+	var minion: Node = wr.call("spawn_enemy", enemy_type, at, boss_level, false) as Node
+	if minion != null:
+		_minions.append(minion)
+		burst(at, aura_now(), 22.0)
+
+
+func minions_alive(enemy_type: String) -> int:
+	var n: int = 0
+	for i: int in range(_minions.size() - 1, -1, -1):
+		if not is_instance_valid(_minions[i]) or _minions[i].is_queued_for_deletion():
+			_minions.remove_at(i)
+		elif str(_minions[i].get("enemy_type")) == enemy_type:
+			n += 1
+	return n
+
+
+func start_lunge(dir: Vector2, speed: float, duration: float, dmg: float, dmg_type: int) -> void:
+	_lunge_dir = dir
+	_lunge_speed = speed
+	_lunge_timer = duration
+	_lunge_total = duration
+	_lunge_damage = dmg
+	_lunge_type = dmg_type
+	_lunge_hit = false
+	sfx("dash", -6.0)
+
+
+func start_leap(to: Vector2, duration: float, height: float) -> void:
+	_leap = {"from": global_position, "to": to, "t": 0.0, "dur": duration, "height": height}
+	_layer.add_wave(global_position, 28.0, _aura_color)
+
+
+func set_busy(value: bool) -> void:
+	_busy = value
+
+
+func hold_gesture(duration: float) -> void:
+	_hold_timer = duration
+	_hold_total = duration
+	_release_timer = 0.0
+
+
+func release_now() -> void:
+	_hold_timer = 0.0
+	_start_release(0.60)
+
+
+func root_for(duration: float) -> void:
+	_root_timer = maxf(_root_timer, duration)
+
+
+## ¿Está a mitad de un movimiento que no se puede cortar?
+func _airborne() -> bool:
+	return _busy or not _leap.is_empty() or _lunge_timer > 0.0
+
+
+# --- Animación ------------------------------------------------------------------
+
+func _frames(anim: String) -> Array:
+	var key: String = anim
+	if _second_look and anim != "phase" and anim != "wake" and anim != "sleep":
+		key += BossMotion.SUFFIX_P2
+	if not _anims.has(key):
+		_anims[key] = PixelArtFactory.get_animation_frames(boss_type, key)
+	return _anims[key] as Array
+
+
+# Sube a la gráfica lo que el hilo ya haya dibujado, una animación por cuadro.
+func _preload_step() -> void:
+	if _art_pending.is_empty():
+		return
+	var id: String = _art_pending[0][0]
+	var anim: String = _art_pending[0][1]
+	if not CreatureArt.is_warm(id, anim):
+		return
+	_art_pending.remove_at(0)
+	var frames: Array = PixelArtFactory.get_animation_frames(id, anim)
+	if id == boss_type:
+		_anims[anim] = frames
+
+
+func _show_frame(anim: String, idx: int) -> void:
+	var frames: Array = _frames(anim)
+	var tex: Texture2D = frames[clampi(idx, 0, frames.size() - 1)] as Texture2D
+	if _sprite.texture != tex:
+		_sprite.texture = tex
+		_sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5 + 4.0)
+
+
+func _start_release(duration: float) -> void:
+	_release_total = duration
+	_release_timer = duration
+	_squash = Vector2(1.10, 0.92)
+
+
+## Tras el aviso: si el ataque dejó peligros en el suelo, sostiene el gesto y lo descarga justo
+## cuando estallan; si encoló proyectiles, la descarga dura hasta el último.
+func _begin_follow_through() -> void:
+	if _busy:
+		return
+	var fuse: float = _layer.fuse_left()
+	if fuse > 0.0 and _lunge_timer <= 0.0:
+		hold_gesture(fuse)
+		return
+	var tail: float = 0.0
+	for q: Dictionary in _queued_actions:
+		tail = maxf(tail, float(q["delay"]))
+	_start_release(maxf(_lunge_timer + 0.35, tail + 0.40))
+
+
+func _animate(delta: float, move_ratio: float) -> void:
 	if _sprite == null or not _has_texture:
 		return
-	var frames: Array[Texture2D] = _frames_idle
-	var fps: float = 4.0
-	if casting and not _frames_cast.is_empty():
-		frames = _frames_cast
-		fps = 9.0
-	elif moving and not _frames_walk.is_empty():
-		frames = _frames_walk
-		fps = 6.0
-	if frames.is_empty():
-		return
-	var idx: int = int(floor(_anim_time * fps)) % frames.size()
-	_sprite.texture = frames[idx]
+	_hurt_timer = maxf(0.0, _hurt_timer - delta)
+	_walk_phase = fposmod(_walk_phase + delta * CreatureArt.loop_fps(boss_type, true) / 8.0 * move_ratio, 1.0)
 
+	var seg: Array = BossMotion.segments(boss_type, _gesture)
+	var n_wind: int = int(seg[0])
+	var n_hold: int = int(seg[1])
+	if not _activated:
+		_show_frame("sleep", int(_anim_time * 3.0) % 8)
+	elif _phase_timer > 0.0:
+		_show_frame("phase", int((1.0 - _phase_timer / PHASE_TIME) * 14.0))
+	elif _wake_timer > 0.0:
+		_show_frame("wake", int((1.0 - _wake_timer / WAKE_TIME) * 12.0))
+	elif _stagger_timer > 0.0:
+		var u: float = 1.0 - _stagger_timer / STAGGER_TIME
+		_show_frame("stagger", int(u * 8.0))
+	elif _windup_timer > 0.0:
+		_show_frame(_gesture, mini(n_wind - 1, int((1.0 - _windup_timer / _windup_total) * float(n_wind))))
+	elif _hold_timer > 0.0 and n_hold > 0:
+		var k: int = int(_anim_time * 9.0) % n_hold
+		if PROGRESS_HOLD.has(_gesture):
+			k = mini(n_hold - 1, int((1.0 - _hold_timer / maxf(0.01, _hold_total)) * float(n_hold)))
+		_show_frame(_gesture, n_wind + k)
+	elif _release_timer > 0.0:
+		_show_frame(_gesture, n_wind + n_hold + mini(int(seg[2]) - 1, int((1.0 - _release_timer / _release_total) * float(seg[2]))))
+	elif _hurt_timer > 0.0:
+		_show_frame("hurt", int((1.0 - _hurt_timer / 0.18) * 3.0))
+	elif move_ratio > 0.05:
+		_show_frame("walk", int(_walk_phase * 8.0))
+	else:
+		_show_frame("idle", int(_anim_time * CreatureArt.loop_fps(boss_type, false)) % 8)
 
-func _phase_tint() -> Color:
-	if not _phase2:
-		return Color.WHITE
-	match boss_type:
-		"boss_matriarch":
-			return Color(1.22, 0.90, 1.18, 1.0)
-		"boss_colossus":
-			return Color(1.30, 0.85, 0.72, 1.0)
-		"boss_seraph":
-			return Color(0.92, 1.18, 1.32, 1.0)
-		_:
-			return Color(1.22, 0.82, 1.28, 1.0)
+	_squash = _squash.lerp(Vector2.ONE, clampf(delta * 11.0, 0.0, 1.0))
+	_jolt = _jolt.move_toward(Vector2.ZERO, delta * 30.0)
+	_sprite.scale = _squash
+	_sprite.position = _jolt - Vector2(0.0, _height)
+	if FLOATERS.has(boss_type) and _activated:
+		_sprite.position.y -= 2.0 + sin(_anim_time * 2.4) * 2.2
+	_sprite.rotation = lerpf(_sprite.rotation, clampf(velocity.x / 200.0, -1.0, 1.0) * 0.12, clampf(delta * 6.0, 0.0, 1.0))
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.52))
-	draw_circle(Vector2.ZERO, 14.0, Color(0.0, 0.0, 0.0, 0.44))
-	var base_a: Color = _phase2_color if _phase2 else _aura_color
-	var pulse_a: float = 0.28 + 0.12 * sin(_anim_time * 4.0) if _phase2 else 0.20 + 0.10 * sin(_anim_time * 3.0)
-	draw_circle(Vector2.ZERO, 18.0, Color(base_a.r, base_a.g, base_a.b, pulse_a))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	if not _has_texture:
-		var body_col: Color = Color.WHITE if _flash_timer > 0.0 else (_phase2_color if _phase2 else _aura_color)
-		draw_rect(Rect2(Vector2(-12.0, -28.0), Vector2(24.0, 28.0)), body_col)
-
+	if _brain != null:
+		_brain.draw_under(self)
+	if boss_type != "boss_eel":
+		# En el aire la sombra se encoge: se lee la altura del salto
+		var lift: float = 1.0 - clampf(_height / 110.0, 0.0, 0.5)
+		draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.52))
+		draw_circle(Vector2.ZERO, 16.0 * lift, Color(0.0, 0.0, 0.0, 0.44))
+		if _activated:
+			var a: Color = aura_now()
+			draw_circle(Vector2.ZERO, 20.0 * lift, Color(a.r, a.g, a.b, 0.28 + 0.12 * sin(_anim_time * 4.0) if _second_look else 0.18 + 0.08 * sin(_anim_time * 3.0)))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if status.any_active():
-		status.draw_on(self, -34.0, 14.0, _anim_time)
+		status.draw_on(self, -48.0, 14.0, _anim_time)
 
-	for h: Dictionary in _hazards:
-		var wpos: Vector2 = h["pos"] as Vector2
-		var elapsed: float = float(h["elapsed"])
-		var duration: float = float(h["duration"])
-		var radius: float = float(h["radius"])
-		var hcol: Color = h["color"] as Color
-		var t: float = clampf(elapsed / maxf(0.01, duration), 0.0, 1.0)
-		var lpos: Vector2 = to_local(wpos)
-		draw_circle(lpos, radius, Color(hcol.r, hcol.g, hcol.b, 0.10 + t * 0.18))
-		draw_arc(lpos, radius, 0.0, TAU, 28, Color(hcol.r, hcol.g, hcol.b, 0.88), 1.6)
-		draw_circle(lpos, radius * t, Color(hcol.r, hcol.g, hcol.b, 0.18 + t * 0.28))
 
+# --- Bucle ----------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
 	if _dead:
 		return
+	if not _is_set_up:
+		setup(boss_level, boss_type)
 	if status.any_active():
 		status.tick(delta)
 		if _dead:
 			return
-	if _sprite != null:
-		_sprite.self_modulate = status.tint()
+	_sprite.self_modulate = status.tint()
+	_preload_step()
 	_anim_time += delta
-	if _cast_anim_timer > 0.0:
-		_cast_anim_timer = maxf(0.0, _cast_anim_timer - delta)
-
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
-		if _sprite != null:
-			_sprite.modulate = Color(2.4, 2.4, 2.4, 1.0) if _flash_timer > 0.0 else _phase_tint()
+		_sprite.modulate = Color(2.4, 2.4, 2.4, 1.0) if _flash_timer > 0.0 else Color.WHITE
 
-	var player_node: Node2D = get_tree().get_first_node_in_group("player") as Node2D
+	var player_node: Node2D = get_player()
+	# Los peligros, y el jefe mientras vuela hacia ellos, no se ralentizan: el aviso no miente.
+	_tick_hold(delta)
+	_tick_leap(delta)
 	_update_hazards(delta, player_node)
+	if _dead:
+		return
+	_brain.tick(delta, player_node)
 	_update_queued_actions(delta, player_node)
+	_root_timer = maxf(0.0, _root_timer - delta)
 
-	# La ralentización afecta al movimiento y a la cadencia, no a los peligros ya lanzados.
+	# La ralentización afecta al movimiento y a la cadencia
 	var time_scale: float = status.time_scale()
 	delta *= time_scale
+	_release_timer = maxf(0.0, _release_timer - delta)
+	queue_redraw()
 
 	if player_node == null:
-		queue_redraw()
+		_animate(delta, 0.0)
 		return
-
-	var to_player: Vector2 = player_node.global_position - global_position
-	var dist: float = to_player.length()
-	var dir: Vector2 = to_player / dist if dist > 0.001 else Vector2.RIGHT
+	var dist: float = global_position.distance_to(player_node.global_position)
+	var dir: Vector2 = aim_at(player_node)
 
 	if not _activated:
-		_update_animation(false, false)
+		_animate(delta, 0.0)
 		if dist <= ACTIVATE_RANGE:
 			_activate()
-		else:
-			queue_redraw()
-			return
-
-	if _sprite != null and absf(dir.x) > 0.15:
+		return
+	if absf(dir.x) > 0.15 and _hold_timer <= 0.0 and _lunge_timer <= 0.0:
 		_sprite.flip_h = dir.x < 0.0
 
-	if _lunge_timer > 0.0:
-		_lunge_timer = maxf(0.0, _lunge_timer - delta)
-		velocity = _lunge_dir * 205.0
-		move_and_slide()
-		_update_animation(true, true)
-		if dist <= 28.0:
-			var lunge_dmg: float = 14.0 + float(boss_level) * 2.5
-			if player_node.has_method("receive_damage"):
-				player_node.call("receive_damage", lunge_dmg, GameEnums.DamageType.PHYSICAL)
-			else:
-				GameState.damage_player(lunge_dmg, GameEnums.DamageType.PHYSICAL)
-			_lunge_timer = 0.0
-		queue_redraw()
+	if _wake_timer > 0.0:
+		var before: float = _wake_timer
+		_wake_timer = maxf(0.0, _wake_timer - delta)
+		# El rugido coincide con el cuadro en que se yergue
+		if before > WAKE_TIME * 0.42 and _wake_timer <= WAKE_TIME * 0.42:
+			sfx("boss_roar", -4.0)
+			wave(_aura_color, 54.0)
+			shake(3.4)
+		_stand(delta)
 		return
-
+	if _phase_queued and not _airborne():
+		_start_phase_two()
+	if _phase_timer > 0.0:
+		_tick_phase(delta)
+		return
+	if _lunge_timer > 0.0:
+		_tick_lunge(delta, player_node)
+		return
+	_stagger_wait = maxf(0.0, _stagger_wait - delta)
+	_poise = maxf(0.0, _poise - max_hp * 0.03 * delta)
+	if _stagger_timer > 0.0:
+		_stagger_timer = maxf(0.0, _stagger_timer - delta)
+		_stand(delta)
+		return
 	if _windup_timer > 0.0:
 		_windup_timer -= delta
-		if _sprite != null and _flash_timer <= 0.0:
-			var wcol: Color = _phase2_color if _pending_attack == 0 else _aura_color
-			_sprite.modulate = wcol.lerp(Color.WHITE, 0.35) * 1.45
-		_update_animation(false, true)
-		velocity = Vector2.ZERO
-		move_and_slide()
+		if _flash_timer <= 0.0:
+			# El destello crece con la carga: se lee cuánto falta
+			_sprite.modulate = Color.WHITE.lerp(aura_now().lerp(Color.WHITE, 0.5) * 1.35, clampf(0.75 - _windup_timer / _windup_total, 0.0, 0.6))
+		_stand(delta)
 		if _windup_timer <= 0.0:
+			_sprite.modulate = Color.WHITE
 			_execute_pending_attack(dir, player_node)
-			_cast_anim_timer = 0.34
-			if _sprite != null:
-				_sprite.modulate = _phase_tint()
-		queue_redraw()
+			_begin_follow_through()
+		return
+	if _airborne():
+		_animate(delta, 0.0)
 		return
 
 	var move_dir: Vector2 = Vector2.ZERO
@@ -307,426 +555,245 @@ func _physics_process(delta: float) -> void:
 		move_dir = -dir * 0.72
 	else:
 		move_dir = Vector2(-dir.y, dir.x) * sin(_anim_time * 0.9) * 0.68
-
+	# Con el gesto en alto se planta; los que flotan siguen a la deriva
+	if _root_timer > 0.0:
+		move_dir = Vector2.ZERO
+	elif _hold_timer > 0.0 or _release_timer > 0.0:
+		move_dir *= 0.45 if FLOATERS.has(boss_type) else 0.0
 	velocity = move_dir * (move_speed * (1.28 if _phase2 else 1.0)) * time_scale
 	move_and_slide()
-	_update_animation(move_dir.length_squared() > 0.01, _cast_anim_timer > 0.0)
-
-	if _sprite != null:
-		var base_y: float = -float(_sprite.texture.get_height()) * 0.5 + 4.0 if _sprite.texture != null else -14.0
-		_sprite.position.y = base_y + sin(_anim_time * 3.2) * 2.2
+	_animate(delta, move_dir.length())
 
 	_attack_timer -= delta
 	if _attack_timer <= 0.0:
-		var pattern_count: int = 3 if _phase2 else 2
-		_pending_attack = _attack_index % pattern_count
+		_pending_attack = _attack_index % pattern_count()
 		_attack_index += 1
-		_windup_timer = 0.34 if _pending_attack == 0 else 0.28
-		var base_cd: float = 2.4 if _pending_attack == 0 else 2.85
-		_attack_timer = base_cd * (0.76 if _phase2 else 1.0)
+		var spec: Array = patterns()[_pending_attack] as Array
+		_gesture = str(spec[0])
+		_windup_timer = float(spec[1])
+		_windup_total = _windup_timer
+		_hold_timer = 0.0
+		_release_timer = 0.0
+		_attack_timer = float(spec[2]) * (0.76 if _phase2 else 1.0)
 
-	queue_redraw()
+
+func _stand(delta: float) -> void:
+	velocity = Vector2.ZERO
+	move_and_slide()
+	_animate(delta, 0.0)
+
+
+func _tick_hold(delta: float) -> void:
+	if _hold_timer <= 0.0:
+		return
+	_hold_timer -= delta
+	if _hold_timer <= 0.0:
+		if _busy:
+			_hold_timer = 0.001
+		else:
+			_start_release(0.50)
+
+
+func _tick_leap(delta: float) -> void:
+	if _leap.is_empty():
+		return
+	_leap["t"] = float(_leap["t"]) + delta
+	var u: float = clampf(float(_leap["t"]) / float(_leap["dur"]), 0.0, 1.0)
+	# Sube deprisa, cuelga un instante y cae a plomo
+	global_position = (_leap["from"] as Vector2).lerp(_leap["to"] as Vector2, smoothstep(0.0, 0.85, u))
+	_height = float(_leap["height"]) * (1.0 - pow(absf(u * 2.0 - 0.96) / 1.04, 2.4))
+	_ghost_timer -= delta
+	if _ghost_timer <= 0.0:
+		_ghost_timer = 0.07
+		leave_ghost(_aura_color)
+	if u >= 1.0:
+		_leap = {}
+		_height = 0.0
+		_squash = Vector2(1.25, 0.76)
+
+
+func _tick_lunge(delta: float, player_node: Node2D) -> void:
+	_lunge_timer = maxf(0.0, _lunge_timer - delta)
+	velocity = _lunge_dir * _lunge_speed
+	move_and_slide()
+	_release_timer = maxf(_release_timer, _lunge_timer + 0.01)
+	_animate(delta, 1.0)
+	_ghost_timer -= delta
+	if _ghost_timer <= 0.0:
+		_ghost_timer = 0.05
+		leave_ghost(aura_now())
+	if not _lunge_hit and global_position.distance_to(player_node.global_position) <= 28.0:
+		_lunge_hit = true
+		HazardLayer.hurt(player_node, _lunge_damage, _lunge_type)
+		shake(3.0)
+		_lunge_timer = 0.0
+	if _lunge_timer <= 0.0:
+		velocity = Vector2.ZERO
+		# Sigue por la frenada, sin volver al cuadro de la carrera
+		_release_total = 0.60
+		_release_timer = 0.30
 
 
 func _activate() -> void:
 	if _activated:
 		return
 	_activated = true
-	SoundManager.play_sfx("boss_roar", 0.04, -4.0)
+	var z: ZoneData = _zone()
+	_home_in_room = z != null and z.boss_room_rect.has_point(z.world_to_tile(global_position))
+	_wake_timer = WAKE_TIME
+	GameState.discover_character(boss_type)
 	EventBus.boss_spawned.emit(boss_name, boss_subtitle, hp, max_hp)
 	EventBus.toast_message.emit("¡%s ha despertado!" % boss_name, _aura_color)
 
 
 func _execute_pending_attack(dir: Vector2, player_node: Node2D) -> void:
-	match boss_type:
-		"boss_matriarch":
-			match _pending_attack:
-				0:
-					_matriarch_spiral(dir)
-				1:
-					_matriarch_pustules(player_node.global_position)
-				_:
-					_matriarch_lunge(dir)
-		"boss_colossus":
-			match _pending_attack:
-				0:
-					_colossus_triple_magma_fan()
-				1:
-					_colossus_leap_slam(player_node.global_position)
-				_:
-					_colossus_molten_cross()
-		"boss_seraph":
-			match _pending_attack:
-				0:
-					_seraph_prism_burst()
-				1:
-					_seraph_ice_star(dir.angle())
-				_:
-					_seraph_astral_teleport(player_node.global_position)
-		_:
-			match _pending_attack:
-				0:
-					_archon_void_fan(dir)
-				1:
-					_archon_tesla_rings(player_node.global_position)
-				_:
-					_archon_chrono_pulse()
+	_brain.cast(_gesture, dir, player_node.global_position)
 	_pending_attack = -1
 
 
-# -----------------------------------------------------------------------------
-# 1. Matriarca Fúngica
-# -----------------------------------------------------------------------------
-func _matriarch_spiral(dir: Vector2) -> void:
-	var count: int = 12 if _phase2 else 8
-	var start_ang: float = dir.angle()
-	var dmg: float = 11.0 + float(boss_level) * 2.1
-	for i: int in range(count):
-		var ang: float = start_ang + (TAU / 8.0) * float(i)
-		_queued_actions.append({
-			"delay": float(i) * 0.055,
-			"kind": "proj",
-			"dir": Vector2(cos(ang), sin(ang)),
-			"speed": 108.0 if _phase2 else 94.0,
-			"damage": dmg,
-			"dmg_type": GameEnums.DamageType.DARK_MAGIC,
-			"sprite": "proj_spore",
-		})
+# --- Segunda fase y aturdimiento -------------------------------------------------
 
-
-func _matriarch_pustules(player_pos: Vector2) -> void:
-	var count: int = 3
-	var dmg: float = 20.0 + float(boss_level) * 2.2
-	for i: int in range(count):
-		var offset: Vector2 = Vector2.ZERO
-		if i > 0:
-			var ang: float = randf_range(0.0, TAU)
-			offset = Vector2(cos(ang), sin(ang)) * randf_range(28.0, 54.0)
-		_add_hazard(player_pos + offset, 30.0, 0.92, dmg, GameEnums.DamageType.DARK_MAGIC, Color("#7CFF9E"))
-
-
-func _matriarch_lunge(dir: Vector2) -> void:
-	_lunge_dir = dir
-	_lunge_timer = 0.36
-	var wr: Node = _get_world_root()
-	if wr != null and wr.has_method("spawn_burst"):
-		wr.call("spawn_burst", global_position + Vector2(0.0, -8.0), Color("#FF7AE0"), 26.0)
-	_matriarch_pustules(global_position)
-
-
-# -----------------------------------------------------------------------------
-# 2. Coloso de Escoria
-# -----------------------------------------------------------------------------
-func _colossus_triple_magma_fan() -> void:
-	var dmg: float = 13.0 + float(boss_level) * 2.4
-	for volley: int in range(3):
-		_queued_actions.append({
-			"delay": float(volley) * 0.22,
-			"kind": "magma_fan",
-			"damage": dmg,
-			"speed": 118.0 if _phase2 else 104.0,
-		})
-
-
-func _colossus_leap_slam(player_pos: Vector2) -> void:
-	var dmg: float = 26.0 + float(boss_level) * 2.8
-	_add_hazard(player_pos, 52.0, 1.0, dmg, GameEnums.DamageType.PHYSICAL, Color("#FF6B2E"))
-
-
-func _colossus_molten_cross() -> void:
-	var dmg: float = 13.0 + float(boss_level) * 2.4
-	var base_ang: float = (PI * 0.25) if ((_attack_index & 1) == 0) else 0.0
-	for arm: int in range(4):
-		var ang: float = base_ang + (TAU / 4.0) * float(arm)
-		var arm_dir: Vector2 = Vector2(cos(ang), sin(ang))
-		for k: int in range(3):
-			_queued_actions.append({
-				"delay": float(k) * 0.09,
-				"kind": "proj",
-				"dir": arm_dir,
-				"speed": 92.0 + float(k) * 26.0,
-				"damage": dmg,
-				"dmg_type": GameEnums.DamageType.PHYSICAL,
-				"sprite": "proj_magma",
-			})
-		_add_hazard(global_position + arm_dir * 62.0, 28.0, 0.90, 20.0 + float(boss_level) * 2.0, GameEnums.DamageType.PHYSICAL, Color("#FF3D1F"))
-
-
-# -----------------------------------------------------------------------------
-# 3. Serafín Criogénico
-# -----------------------------------------------------------------------------
-func _seraph_prism_burst() -> void:
-	var dmg: float = 12.0 + float(boss_level) * 2.4
-	for i: int in range(5):
-		_queued_actions.append({
-			"delay": float(i) * 0.11,
-			"kind": "aimed_proj",
-			"speed": 158.0 if _phase2 else 142.0,
-			"damage": dmg,
-			"dmg_type": GameEnums.DamageType.WHITE_MAGIC,
-			"sprite": "proj_ice",
-		})
-
-
-func _seraph_ice_star(base_ang: float) -> void:
-	var dmg: float = 12.0 + float(boss_level) * 2.2
-	for wave: int in range(2):
-		var offset_ang: float = base_ang + (PI / 6.0) * float(wave)
-		for i: int in range(6):
-			var ang: float = offset_ang + (TAU / 6.0) * float(i)
-			_queued_actions.append({
-				"delay": float(wave) * 0.28,
-				"kind": "proj",
-				"dir": Vector2(cos(ang), sin(ang)),
-				"speed": 122.0 if _phase2 else 108.0,
-				"damage": dmg,
-				"dmg_type": GameEnums.DamageType.WHITE_MAGIC,
-				"sprite": "proj_ice",
-			})
-
-
-func _seraph_astral_teleport(player_pos: Vector2) -> void:
-	var wr: Node = _get_world_root()
-	if wr != null and wr.has_method("spawn_burst"):
-		wr.call("spawn_burst", global_position + Vector2(0.0, -10.0), Color("#7CE8FF"), 30.0)
-
-	var dest: Vector2 = _pick_teleport_pos(player_pos)
-	global_position = dest
-	if wr != null and wr.has_method("spawn_burst"):
-		wr.call("spawn_burst", global_position + Vector2(0.0, -10.0), Color("#C9F2FF"), 30.0)
-
-	var dmg: float = 22.0 + float(boss_level) * 2.5
-	for i: int in range(3):
-		var ang: float = (TAU / 3.0) * float(i) + randf_range(-0.3, 0.3)
-		var off: Vector2 = Vector2.ZERO if i == 0 else Vector2(cos(ang), sin(ang)) * 42.0
-		_add_hazard(player_pos + off, 28.0, 0.92, dmg, GameEnums.DamageType.WHITE_MAGIC, Color("#7CE8FF"))
-
-
-func _pick_teleport_pos(player_pos: Vector2) -> Vector2:
-	var wr: Node = _get_world_root()
-	var z: ZoneData = null
-	if wr != null and wr.has_method("get_current_zone"):
-		var zv: Variant = wr.call("get_current_zone")
-		if zv is ZoneData:
-			z = zv as ZoneData
-	for _attempt: int in range(12):
-		var ang: float = randf_range(0.0, TAU)
-		var dist: float = randf_range(88.0, 128.0)
-		var cand: Vector2 = player_pos + Vector2(cos(ang), sin(ang)) * dist
-		if z == null:
-			return cand
-		var tile: Vector2i = z.world_to_tile(cand)
-		if z.is_walkable(tile.x, tile.y):
-			return z.tile_to_world(tile)
-	return global_position
-
-
-# -----------------------------------------------------------------------------
-# 4. Arconte Crono-Viscoso
-# -----------------------------------------------------------------------------
-func _archon_void_fan(dir: Vector2) -> void:
-	var base_angle: float = dir.angle()
-	var count: int = 9 if _phase2 else 7
-	var spread: float = 0.20 if _phase2 else 0.22
-	var half: float = float(count - 1) * 0.5
-	var dmg: float = 14.0 + float(boss_level) * 2.6
-	for i: int in range(count):
-		var ang: float = base_angle + (float(i) - half) * spread
-		_spawn_proj(Vector2(cos(ang), sin(ang)), 122.0 if _phase2 else 108.0, dmg, GameEnums.DamageType.DARK_MAGIC, "proj_void")
-
-
-func _archon_tesla_rings(player_pos: Vector2) -> void:
-	var ring_count: int = 4 if _phase2 else 3
-	var dmg: float = 25.0 if _phase2 else 19.0
-	for i: int in range(ring_count):
-		var offset: Vector2 = Vector2.ZERO
-		if i > 0:
-			var ang: float = randf_range(0.0, TAU)
-			offset = Vector2(cos(ang), sin(ang)) * randf_range(34.0, 58.0)
-		_add_hazard(player_pos + offset, 28.0 + (4.0 if _phase2 else 0.0), 0.90, dmg, GameEnums.DamageType.BIZARRE_TECH, Color("#42F5E6"))
-
-
-func _archon_chrono_pulse() -> void:
-	var dmg: float = 13.0 + float(boss_level) * 2.4
-	for i: int in range(12):
-		var ang: float = (TAU / 12.0) * float(i)
-		var is_tech: bool = (i & 1) == 0
-		_spawn_proj(
-			Vector2(cos(ang), sin(ang)),
-			106.0,
-			dmg,
-			GameEnums.DamageType.BIZARRE_TECH if is_tech else GameEnums.DamageType.DARK_MAGIC,
-			"proj_tech" if is_tech else "proj_void"
-		)
-	var wr: Node = _get_world_root()
-	if wr != null and wr.has_method("spawn_burst"):
-		wr.call("spawn_burst", global_position + Vector2(0.0, -10.0), Color("#B46BFF"), 38.0)
-	if wr != null and wr.has_method("add_shake"):
-		wr.call("add_shake", 3.6)
-
-
-# -----------------------------------------------------------------------------
-# Phase 2 Transitions
-# -----------------------------------------------------------------------------
 func _trigger_phase_two() -> void:
 	if _phase2:
 		return
 	_phase2 = true
-	_cast_anim_timer = 0.55
-	SoundManager.play_sfx("boss_roar", 0.04, -3.5)
 	EventBus.toast_message.emit(_phase2_toast, _phase2_color)
 	EventBus.floating_text_requested.emit(global_position + Vector2(0.0, -28.0), "¡FASE 2!", _phase2_color)
-
-	var wr: Node = _get_world_root()
-	if wr != null and wr.has_method("spawn_burst"):
-		wr.call("spawn_burst", global_position + Vector2(0.0, -10.0), _phase2_color, 38.0)
-	if wr != null and wr.has_method("add_shake"):
-		wr.call("add_shake", 4.8)
-
-	var player_node: Node2D = get_tree().get_first_node_in_group("player") as Node2D
-	var to_p: Vector2 = (player_node.global_position - global_position).normalized() if player_node != null else Vector2.RIGHT
-
-	match boss_type:
-		"boss_matriarch":
-			if wr != null and wr.has_method("spawn_enemy"):
-				wr.call("spawn_enemy", "spore_crawler", global_position + Vector2(-34.0, -18.0), boss_level, false)
-				wr.call("spawn_enemy", "spore_crawler", global_position + Vector2(34.0, 18.0), boss_level, false)
-			_matriarch_lunge(to_p)
-		"boss_colossus":
-			_colossus_molten_cross()
-			if wr != null and wr.has_method("spawn_enemy"):
-				wr.call("spawn_enemy", "coil_drone", global_position + Vector2(0.0, -34.0), boss_level, false)
-		"boss_seraph":
-			if player_node != null:
-				_seraph_astral_teleport(player_node.global_position)
-		_:
-			_archon_chrono_pulse()
-			if wr != null and wr.has_method("spawn_enemy"):
-				wr.call("spawn_enemy", "coil_drone", global_position + Vector2(-36.0, -20.0), boss_level, false)
-				wr.call("spawn_enemy", "coil_drone", global_position + Vector2(36.0, 20.0), boss_level, false)
+	# Si está en el aire o bajo el agua, primero termina el movimiento
+	_phase_queued = true
 
 
-func _add_hazard(pos: Vector2, radius: float, duration: float, dmg: float, dmg_type: int, color: Color) -> void:
-	_hazards.append({
-		"pos": pos,
-		"elapsed": 0.0,
-		"duration": duration,
-		"radius": radius,
-		"damage": dmg,
-		"dmg_type": dmg_type,
-		"color": color,
-	})
+func _start_phase_two() -> void:
+	_phase_queued = false
+	_phase_timer = PHASE_TIME
+	_windup_timer = 0.0
+	_hold_timer = 0.0
+	_release_timer = 0.0
+	_stagger_timer = 0.0
+	_pending_attack = -1
+	_sprite.modulate = Color.WHITE
+	_squash = Vector2(1.20, 0.82)
+
+
+func _tick_phase(delta: float) -> void:
+	_phase_timer = maxf(0.0, _phase_timer - delta)
+	if not _second_look and 1.0 - _phase_timer / PHASE_TIME >= PHASE_BREAK:
+		# El cuerpo se rompe: cambia de aspecto, ruge y llegan los refuerzos
+		_second_look = true
+		_flash_timer = 0.10
+		sfx("boss_roar", -3.5)
+		burst(global_position + Vector2(0.0, -10.0), _phase2_color, 38.0)
+		wave(_phase2_color, 72.0)
+		shake(4.8)
+		_brain.on_phase_two()
+	_stand(delta)
+	if _phase_timer <= 0.0:
+		_attack_index = int(_data["opener"])
+		_attack_timer = 0.05
+
+
+func _try_stagger(amount: float) -> void:
+	_poise += amount
+	if _poise < max_hp * STAGGER_POISE or _stagger_wait > 0.0 or _phase_queued:
+		return
+	# Nunca corta un ataque ya anunciado
+	if _windup_timer > 0.0 or _hold_timer > 0.0 or _phase_timer > 0.0 or _wake_timer > 0.0 or _root_timer > 0.0 or _airborne():
+		return
+	_poise = 0.0
+	_stagger_wait = STAGGER_COOLDOWN
+	_stagger_timer = STAGGER_TIME
+	_release_timer = 0.0
+	_squash = Vector2(1.18, 0.84)
+
+
+# --- Peligros y proyectiles -------------------------------------------------------
+
+func _add_hazard(pos: Vector2, radius: float, duration: float, dmg: float, dmg_type: int, color: Color, extra: Dictionary = {}) -> void:
+	var full: Dictionary = {"style": str(_data["style"])}
+	full.merge(extra, true)
+	_layer.add(pos, radius, duration, dmg, dmg_type, color, full)
+
+
+func queue_proj(delay: float, dir: Vector2, speed: float, dmg: float, dmg_type: int, sprite_id: String) -> void:
+	_queued_actions.append({"delay": delay, "kind": "proj", "dir": dir, "speed": speed, "damage": dmg, "dmg_type": dmg_type, "sprite": sprite_id})
 
 
 func _update_queued_actions(delta: float, player_node: Node2D) -> void:
-	if _queued_actions.is_empty():
-		return
-	var i: int = _queued_actions.size() - 1
-	while i >= 0:
+	for i: int in range(_queued_actions.size() - 1, -1, -1):
 		var act: Dictionary = _queued_actions[i]
-		var rem: float = float(act["delay"]) - delta
-		if rem <= 0.0:
-			var kind: String = str(act.get("kind", "proj"))
-			match kind:
-				"proj":
-					_spawn_proj(
-						act["dir"] as Vector2,
-						float(act["speed"]),
-						float(act["damage"]),
-						int(act["dmg_type"]),
-						str(act["sprite"])
-					)
-				"aimed_proj":
-					var p_dir: Vector2 = (player_node.global_position - global_position).normalized() if player_node != null else Vector2.RIGHT
-					if p_dir.length_squared() < 0.001:
-						p_dir = Vector2.RIGHT
-					_spawn_proj(
-						p_dir,
-						float(act["speed"]),
-						float(act["damage"]),
-						int(act["dmg_type"]),
-						str(act["sprite"])
-					)
-				"magma_fan":
-					var aim: Vector2 = (player_node.global_position - global_position).normalized() if player_node != null else Vector2.RIGHT
-					var base_a: float = aim.angle()
-					var spd: float = float(act["speed"])
-					var d_val: float = float(act["damage"])
-					for k: int in range(3):
-						var ang: float = base_a + (float(k) - 1.0) * 0.28
-						_spawn_proj(Vector2(cos(ang), sin(ang)), spd, d_val, GameEnums.DamageType.PHYSICAL, "proj_magma")
-			_queued_actions.remove_at(i)
-		else:
-			act["delay"] = rem
-			_queued_actions[i] = act
-		i -= 1
+		act["delay"] = float(act["delay"]) - delta
+		if float(act["delay"]) > 0.0:
+			continue
+		_queued_actions.remove_at(i)
+		match str(act.get("kind", "proj")):
+			"proj":
+				_spawn_proj(act["dir"] as Vector2, float(act["speed"]), float(act["damage"]), int(act["dmg_type"]), str(act["sprite"]))
+			"aimed_proj":
+				_spawn_proj(aim_at(player_node), float(act["speed"]), float(act["damage"]), int(act["dmg_type"]), str(act["sprite"]))
+			_:
+				_brain.run_action(act, player_node)
 
 
 func _update_hazards(delta: float, player_node: Node2D) -> void:
-	if _hazards.is_empty():
+	var blown: Array[Dictionary] = _layer.advance(delta, player_node)
+	if blown.is_empty():
 		return
-	var wr: Node = _get_world_root()
-	var i: int = _hazards.size() - 1
-	while i >= 0:
-		var h: Dictionary = _hazards[i]
-		var elapsed: float = float(h["elapsed"]) + delta
-		var duration: float = float(h["duration"])
-		if elapsed >= duration:
-			var hpos: Vector2 = h["pos"] as Vector2
-			var radius: float = float(h["radius"])
-			var dmg: float = float(h["damage"])
-			var dmg_type: int = int(h.get("dmg_type", GameEnums.DamageType.BIZARRE_TECH))
-			var hcol: Color = h.get("color", Color("#42F5E6")) as Color
-			if wr != null and wr.has_method("spawn_burst"):
-				wr.call("spawn_burst", hpos, hcol, radius)
-			if wr != null and wr.has_method("add_shake"):
-				wr.call("add_shake", 4.0 if radius >= 48.0 else 2.5)
-			if player_node != null and player_node.global_position.distance_to(hpos) <= radius:
-				if player_node.has_method("receive_damage"):
-					player_node.call("receive_damage", dmg, dmg_type)
-				else:
-					GameState.damage_player(dmg, dmg_type)
-			_hazards.remove_at(i)
-		else:
-			h["elapsed"] = elapsed
-			_hazards[i] = h
-		i -= 1
+	var jolt: float = 0.0
+	for h: Dictionary in blown:
+		jolt = maxf(jolt, float(h.get("shake", 2.2)))
+	shake(jolt)
+	_brain.on_blast(blown)
 
 
 func _get_world_root() -> Node:
 	return get_tree().get_first_node_in_group("world_root")
 
 
-func _spawn_proj(dir: Vector2, speed: float, dmg: float, dmg_type: int, sprite_id: String) -> void:
-	var proj: Projectile = PROJECTILE_SCENE.instantiate() as Projectile
-	if proj == null:
-		return
+func _effects_layer() -> Node:
 	var wr: Node = _get_world_root()
-	var layer: Node = get_parent()
-	if wr != null and wr.has_method("get_effects_layer"):
-		var fx: Variant = wr.call("get_effects_layer")
-		if fx is Node:
-			layer = fx as Node
-	if layer == null:
-		proj.queue_free()
-		return
-	layer.add_child(proj)
-	proj.setup(
-		global_position + Vector2(0.0, -10.0),
-		dir,
-		speed,
-		dmg,
-		dmg_type,
-		false,
-		sprite_id,
-		2.6,
-		false
-	)
-	if wr != null and wr.has_method("get_current_zone"):
-		var z: Variant = wr.call("get_current_zone")
-		if z is RefCounted:
-			proj.world_zone = z as RefCounted
+	var fx: Node = wr.call("get_effects_layer") as Node if wr != null and wr.has_method("get_effects_layer") else null
+	return fx if fx != null else get_parent()
 
+
+func _spawn_proj(dir: Vector2, speed: float, dmg: float, dmg_type: int, sprite_id: String) -> void:
+	var layer: Node = _effects_layer()
+	if layer == null:
+		return
+	var proj: Projectile = PROJECTILE_SCENE.instantiate() as Projectile
+	layer.add_child(proj)
+	proj.setup(global_position + Vector2(0.0, -10.0), dir, speed, dmg, dmg_type, false, sprite_id, 2.6, false)
+	proj.world_zone = _zone()
+
+
+func spawn_gear(dir: Vector2, speed: float, dmg: float) -> void:
+	var layer: Node = _effects_layer()
+	if layer == null:
+		return
+	var gear := BoneGear.new()
+	layer.add_child(gear)
+	var tuned: float = Projectile.tuned_speed_for(speed, false, "proj_gear")
+	gear.life = BoneGear.LIFE * speed / tuned # mismo recorrido, como en Projectile
+	gear.setup(global_position + dir * 14.0, dir * tuned, dmg, _zone())
+
+
+## Al morir no deja nada suyo en el campo: avisos, zonas, proyectiles, engranajes ni esbirros.
+func _clear_field() -> void:
+	_layer.clear()
+	_queued_actions.clear()
+	for gear: Node in get_tree().get_nodes_in_group("boss_gears"):
+		gear.queue_free()
+	var layer: Node = _effects_layer()
+	if layer != null:
+		for n: Node in layer.get_children():
+			if n is Projectile and not (n as Projectile).is_from_player():
+				n.queue_free()
+	for minion: Node in _minions:
+		if is_instance_valid(minion) and not minion.is_queued_for_deletion() and minion.has_method("dismiss"):
+			minion.call("dismiss")
+	_minions.clear()
+
+
+# --- Daño -------------------------------------------------------------------------
 
 func take_damage(amount: float, damage_type: int, is_crit: bool = false, source: int = PlayerPassives.SRC_DIRECT) -> float:
 	if _dead or amount <= 0.0:
@@ -741,11 +808,18 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 		is_crit = bool(hit["crit"])
 	var final_dmg: float = maxf(1.0, amount)
 	_flash_timer = 0.09
+	var hitter: Node2D = get_tree().get_first_node_in_group("player") as Node2D
+	if hitter != null:
+		_jolt = (global_position - hitter.global_position).normalized() * (3.0 if is_crit else 1.6)
+	if is_crit or final_dmg > max_hp * 0.03:
+		_hurt_timer = 0.18
+		_squash = Vector2(1.08, 0.94)
 	SoundManager.play_sfx("crit" if is_crit else "hit", 0.10, -7.5)
 	if passives != null:
 		passives.on_hit_landed(is_crit, source)
 		if hp > final_dmg:
 			passives.after_hit(self, final_dmg, damage_type, is_crit, source)
+	_try_stagger(final_dmg)
 	_lose_hp(final_dmg, Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type), is_crit)
 	return final_dmg
 
@@ -776,8 +850,7 @@ func _die() -> void:
 	if _dead:
 		return
 	_dead = true
-	_hazards.clear()
-	_queued_actions.clear()
+	_clear_field()
 	var death_pos: Vector2 = global_position
 	SoundManager.play_sfx("boss_die", 0.03, -3.5)
 	GameState.gain_xp(xp_reward)

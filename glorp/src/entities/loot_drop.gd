@@ -1,8 +1,9 @@
 class_name LootDrop
 extends Area2D
 
-const BOUNCE_DURATION: float = 0.35
-const BOUNCE_HEIGHT: float = 20.0
+const BOUNCE_DURATION: float = 0.62
+# Tres botes cada vez más bajos: [inicio, fin, altura] en fracción del vuelo
+const HOPS: Array = [[0.0, 0.58, 24.0], [0.58, 0.85, 8.0], [0.85, 1.0, 2.5]]
 const AUTO_PICKUP_DIST: float = 16.0
 const LABEL_DIST: float = 52.0
 
@@ -13,8 +14,12 @@ var item: ItemInstance = null
 var shards_amount: int = 0
 
 var _visual_root: Node2D = null
-var _beam: ColorRect = null
-var _beam_core: ColorRect = null
+var _glow: Node2D = null
+var _glow_color: Color = Color.WHITE
+var _glow_power: float = 0.0
+var _spin: float = 1.0
+var _hop: int = 0
+var _squash: float = 0.0
 var _sprite: Sprite2D = null
 var _label_panel: PanelContainer = null
 var _label: Label = null
@@ -31,6 +36,8 @@ var _picked_up: bool = false
 var _configured: bool = false
 var _has_texture: bool = false
 var _drop_sfx_played: bool = false
+# Lo tiró el jugador: no se recoge solo hasta que se aleje y vuelva.
+var _wait_leave: bool = false
 
 
 func _ready() -> void:
@@ -63,6 +70,19 @@ func setup_shards(amount: int, origin: Vector2) -> void:
 	_init_spawn(origin)
 
 
+## Para objetos tirados por el jugador; cae siempre sobre suelo pisable.
+func wait_for_player_to_leave(zone: ZoneData) -> void:
+	_wait_leave = true
+	for i: int in range(12):
+		_land_offset = Vector2.from_angle(randf_range(0.0, TAU)) * randf_range(18.0, 26.0)
+		if zone == null:
+			return
+		var t: Vector2i = zone.world_to_tile(_origin + _land_offset)
+		if zone.is_walkable(t.x, t.y):
+			return
+	_land_offset = Vector2.ZERO
+
+
 func _init_spawn(origin: Vector2) -> void:
 	_origin = origin
 	global_position = origin
@@ -74,6 +94,9 @@ func _init_spawn(origin: Vector2) -> void:
 	_bob_time = randf_range(0.0, TAU)
 	_picked_up = false
 	_drop_sfx_played = false
+	_spin = -1.0 if _land_offset.x < 0.0 else 1.0
+	_hop = 0
+	_squash = 0.0
 	_configured = true
 	if is_node_ready():
 		_ensure_nodes()
@@ -85,17 +108,11 @@ func _ensure_nodes() -> void:
 		_visual_root = Node2D.new()
 		add_child(_visual_root)
 
-	if _beam == null:
-		_beam = ColorRect.new()
-		_beam.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_beam.visible = false
-		_visual_root.add_child(_beam)
-
-	if _beam_core == null:
-		_beam_core = ColorRect.new()
-		_beam_core.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_beam_core.visible = false
-		_visual_root.add_child(_beam_core)
+	if _glow == null:
+		_glow = Node2D.new()
+		_glow.draw.connect(_draw_glow)
+		add_child(_glow)
+		move_child(_glow, 0)
 
 	if _sprite == null:
 		_sprite = Sprite2D.new()
@@ -129,12 +146,9 @@ func _ensure_nodes() -> void:
 
 
 func _apply_visuals() -> void:
-	if _sprite == null or _beam == null or _beam_core == null or _label == null or _label_panel == null:
+	if _sprite == null or _glow == null or _label == null or _label_panel == null:
 		return
 
-	var beam_color := Color(0.0, 0.0, 0.0, 0.0)
-	var show_beam: bool = false
-	var beam_height: float = 34.0
 	var border_color := Color("#E8E8E8")
 	var display_txt: String = ""
 	var tex: Texture2D = null
@@ -145,41 +159,18 @@ func _apply_visuals() -> void:
 			tex = PixelArtFactory.get_sprite("shard")
 		display_txt = "%d Esquirlas" % shards_amount
 		border_color = Color("#42F5E6")
-		beam_color = Color(0.26, 0.96, 0.90, 0.24)
-		beam_height = 20.0
-		show_beam = true
+		_glow_power = 0.35
 	elif item != null:
-		var icon_id: String = item.base_data.icon_id if item.base_data != null else "default"
-		tex = PixelArtFactory.get_item_icon(icon_id)
+		tex = PixelArtFactory.get_instance_icon(item)
 		border_color = GameEnums.rarity_color(item.rarity)
 		display_txt = item.display_name
 		if item.quantity > 1:
 			display_txt = "%s x%d" % [item.display_name, item.quantity]
-		if item.rarity == GameEnums.ItemRarity.MAGIC:
-			show_beam = true
-			beam_height = 28.0
-			beam_color = Color(border_color.r, border_color.g, border_color.b, 0.24)
-		elif item.rarity == GameEnums.ItemRarity.RARE:
-			show_beam = true
-			beam_height = 38.0
-			beam_color = Color(border_color.r, border_color.g, border_color.b, 0.30)
-		elif item.rarity == GameEnums.ItemRarity.UNIQUE:
-			show_beam = true
-			beam_height = 52.0
-			beam_color = Color(border_color.r, border_color.g, border_color.b, 0.38)
+		_glow_power = [0.0, 0.45, 0.75, 1.0][clampi(item.rarity, 0, 3)]
 
+	_glow_color = border_color
 	_has_texture = tex != null
 	_sprite.texture = tex
-
-	_beam.visible = show_beam
-	_beam_core.visible = show_beam
-	if show_beam:
-		_beam.color = beam_color
-		_beam.position = Vector2(-4.0, -beam_height)
-		_beam.size = Vector2(8.0, beam_height)
-		_beam_core.color = Color(1.0, 1.0, 1.0, beam_color.a * 0.9)
-		_beam_core.position = Vector2(-1.0, -beam_height)
-		_beam_core.size = Vector2(2.0, beam_height)
 
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.05, 0.05, 0.09, 0.88)
@@ -224,14 +215,46 @@ func _play_drop_sfx_once() -> void:
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 6.0, Color(0.0, 0.0, 0.0, 0.35))
+	# La sombra encoge cuando la pieza está en el aire.
+	var lift: float = clampf(-_visual_root.position.y / 26.0, 0.0, 1.0) if _visual_root != null else 0.0
+	draw_set_transform(Vector2(0.0, 4.0), 0.0, Vector2(1.0, 0.45))
+	draw_circle(Vector2.ZERO, 7.0 - 3.0 * lift, Color(0.0, 0.0, 0.0, 0.38 - 0.18 * lift))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not _has_texture and _visual_root != null:
 		var col: Color = Color("#42F5E6") if shards_amount > 0 else (
 			GameEnums.rarity_color(item.rarity) if item != null else Color.WHITE
 		)
 		draw_rect(Rect2(_visual_root.position + Vector2(-3.0, -7.0), Vector2(6.0, 6.0)), col)
+
+
+## Halo en el suelo, columna de luz y chispas, según la rareza.
+func _draw_glow() -> void:
+	if _glow_power <= 0.0:
+		return
+	var grown: float = 1.0 if _bounce_done else clampf(_bounce_elapsed / BOUNCE_DURATION, 0.0, 1.0)
+	var pulse: float = (0.80 + 0.20 * sin(_bob_time * 3.4)) * grown
+	var c: Color = _glow_color
+	_glow.draw_set_transform(Vector2(0.0, 4.0), 0.0, Vector2(1.0, 0.45))
+	for i: int in range(3):
+		_glow.draw_circle(Vector2.ZERO, (8.0 + 7.0 * _glow_power) * (1.0 - 0.27 * float(i)), Color(c, 0.13 * pulse))
+	if _glow_power >= 0.7:
+		_glow.draw_arc(Vector2.ZERO, 11.0 + 4.0 * _glow_power, 0.0, TAU, 24, Color(c, 0.40 * pulse), 1.0)
+	_glow.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	var height: float = 56.0 * _glow_power * grown
+	var bands: int = 8
+	for i: int in range(bands):
+		var fade: float = 1.0 - float(i) / float(bands)
+		var h: float = height / float(bands)
+		var y: float = 3.0 - h * float(i + 1)
+		_glow.draw_rect(Rect2(-4.0, y, 8.0, h), Color(c, 0.32 * fade * pulse))
+		_glow.draw_rect(Rect2(-1.0, y, 2.0, h), Color(c.lerp(Color.WHITE, 0.6), 0.55 * fade * pulse))
+
+	var motes: int = int(round(_glow_power * 6.0)) if _glow_power >= 0.7 else 0
+	for i: int in range(motes):
+		var life: float = fposmod(_bob_time * 0.55 + float(i) / float(motes), 1.0)
+		var x: float = roundf(sin(float(i) * 2.4 + life * 3.0) * 9.0)
+		_glow.draw_rect(Rect2(x, roundf(3.0 - life * 30.0), 1.0, 1.0), Color(c.lerp(Color.WHITE, 0.5), sin(life * PI) * grown))
 
 
 func _process(delta: float) -> void:
@@ -243,21 +266,30 @@ func _process(delta: float) -> void:
 		_bounce_elapsed += delta
 		var t: float = clampf(_bounce_elapsed / BOUNCE_DURATION, 0.0, 1.0)
 		global_position = _origin + _land_offset * t
-		var arc_y: float = -4.0 * BOUNCE_HEIGHT * t * (1.0 - t)
-		if _visual_root != null:
-			_visual_root.position = Vector2(0.0, arc_y)
+		var hop: int = 0
+		while hop < HOPS.size() - 1 and t >= float(HOPS[hop][1]):
+			hop += 1
+		if hop != _hop:
+			_hop = hop
+			_squash = 1.0
+		var k: float = clampf(inverse_lerp(float(HOPS[hop][0]), float(HOPS[hop][1]), t), 0.0, 1.0)
+		_visual_root.position = Vector2(0.0, -4.0 * float(HOPS[hop][2]) * k * (1.0 - k))
+		# Da una vuelta en el primer vuelo y cae derecho.
+		_sprite.rotation = _spin * TAU * (k - 1.0) if hop == 0 else 0.0
 		if t >= 1.0:
 			_bounce_done = true
-			if _visual_root != null:
-				_visual_root.position = Vector2.ZERO
-	elif _visual_root != null:
-		var bob_y: float = sin(_bob_time * 3.0) * 1.4
-		_visual_root.position = Vector2(0.0, bob_y)
+			_squash = 0.7
+			_bob_time = 0.0
+			_sprite.rotation = 0.0
+			_visual_root.position = Vector2.ZERO
+	else:
+		_visual_root.position = Vector2(0.0, -absf(sin(_bob_time * 1.6)) * 2.0)
 
-	if _beam != null and _beam.visible:
-		var pulse: float = 0.78 + 0.22 * sin(_bob_time * 4.2)
-		_beam.modulate.a = pulse
-		_beam_core.modulate.a = pulse
+	_squash = maxf(0.0, _squash - delta * 6.0)
+	_sprite.scale = Vector2(1.0 + 0.28 * _squash, 1.0 - 0.28 * _squash)
+	if _glow_power > 0.0:
+		_glow.queue_redraw()
+	queue_redraw()
 
 	var show_label: bool = _hovered or _label_hovered or Input.is_action_pressed("show_loot_labels")
 	var player_node: Node2D = get_tree().get_first_node_in_group("player") as Node2D
@@ -265,7 +297,9 @@ func _process(delta: float) -> void:
 		var dist: float = global_position.distance_to(player_node.global_position)
 		if dist <= LABEL_DIST:
 			show_label = true
-		if _bounce_done and dist <= AUTO_PICKUP_DIST and _is_auto_pickup():
+		if _wait_leave and _bounce_done and dist > AUTO_PICKUP_DIST + 14.0:
+			_wait_leave = false
+		if _bounce_done and not _wait_leave and dist <= AUTO_PICKUP_DIST and _is_auto_pickup():
 			try_pickup()
 			return
 

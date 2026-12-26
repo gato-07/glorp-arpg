@@ -4,6 +4,8 @@ extends Node
 
 const Composer := preload("res://src/core/audio/music_composer.gd")
 const Themes := preload("res://src/core/audio/music_themes.gd")
+const ChipComposer := preload("res://src/core/audio/chip_composer.gd")
+const BossScores := preload("res://src/core/audio/boss_scores.gd") # un tema de 8 bits por jefe
 const FADE_TIME: float = 1.8
 const BOSS_FADE_TIME: float = 0.7
 const MAX_CACHED: int = 4 # ~5 MB por tema
@@ -13,10 +15,12 @@ const SILENT_DB: float = -60.0
 const NEXT_THEMES: Dictionary = {
 	"title": ["hub"],
 	"hub": ["overworld"],
-	"overworld": ["boss", "ashen_foundry"],
-	"ashen_foundry": ["boss", "crystal_glacier"],
-	"crystal_glacier": ["boss", "dungeon_boss"],
-	"dungeon_boss": ["boss", "hub"],
+	"overworld": ["boss_matriarch", "ashen_foundry"],
+	"ashen_foundry": ["boss_colossus", "crystal_glacier"],
+	"crystal_glacier": ["boss_seraph", "volt_marsh"],
+	"volt_marsh": ["boss_eel", "bone_clockwork"],
+	"bone_clockwork": ["boss_bonewright", "dungeon_boss"],
+	"dungeon_boss": ["boss_archon", "hub"],
 	"boss": [],
 }
 
@@ -66,17 +70,21 @@ func _exit_tree() -> void:
 
 
 func play_theme(theme_id: String) -> void:
-	if not Themes.THEMES.has(theme_id):
+	if not has_theme(theme_id):
 		push_warning("Tema musical desconocido: %s" % theme_id)
 		return
 	if theme_id == current_theme:
 		return
 	current_theme = theme_id
-	_queue.assign([theme_id] + (NEXT_THEMES[theme_id] as Array))
+	_queue.assign([theme_id] + (NEXT_THEMES.get(theme_id, []) as Array))
 	if _cache.has(theme_id):
 		_start(theme_id)
 	elif _rendering != "" and _rendering != theme_id:
 		_composer.set("abort", true) # lo pedido tiene prioridad sobre el adelanto
+
+
+func has_theme(theme_id: String) -> bool:
+	return Themes.THEMES.has(theme_id) or BossScores.SCORES.has(theme_id)
 
 
 func is_theme_ready(theme_id: String) -> bool:
@@ -102,7 +110,7 @@ func _process(_delta: float) -> void:
 			_touch(next)
 			continue
 		_rendering = next
-		_composer = Composer.new()
+		_composer = ChipComposer.new() if BossScores.SCORES.has(next) else Composer.new()
 		_thread = Thread.new()
 		_thread.start(_composer.render.bind(next, _seed), Thread.PRIORITY_LOW)
 		return
@@ -128,7 +136,7 @@ func _start(id: String) -> void:
 	_touch(id)
 	if playing_theme == id:
 		return
-	var fade: float = BOSS_FADE_TIME if id == "boss" else FADE_TIME
+	var fade: float = BOSS_FADE_TIME if id.begins_with("boss") else FADE_TIME
 	playing_theme = id
 	var from: AudioStreamPlayer = _players[_active]
 	_active = 1 - _active
@@ -152,7 +160,8 @@ func _on_zone_changed(zone_id: String, _zone_name: String) -> void:
 
 
 func _on_boss_spawned(_name: String, _subtitle: String, _hp: float, _max_hp: float) -> void:
-	play_theme("boss")
+	var boss_id: String = str(ZoneRegistry.get_zone(_zone_theme).get("boss", ""))
+	play_theme(boss_id if BossScores.SCORES.has(boss_id) else "boss")
 
 
 func _on_boss_defeated(_name: String) -> void:

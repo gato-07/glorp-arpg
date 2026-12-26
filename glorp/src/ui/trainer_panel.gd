@@ -21,6 +21,7 @@ var _points_label: Label
 var _value_labels: Dictionary = {}
 var _one_buttons: Array[Button] = []
 var _five_buttons: Array[Button] = []
+var _speech: NpcSpeechStrip
 
 
 func _ready() -> void:
@@ -39,12 +40,14 @@ func open_panel() -> void:
 	size = PANEL_SIZE
 	position = Vector2(roundf((get_viewport_rect().size.x - PANEL_SIZE.x) * 0.5), 36.0)
 	refresh()
+	_speech.say(NpcDialogue.pick(NpcDialogue.TRAINER, "open" if GameState.unspent_attr_points > 0 else "empty"))
 
 
 func close_panel() -> void:
 	if not visible:
 		return
 	visible = false
+	_speech.hush()
 	closed.emit()
 
 
@@ -87,8 +90,10 @@ func _build() -> void:
 	var rows := VBoxContainer.new()
 	rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rows.alignment = BoxContainer.ALIGNMENT_CENTER
-	rows.add_theme_constant_override("separation", 6)
+	rows.add_theme_constant_override("separation", 2)
 	root.add_child(rows)
+	_speech = NpcSpeechStrip.new(NpcDialogue.TRAINER)
+	root.add_child(_speech)
 	for def: Dictionary in ATTR_ROWS:
 		var key: String = str(def["key"])
 		var color: Color = def["color"] as Color
@@ -129,6 +134,7 @@ func train(attr_key: String, amount: int) -> void:
 	while spent < amount and GameState.spend_attribute_point(attr_key):
 		spent += 1
 	SoundManager.play_sfx("trainer_train" if spent > 0 else "shop_deny")
+	_speech.say(NpcDialogue.train_reaction(attr_key, spent))
 	refresh()
 
 

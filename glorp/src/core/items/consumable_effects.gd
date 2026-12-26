@@ -1,0 +1,81 @@
+class_name ConsumableEffects
+extends RefCounted
+## Efectos de los consumibles, según ItemData.use_effect:
+##   buff    {id, duration, bonuses}        mejora temporal; mismo id = se renueva
+##   bomb    {damage, per_level, radius, damage_type, status, color, sfx}
+##   return  {}                             vuelve al lobby
+##   shield  {ratio}                        escudo según la vida máxima
+
+const THROW_RANGE: float = 110.0
+
+
+static func _tree() -> SceneTree:
+	return Engine.get_main_loop() as SceneTree
+
+
+static func _player() -> Node2D:
+	return _tree().get_first_node_in_group("player") as Node2D
+
+
+## Devuelve "" si se puede usar o el motivo por el que no. Se llama antes de gastar el objeto.
+static func can_use(item: ItemInstance) -> String:
+	if item == null or item.base_data == null:
+		return "Nada que usar"
+	match item.base_data.use_effect:
+		"bomb":
+			if _player() == null:
+				return "Aquí no se puede lanzar"
+		"return":
+			if _tree().get_first_node_in_group("world_root") == null:
+				return "Aquí no hay adónde volver"
+			if GameState.current_zone_id == "hub":
+				return "Ya estás en el lobby"
+		"shield":
+			if GameState.current_shield >= GameState.computed_stats.max_hp * GameState._get_shield_cap_ratio() - 1.0:
+				return "Tu escudo ya está al máximo"
+	return ""
+
+
+static func apply(item: ItemInstance) -> void:
+	var data: ItemData = item.base_data
+	var p: Dictionary = data.use_params
+	match data.use_effect:
+		"buff":
+			GameState.buffs.add(str(p["id"]), p["bonuses"] as StatBlock, float(p["duration"]), data.display_name, data.icon_id)
+			_float_text(data.display_name, Color("#FFD94A"))
+		"bomb":
+			_throw_bomb(p, data.icon_id)
+		"return":
+			SoundManager.play_sfx("portal", 0.04, -6.0)
+			EventBus.zone_transition_requested.emit("hub", "default")
+		"shield":
+			GameState.add_shield(GameState.computed_stats.max_hp * float(p["ratio"]))
+			_float_text("Égida", Color("#FFF3A8"))
+
+
+static func bomb_damage(p: Dictionary) -> float:
+	return float(p["damage"]) + float(p["per_level"]) * float(GameState.level - 1)
+
+
+static func _throw_bomb(p: Dictionary, icon_id: String) -> void:
+	var player: Node2D = _player()
+	if player == null or player.get_parent() == null:
+		return
+	var offset: Vector2 = (player.get_global_mouse_position() - player.global_position).limit_length(THROW_RANGE)
+	var target: Vector2 = player.global_position + offset
+	if player.has_method("last_walkable_towards"):
+		target = player.call("last_walkable_towards", target, false) as Vector2
+	var bomb := ThrownBomb.new()
+	bomb.params = p
+	bomb.icon_id = icon_id
+	bomb.damage = bomb_damage(p)
+	bomb.from = player.global_position
+	bomb.position = target
+	player.get_parent().add_child(bomb)
+	SoundManager.play_sfx("dash", 0.10, -9.0)
+
+
+static func _float_text(text: String, color: Color) -> void:
+	var player: Node2D = _player()
+	if player != null:
+		EventBus.floating_text_requested.emit(player.global_position + Vector2(0.0, -22.0), text, color)

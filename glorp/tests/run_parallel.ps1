@@ -2,7 +2,7 @@
 param([string]$Godot = 'E:\T3\Godot_v4.8-stable_win64_console.exe')
 $proj = Split-Path $PSScriptRoot -Parent
 $names = @('core') + (Get-ChildItem "$PSScriptRoot\suites\*.gd" | ForEach-Object BaseName)
-$tmp = Join-Path $env:TEMP 'glorp_tests'
+$tmp = Join-Path $env:TEMP ('glorp_tests_{0:x}' -f $proj.GetHashCode())
 $realAppData = $env:APPDATA
 $jobs = foreach ($n in $names) {
 	$dir = Join-Path $tmp $n

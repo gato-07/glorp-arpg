@@ -17,6 +17,7 @@ var _detail_lines: VBoxContainer
 var _compare_label: Label
 var _status_label: Label
 var _buy_btn: Button
+var _speech: NpcSpeechStrip
 
 
 func _ready() -> void:
@@ -34,17 +35,19 @@ func _ready() -> void:
 func open_panel() -> void:
 	GameState.merchant.refresh_if_needed()
 	_selected = 0
-	_status_label.text = ""
+	_reset_status()
 	visible = true
 	size = PANEL_SIZE
 	position = Vector2(roundf((get_viewport_rect().size.x - PANEL_SIZE.x) * 0.5), 36.0)
 	refresh()
+	_speech.say(NpcDialogue.pick(NpcDialogue.MERCHANT, "open"))
 
 
 func close_panel() -> void:
 	if not visible:
 		return
 	visible = false
+	_speech.hush()
 	closed.emit()
 
 
@@ -98,10 +101,8 @@ func _build() -> void:
 	_grid.add_theme_constant_override("h_separation", 6)
 	_grid.add_theme_constant_override("v_separation", 6)
 	left.add_child(_grid)
-	var note := _label("Renueva su mercancía cuando subes de nivel o cae un jefe.", 8, UiTheme.TEXT_MUTED)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size = Vector2(COLUMNS * CELL.x + 18.0, 0.0)
-	left.add_child(note)
+	_speech = NpcSpeechStrip.new(NpcDialogue.MERCHANT)
+	left.add_child(_speech)
 
 	body.add_child(UiTheme.make_divider(Color(0.72, 0.57, 0.27, 0.30), true))
 
@@ -164,7 +165,7 @@ func _make_cell(offer: MerchantStock.Offer, index: int) -> Panel:
 
 	var icon := TextureRect.new()
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.texture = PixelArtFactory.get_item_icon(offer.item.base_data.icon_id)
+	icon.texture = PixelArtFactory.get_instance_icon(offer.item)
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -193,7 +194,7 @@ func _on_cell_input(event: InputEvent, index: int) -> void:
 		return
 	if index != _selected:
 		SoundManager.play_sfx("ui_click")
-		_status_label.text = ""
+		_reset_status()
 	_selected = index
 	# Diferido: refresh() destruye la celda que está emitiendo este evento.
 	refresh.call_deferred()
@@ -254,9 +255,19 @@ func _damage_range(data: ItemData) -> String:
 	return "%d-%d" % [int(round(data.base_min_damage)), int(round(data.base_max_damage))]
 
 
+func _reset_status() -> void:
+	_status_label.text = "Renueva al subir de nivel o caer un jefe"
+	_status_label.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
+
+
 func _on_buy_pressed() -> void:
+	var offers: Array[MerchantStock.Offer] = GameState.merchant.get_offers()
+	if _selected >= offers.size():
+		return
+	var offer: MerchantStock.Offer = offers[_selected]
 	var res: Dictionary = GameState.merchant.buy(_selected)
 	var ok: bool = bool(res["ok"])
 	SoundManager.play_sfx("shop_buy" if ok else "shop_deny")
+	_speech.say(NpcDialogue.shop_reaction(ok, offer))
 	_status_label.text = str(res["message"])
 	_status_label.add_theme_color_override("font_color", Color("#8CE8C4") if ok else Color("#FF8A94"))

@@ -52,6 +52,22 @@ const IDS: Array[String] = [
 	"blade_flurry",
 	"totem",
 	"heavy_slam",
+	"voice_merchant",
+	"voice_merchant2",
+	"voice_trainer",
+	"voice_trainer2",
+	"dialog_pop",
+	"coat_open",
+	"emerald_chime",
+	"zone_warp",
+	"codex_open",
+	"codex_page",
+	"die_volt_leech",
+	"die_bone_sentinel",
+	"boss_dive",
+	"boss_tick",
+	"boss_gear",
+	"mastery",
 ]
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -239,6 +255,95 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 				[_noise(0.30, 0.8, 2600.0, 160.0, 1.8), 0.0, 0.9],
 				[_noise(0.32, 0.4, 1400.0, 300.0, 1.2), 0.10, 0.5],
 			])
+		"voice_merchant":
+			return _growl(0.085, 112.0, 620.0, 1150.0)
+		"voice_merchant2":
+			return _growl(0.095, 94.0, 430.0, 900.0)
+		"voice_trainer":
+			return _layer([[_metal(0.17, [587.3, 1174.7], 0.34, 2.6), 0.0, 0.8], [_noise(0.06, 0.12, 3200.0, 1800.0, 2.0), 0.0, 0.6]])
+		"voice_trainer2":
+			return _layer([[_metal(0.17, [659.3, 1318.5], 0.34, 2.6), 0.0, 0.8], [_noise(0.06, 0.12, 3200.0, 1800.0, 2.0), 0.0, 0.6]])
+		"dialog_pop":
+			return _layer([[_pop(0.07, 260.0, 620.0, 0.6), 0.0, 0.9], [_noise(0.09, 0.35, 3800.0, 900.0, 2.0), 0.01, 0.6]])
+		"coat_open":
+			return _layer([
+				[_make_whoosh(0.26, 420.0, 180.0, 0.6), 0.0, 1.0],
+				[_metal(0.14, [1975.0, 3136.0], 0.3, 3.0), 0.16, 0.6],
+				[_metal(0.18, [2489.0, 4186.0], 0.3, 3.0), 0.24, 0.5],
+			])
+		"emerald_chime":
+			return _layer([
+				[_metal(0.70, [587.3, 880.0, 1760.0], 0.30, 1.8), 0.0, 0.8],
+				[_metal(0.70, [740.0, 1480.0], 0.26, 1.8), 0.12, 0.6],
+				[_metal(0.80, [1174.7, 2349.3], 0.22, 1.8), 0.24, 0.5],
+			])
+		"zone_warp":
+			return _layer([
+				[_swell(0.55, 110.0, 1250.0, 0.55), 0.0, 0.8],
+				[_make_whoosh(0.60, 180.0, 900.0, 0.5), 0.05, 0.8],
+				[_boom(0.55, 160.0, 34.0, 0.9), 0.54, 0.9],
+				[_make_chord(0.70, [293.66, 440.0, 587.33, 880.0], 0.5, "triangle"), 0.54, 0.7],
+				[_noise(0.45, 0.5, 6500.0, 500.0, 1.6), 0.54, 0.5],
+			])
+		"codex_open":
+			return _layer([
+				[_noise(0.16, 0.6, 1800.0, 420.0, 1.6), 0.0, 0.9],
+				[_boom(0.16, 140.0, 62.0, 0.7), 0.0, 0.7],
+				[_noise(0.20, 0.35, 5200.0, 1500.0, 1.2), 0.09, 0.7],
+				[_metal(0.60, [440.0, 659.3, 1318.5], 0.22, 2.0), 0.16, 0.7],
+			])
+		"codex_page":
+			return _layer([
+				[_noise(0.13, 0.45, 2600.0, 6800.0, 0.8), 0.0, 0.9],
+				[_noise(0.06, 0.45, 4200.0, 1600.0, 1.8), 0.12, 0.7],
+			])
+		"die_volt_leech":
+			return _layer([
+				[_squelch(0.26, 320.0, 90.0, 0.7), 0.0, 1.0],
+				[_make_zap(0.24, 300.0, 1500.0, 0.55), 0.03, 0.9],
+				[_make_zap(0.09, 700.0, 2700.0, 0.45), 0.27, 0.6],
+				[_pop(0.06, 480.0, 1500.0, 0.5), 0.17, 0.6],
+				[_boom(0.18, 170.0, 58.0, 0.7), 0.0, 0.6],
+			])
+		"die_bone_sentinel":
+			return _layer([
+				[_boom(0.20, 210.0, 72.0, 0.8), 0.0, 0.8],
+				[_noise(0.14, 0.7, 3200.0, 600.0, 2.0), 0.0, 0.8],
+				[_clack(620.0), 0.02, 0.9],
+				[_clack(840.0), 0.10, 0.8],
+				[_clack(540.0), 0.17, 0.75],
+				[_clack(1010.0), 0.23, 0.6],
+				[_clack(720.0), 0.31, 0.45],
+			])
+		"boss_dive":
+			return _layer([
+				[_make_whoosh(0.50, 760.0, 110.0, 0.7), 0.0, 1.0],
+				[_make_roar(0.46, 230.0, 80.0, 0.4), 0.0, 0.6],
+				[_boom(0.60, 150.0, 28.0, 1.0), 0.44, 1.0],
+				[_noise(0.50, 0.8, 3000.0, 170.0, 1.5), 0.44, 0.9],
+			])
+		"boss_tick":
+			return _layer([
+				[_clack(1250.0), 0.0, 0.9],
+				[_metal(0.09, [1864.0, 3322.0], 0.35, 3.2), 0.0, 0.6],
+				[_boom(0.08, 230.0, 120.0, 0.5), 0.0, 0.5],
+			])
+		"boss_gear":
+			return _layer([
+				[_make_sweep(0.46, 82.0, 58.0, 0.45, 0.30, "saw"), 0.0, 0.9],
+				[_metal(0.16, [410.0, 1093.0, 1722.0], 0.45, 2.6), 0.0, 0.8],
+				[_metal(0.16, [388.0, 1034.0, 1629.0], 0.45, 2.6), 0.11, 0.8],
+				[_metal(0.16, [366.0, 975.0, 1536.0], 0.45, 2.6), 0.22, 0.8],
+				[_metal(0.34, [345.0, 919.0, 1448.0], 0.50, 2.2), 0.33, 0.9],
+				[_boom(0.24, 130.0, 46.0, 0.9), 0.33, 0.8],
+			])
+		"mastery":
+			return _layer([
+				[_make_arpeggio([440.0, 554.37, 659.25, 880.0, 1108.73], 0.075, 0.34, "triangle"), 0.0, 0.8],
+				[_boom(0.40, 150.0, 50.0, 0.8), 0.36, 0.7],
+				[_make_chord(0.95, [440.0, 554.37, 659.25, 880.0, 1318.5], 0.55, "triangle"), 0.36, 0.9],
+				[_metal(0.90, [1760.0, 2637.0, 3520.0], 0.24, 2.0), 0.38, 0.6],
+			])
 		_:
 			return PackedFloat32Array([0.0])
 
@@ -256,6 +361,31 @@ func _finish_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	wav.stereo = false
 	wav.data = pcm
 	return wav
+
+
+# Silaba ronca: sierra grave con carraspeo pasada por dos formantes.
+func _growl(duration: float, f0: float, formant_a: float, formant_b: float) -> PackedFloat32Array:
+	var count: int = int(duration * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var phase: float = 0.0
+	var ka: float = 2.0 * sin(PI * formant_a / float(MIX_RATE))
+	var kb: float = 2.0 * sin(PI * formant_b / float(MIX_RATE))
+	var la: float = 0.0
+	var ba: float = 0.0
+	var lb: float = 0.0
+	var bb: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		phase += f0 * (1.08 - 0.22 * t) * (1.0 + 0.05 * _rng.randf_range(-1.0, 1.0)) / float(MIX_RATE)
+		var rasp: float = 0.62 + 0.38 * sin(float(i) / float(MIX_RATE) * TAU * 47.0)
+		var src: float = (fposmod(phase, 1.0) * 2.0 - 1.0) * rasp + _rng.randf_range(-0.35, 0.35)
+		la += ka * ba
+		ba += ka * (src - la - 0.32 * ba)
+		lb += kb * bb
+		bb += kb * (src - lb - 0.32 * bb)
+		out[i] = tanh((ba * 0.55 + bb * 0.32 + la * 0.12) * 1.1) * 0.6 * minf(1.0, t * 9.0) * minf(1.0, (1.0 - t) * 4.0)
+	return out
 
 
 func _wave_sample(wave_kind: String, phase: float) -> float:
@@ -442,6 +572,11 @@ func _layer(layers: Array) -> PackedFloat32Array:
 	for i: int in range(total):
 		out[i] = tanh(out[i] * 1.2) * 0.52
 	return out
+
+
+# Hueso o madera seca: dos parciales muy cortos con un chasquido.
+func _clack(freq: float) -> PackedFloat32Array:
+	return _layer([[_metal(0.07, [freq, freq * 2.71], 0.8, 3.6), 0.0, 1.0], [_noise(0.02, 0.6, 6000.0, 2500.0, 2.0), 0.0, 0.6]])
 
 
 # Golpe grave con caida exponencial de tono y distorsion ligera.

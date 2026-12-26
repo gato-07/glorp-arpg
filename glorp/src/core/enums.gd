@@ -34,6 +34,8 @@ enum EquipSlot {
 	RELIC,
 	MAIN_HAND,
 	OFF_HAND,
+	BELT,
+	CLOAK,
 }
 
 enum WeaponHandedness {
@@ -59,6 +61,8 @@ enum ZoneType {
 	ASHEN_FOUNDRY,
 	CRYSTAL_GLACIER,
 	DUNGEON_BOSS,
+	VOLT_MARSH,
+	BONE_CLOCKWORK,
 }
 
 
@@ -112,6 +116,10 @@ static func slot_name(slot: int) -> String:
 			return "Mano Princ."
 		EquipSlot.OFF_HAND:
 			return "Mano Sec."
+		EquipSlot.BELT:
+			return "Cinturón"
+		EquipSlot.CLOAK:
+			return "Capa"
 		_:
 			return "Ranura"
 

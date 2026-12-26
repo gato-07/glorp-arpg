@@ -126,6 +126,8 @@ func _on_level_changed(_level: int, _xp: int, _xp_to_next: int, _unspent: int) -
 
 func refresh() -> void:
 	_level_label.text = "Nivel %d" % GameState.level
+	if GameState.character_name != "":
+		_level_label.text = "%s · Nivel %d" % [GameState.character_name, GameState.level]
 	_xp_bar.max_value = maxf(1.0, float(GameState.xp_to_next))
 	_xp_bar.value = float(GameState.xp)
 	_xp_label.text = "%d / %d XP" % [GameState.xp, GameState.xp_to_next]

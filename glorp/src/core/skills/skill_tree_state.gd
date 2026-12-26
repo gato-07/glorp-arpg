@@ -1,17 +1,24 @@
 class_name SkillTreeState
 extends RefCounted
 
-const ACTIVE_SLOT_COUNT: int = 3
+const ACTIVE_SLOT_COUNT: int = 6
+const SLOT_LABELS: Array[String] = ["Der.", "Q", "R", "F", "G", "V"]
 
 var ranks: Dictionary = {}
 var unspent_skill_points: int = 2
-var equipped_active_slots: Array[String] = ["", "", ""]
+var equipped_active_slots: Array[String] = ["", "", "", "", "", ""]
 
 
 func get_rank(node_id: String) -> int:
 	if ranks.has(node_id):
 		return int(ranks[node_id])
 	return 0
+
+
+## true con la habilidad al rango máximo: activa su mejora de maestría.
+func is_mastered(node_id: String) -> bool:
+	var node: SkillNodeDefinition = SkillTreeDatabase.get_node(node_id)
+	return node != null and get_rank(node_id) >= node.max_rank
 
 
 func get_tree_points(tree_id: String) -> int:

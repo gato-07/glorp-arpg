@@ -17,17 +17,34 @@ var current_mana: float = 50.0
 var current_shield: float = 0.0
 var run_seed: int = 0
 var merchant: MerchantStock = MerchantStock.new()
+var character_name: String = ""
+var appearance: Dictionary = HeroArt.default_appearance()
+var buffs: BuffState = BuffState.new()
+var defeated_bosses: Dictionary = {}
+var opened_chests: Dictionary = {}
+## Fichas del códice descubiertas (ver CodexData)
+var codex: Dictionary = {}
+var play_time: float = 0.0
+var deaths: int = 0
+var created_at: int = 0
 var _initialized: bool = false
 
 
 func _ready() -> void:
 	if not EventBus.enemy_killed_by_player.is_connected(_on_enemy_killed_by_player):
 		EventBus.enemy_killed_by_player.connect(_on_enemy_killed_by_player)
+	EventBus.player_died.connect(func() -> void: deaths += 1)
 	if not _initialized:
 		start_new_run()
 
 
-func start_new_run(seed_override: int = -1) -> void:
+func _process(delta: float) -> void:
+	if buffs.tick(delta):
+		recompute_stats(true)
+
+
+## Sin start_weapon se entrega el equipo de prueba habitual; con ella, solo esa arma.
+func start_new_run(seed_override: int = -1, start_weapon_id: String = "") -> void:
 	_initialized = true
 
 	if seed_override >= 0:
@@ -50,14 +67,14 @@ func start_new_run(seed_override: int = -1) -> void:
 	inventory = Inventory.new()
 	equipment = Equipment.new()
 
-	var start_weapon: ItemInstance = LootGenerator.create_instance("iron_blade_1h", GameEnums.ItemRarity.COMMON, 1, 1)
+	var start_weapon: ItemInstance = LootGenerator.create_instance(start_weapon_id if start_weapon_id != "" else "iron_blade_1h", GameEnums.ItemRarity.COMMON, 1, 1)
 	if start_weapon != null:
 		var w_slot: int = equipment.get_default_slot_for(start_weapon)
 		if w_slot >= 0:
 			equipment.slots[w_slot] = start_weapon
 
 	var start_offhand: ItemInstance = LootGenerator.create_instance("aether_buckler", GameEnums.ItemRarity.COMMON, 1, 1)
-	if start_offhand != null:
+	if start_offhand != null and not equipment.is_offhand_blocked_by_two_hand():
 		var o_slot: int = equipment.get_default_slot_for(start_offhand)
 		if o_slot >= 0:
 			equipment.slots[o_slot] = start_offhand
@@ -77,20 +94,30 @@ func start_new_run(seed_override: int = -1) -> void:
 	if mana_pots != null:
 		inventory.set_item(1, mana_pots)
 
-	var test_two_hand: ItemInstance = LootGenerator.create_instance("greatsword_2h", GameEnums.ItemRarity.MAGIC, 1, 1)
-	if test_two_hand != null:
-		inventory.set_item(2, test_two_hand)
+	if start_weapon_id == "":
+		inventory.set_item(2, LootGenerator.create_instance("greatsword_2h", GameEnums.ItemRarity.MAGIC, 1, 1))
 
 	var start_shards: ItemInstance = LootGenerator.create_instance("glorp_shard", GameEnums.ItemRarity.COMMON, 1, 5)
 	if start_shards != null:
-		inventory.set_item(3, start_shards)
+		inventory.set_item(3 if start_weapon_id == "" else 2, start_shards)
 
+	buffs = BuffState.new()
+	defeated_bosses = {}
+	opened_chests = {}
+	codex = {}
+	LegendaryOdds.pity = 0.0
 	merchant = MerchantStock.new()
 	merchant.reset(run_seed)
 
+	_finish_reset()
+	play_time = 0.0
+	deaths = 0
+
+
+# Común a partida nueva y cargada: estadísticas, vida llena y aviso a toda la interfaz.
+func _finish_reset() -> void:
 	recompute_stats(false)
 	full_heal()
-
 	if is_inside_tree():
 		EventBus.player_level_changed.emit(level, xp, xp_to_next, unspent_attr_points)
 		EventBus.shards_changed.emit(shards)
@@ -100,8 +127,145 @@ func start_new_run(seed_override: int = -1) -> void:
 		EventBus.skill_slots_changed.emit()
 
 
+# --- Guardado ---
+
+## Todo el progreso en tipos de JSON. No incluye vida, maná ni mejoras temporales: al cargar se
+## vuelve al lobby con la vida llena, así que nunca se guarda un estado a medio morir.
+func to_dict() -> Dictionary:
+	var inv: Dictionary = {}
+	for i: int in range(Inventory.CAPACITY):
+		var it: ItemInstance = inventory.get_item(i)
+		if it != null:
+			inv[str(i)] = it.to_dict()
+	var eq: Dictionary = {}
+	for slot: int in equipment.slots:
+		var it: ItemInstance = equipment.get_item(slot)
+		if it != null:
+			eq[str(slot)] = it.to_dict()
+	return {
+		"level": level, "xp": xp, "shards": shards, "run_seed": run_seed, "zone": current_zone_id,
+		"attr_points": unspent_attr_points, "attrs": allocated_attrs.to_dict(),
+		"skill_points": skill_tree.unspent_skill_points, "ranks": skill_tree.ranks.duplicate(),
+		"skill_slots": Array(skill_tree.equipped_active_slots),
+		"inventory": inv, "equipment": eq,
+		"zones": discovered_zones.keys(), "bosses": defeated_bosses.keys(), "chests": opened_chests.keys(),
+		"codex": codex.keys(), "legend_pity": LegendaryOdds.pity,
+		"merchant": merchant.to_dict(), "appearance": appearance.duplicate(),
+		"play_time": play_time, "deaths": deaths,
+	}
+
+
+## Tolera campos ausentes, habilidades u objetos que ya no existen y tamaños distintos.
+func load_dict(d: Dictionary) -> void:
+	_initialized = true
+	run_seed = _int_of(d, "run_seed", 1)
+	level = maxi(1, _int_of(d, "level", 1))
+	xp = maxi(0, _int_of(d, "xp", 0))
+	xp_to_next = _xp_threshold_for_level(level)
+	unspent_attr_points = maxi(0, _int_of(d, "attr_points", 0))
+	allocated_attrs = StatBlock.from_dict(_dict_of(d, "attrs"))
+	shards = maxi(0, _int_of(d, "shards", 0))
+	current_zone_id = "hub"
+	discovered_zones = _set_of(d, "zones")
+	discovered_zones["hub"] = true
+	defeated_bosses = _set_of(d, "bosses")
+	opened_chests = _set_of(d, "chests")
+	codex = _set_of(d, "codex")
+	if not d.has("codex"): # partida anterior al códice
+		for zone_id: String in defeated_bosses:
+			codex[str(ZoneRegistry.get_zone(zone_id).get("boss", ""))] = true
+		codex.erase("")
+	var saved_pity: Variant = d.get("legend_pity")
+	LegendaryOdds.pity = maxf(0.0, float(saved_pity)) if saved_pity is float or saved_pity is int else 0.0
+	appearance = sanitize_appearance(d.get("appearance"))
+	skill_tree = _load_skills(d)
+	buffs = BuffState.new()
+
+	inventory = Inventory.new()
+	equipment = Equipment.new()
+	var homeless: Array[ItemInstance] = []
+	var eq: Dictionary = _dict_of(d, "equipment")
+	for key: String in eq:
+		var it: ItemInstance = ItemInstance.from_dict(eq[key] as Dictionary) if eq[key] is Dictionary else null
+		if it == null:
+			continue
+		if equipment.slots.has(int(key)):
+			equipment.slots[int(key)] = it
+		else:
+			homeless.append(it)
+	var inv: Dictionary = _dict_of(d, "inventory")
+	for key: String in inv:
+		var it: ItemInstance = ItemInstance.from_dict(inv[key] as Dictionary) if inv[key] is Dictionary else null
+		if it == null:
+			continue
+		if int(key) >= 0 and int(key) < Inventory.CAPACITY:
+			inventory.set_item(int(key), it)
+		else:
+			homeless.append(it)
+	for it: ItemInstance in homeless:
+		inventory.add_item(it)
+
+	merchant = MerchantStock.new()
+	if d.get("merchant") is Dictionary:
+		merchant.load_dict(d["merchant"] as Dictionary)
+	else:
+		merchant.reset(run_seed)
+	_finish_reset()
+	play_time = maxf(0.0, float(d.get("play_time", 0.0)))
+	deaths = maxi(0, _int_of(d, "deaths", 0))
+
+
+func sanitize_appearance(raw: Variant) -> Dictionary:
+	var out: Dictionary = HeroArt.default_appearance()
+	if raw is Dictionary:
+		for id: String in out:
+			var v: Variant = (raw as Dictionary).get(id)
+			if v is float or v is int:
+				out[id] = clampi(int(v), 0, HeroArt.option_count(id) - 1)
+	return out
+
+
+# Los puntos de una habilidad retirada, o por encima del rango máximo, se devuelven.
+func _load_skills(d: Dictionary) -> SkillTreeState:
+	var st := SkillTreeState.new()
+	st.unspent_skill_points = maxi(0, _int_of(d, "skill_points", 0))
+	var saved: Dictionary = _dict_of(d, "ranks")
+	for id: String in saved:
+		var rank: int = maxi(0, int(saved[id]))
+		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(id)
+		var kept: int = mini(rank, node.max_rank) if node != null else 0
+		if kept > 0:
+			st.ranks[id] = kept
+		st.unspent_skill_points += rank - kept
+	var slots: Array = d.get("skill_slots") as Array if d.get("skill_slots") is Array else []
+	for i: int in range(mini(slots.size(), SkillTreeState.ACTIVE_SLOT_COUNT)):
+		var id: String = str(slots[i])
+		if id != "" and st.get_equipped_slot_for(id) == -1:
+			st.equip_active_skill(id, i)
+	return st
+
+
+static func _int_of(d: Dictionary, key: String, fallback: int) -> int:
+	var v: Variant = d.get(key)
+	return int(v) if v is float or v is int else fallback
+
+
+static func _dict_of(d: Dictionary, key: String) -> Dictionary:
+	return d[key] as Dictionary if d.get(key) is Dictionary else {}
+
+
+static func _set_of(d: Dictionary, key: String) -> Dictionary:
+	var out: Dictionary = {}
+	if d.get(key) is Array:
+		for v: Variant in (d[key] as Array):
+			out[str(v)] = true
+	return out
+
+
+# Ajustada a las zonas grandes (2,4 veces más enemigos): una zona limpia sube 4 niveles al principio
+# y entre 1 y 2 al final.
 func _xp_threshold_for_level(lvl: int) -> int:
-	return int(100.0 * pow(float(maxi(1, lvl)), 1.35))
+	return int(160.0 * pow(float(maxi(1, lvl)), 1.5))
 
 
 func _get_shield_cap_ratio() -> float:
@@ -115,6 +279,7 @@ func recompute_stats(preserve_ratio: bool = true) -> void:
 	var old_max_mana: float = computed_stats.max_mana if computed_stats != null else 0.0
 	var skill_bonuses: StatBlock = skill_tree.get_total_passive_bonuses() if skill_tree != null else StatBlock.new()
 
+	skill_bonuses.add_inplace(buffs.get_total())
 	computed_stats = StatCalculator.compute(
 		level,
 		allocated_attrs,
@@ -178,7 +343,7 @@ func invest_skill_point(node_id: String) -> Dictionary:
 	if bool(res.get("ok", false)):
 		recompute_stats(true)
 		if is_inside_tree():
-			SoundManager.play_sfx("skill_unlock")
+			SoundManager.play_sfx("mastery" if is_mastered(node_id) else "skill_unlock")
 			EventBus.skill_tree_changed.emit()
 			EventBus.skill_slots_changed.emit()
 	return res
@@ -197,6 +362,10 @@ func get_skill_rank(node_id: String) -> int:
 	if skill_tree == null:
 		return 0
 	return skill_tree.get_rank(node_id)
+
+
+func is_mastered(node_id: String) -> bool:
+	return skill_tree != null and skill_tree.is_mastered(node_id)
 
 
 func get_tag_rank(tag: String) -> int:
@@ -295,10 +464,17 @@ func unequip_to_inventory(slot: int) -> bool:
 
 
 func use_consumable_from_inventory(slot_idx: int) -> bool:
+	var peek: ItemInstance = inventory.get_item(slot_idx)
+	if peek != null and peek.is_consumable():
+		var why_not: String = ConsumableEffects.can_use(peek)
+		if why_not != "":
+			EventBus.toast_message.emit(why_not, Color("#FF8A94"))
+			return false
 	var consumed: ItemInstance = inventory.consume_one_at(slot_idx)
 	if consumed == null or consumed.base_data == null:
 		return false
 
+	ConsumableEffects.apply(consumed)
 	if consumed.base_data.heal_hp > 0.0:
 		current_hp = minf(computed_stats.max_hp, current_hp + consumed.base_data.heal_hp)
 	if consumed.base_data.restore_mana > 0.0:
@@ -338,7 +514,8 @@ func full_heal() -> void:
 
 
 func damage_player(raw_amount: float, damage_type: int) -> float:
-	var mitigated: float = StatCalculator.calculate_incoming_damage(raw_amount, damage_type, computed_stats)
+	var raw: float = raw_amount * ZoneDifficulty.damage_mult(ZoneRegistry.tier_of(current_zone_id))
+	var mitigated: float = StatCalculator.calculate_incoming_damage(raw, damage_type, computed_stats)
 	if mitigated <= 0.0:
 		return 0.0
 
@@ -415,6 +592,23 @@ func discover_zone(zone_id: String) -> void:
 	discovered_zones[zone_id] = true
 
 
+## Zona más avanzada que ha pisado; marca qué botín puede salir en tienda y dispensador.
+func progress_tier() -> int:
+	var best: int = 1
+	for zone_id: String in discovered_zones:
+		best = maxi(best, ZoneRegistry.tier_of(zone_id))
+	return best
+
+
+## Añade una ficha al códice la primera vez que se encuentra a ese personaje.
+func discover_character(id: String) -> void:
+	if codex.has(id) or CodexData.get_entry(id).is_empty():
+		return
+	codex[id] = true
+	if is_inside_tree():
+		EventBus.codex_entry_unlocked.emit(id)
+
+
 func gamble_bizarre_item(cost: int = 20) -> Dictionary:
 	if shards < cost:
 		return {
@@ -431,15 +625,15 @@ func gamble_bizarre_item(cost: int = 20) -> Dictionary:
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.randomize()
-	var roll: float = rng.randf()
+	var tier: int = progress_tier()
 	var rarity: int = GameEnums.ItemRarity.MAGIC
-	if roll < 0.12:
+	if LegendaryOdds.roll("dispenser", tier, rng):
 		rarity = GameEnums.ItemRarity.UNIQUE
-	elif roll < 0.48:
+	elif rng.randf() < 0.36:
 		rarity = GameEnums.ItemRarity.RARE
 
 	var tree_pts: Dictionary = skill_tree.get_all_tree_points() if skill_tree != null else {}
-	var item: ItemInstance = LootGenerator.generate_item(level + 1, rarity, rng, tree_pts)
+	var item: ItemInstance = LootGenerator.generate_item(level + 1, rarity, rng, tree_pts, tier)
 	if item == null:
 		return {
 			"ok": false,

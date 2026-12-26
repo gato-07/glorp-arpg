@@ -52,29 +52,45 @@ const THEMES: Dictionary = {
 			{"steps": 16, "chords": [[0, "m9"], [8, "M9"], [5, "m9"], [7, "7b9"]], "layers": ["pad", "bass", "arp", "lead", "bell"], "drums": "main", "bass": "main", "melody": "A"},
 		],
 	},
-	# Bastion: mas luminoso, compas de tienda; dorico.
+	# Bastion: taberna. Jiga lenta en 6/8 (12 semicorcheas por compas) con melodia escrita.
+	# tunes: "grado+duracion" (e corchea, q negra, d negra con puntillo, h blanca con puntillo;
+	#        "." silencio), un compas entre barras. lute: x nota de arpegio, s rasgueo, u rasgueo suave.
 	"hub": {
-		"bpm": 88.0, "root": 53, "scale": [0, 2, 3, 5, 7, 9, 10], "swing": 0.24, "lofi": true, "level": 1.0,
-		"pad": {"wave": "tri", "detune": 0.006, "cut": 1500.0, "cut_end": 1100.0, "attack": 0.18, "gain": 0.25, "duck": 0.35},
-		"bass": {"wave": "tri", "cut": 900.0, "cut_end": 320.0, "gain": 0.22},
-		"arp": {"wave": "keys", "cut": 3200.0, "decay": 0.42, "gain": 0.46, "pattern": "x.x..x.x..x.x...", "order": [0, 1, 2, 3, 2, 1], "octave": 0, "send": 0.35},
-		"lead": {"wave": "square", "cut": 1500.0, "detune": 0.004, "gain": 0.27, "octave": 12, "send": 0.45, "vibrato": 0.005},
-		"bell_gain": 0.16, "echo_steps": 3, "echo_feedback": 0.35,
-		"drums": {
-			"soft": {"kick": "X.....x.........", "rim": "....x..o....x...", "hat": "x.o.x.o.x.o.x.o."},
-			"main": {"kick": "X..x....X.x.....", "snare": "....X.......X...", "rim": ".......o......o.", "hat": "x.oox.o.x.oox.O."},
+		"bpm": 138.0, "root": 50, "scale": [0, 2, 4, 5, 7, 9, 11], "swing": 0.0, "lofi": false, "level": 0.95,
+		"acoustic": true, "ambience": 0.030, "room": 0.30,
+		"lilt": [0.0, 1.15, 2.28, 3.2, 4.12, 5.05],
+		"pad": {"wave": "reed", "detune": 0.0045, "cut": 1700.0, "cut_end": 1500.0, "attack": 0.14, "gain": 0.12, "duck": 0.0},
+		"bass": {"wave": "pluck", "gain": 0.50},
+		"lute": {"gain": 0.36, "send": 0.35, "patterns": {
+			"pick": "x.x.x.x.x.x.", "strum": "s...u.s...u.", "dance": "s.x.u.s.x.u."}},
+		"voices": {
+			"flute": {"gain": 0.20, "pan": 0.28, "octave": 12, "send": 0.55},
+			"fiddle": {"gain": 0.22, "pan": -0.32, "octave": 0, "send": 0.45},
+			"lute": {"gain": 0.62, "pan": -0.10, "octave": 0, "send": 0.45},
 		},
-		"bassline": {"main": "r--r..5-..8-7-5-", "sparse": "r-----..5---...."},
-		"melody": {
-			"A": ["x-x-x---..x-x---x-x-x---x-------", "x---x-x---x-x---x---x-x-------.."],
-			"B": ["..x-x-x-x---x---..x-x-x-x-------", "x--x--x-..x-x---x--x--x---------"],
+		"echo_steps": 3, "echo_feedback": 0.22,
+		"drums": {
+			"soft": {"bodhran": "X.....o.....", "spoon": "....o.....o."},
+			"main": {"bodhran": "X...o.x.o.o.", "tamb": "....x.....x.", "spoon": "o.o...o.o..."},
+			"feast": {"bodhran": "X.o.o.X.o.x.", "tamb": "x.o.x.x.o.x.", "clap": "......x.....", "spoon": "..o.o...o.o."},
+		},
+		"bassline": {"sparse": "r-----5-----", "main": "r---..5---..", "walk": "r---r.5---8."},
+		"tunes": {
+			"A": "4q 2e 4q 5e|7q 5e 4d|5q 3e 3e 4e 5e|4d 1q 2e|5q 5e 7e 6e 5e|3q 5e 4q 3e|4q 2e 1q 2e|0q 2e 4d",
+			"A2": "4q 2e 4q 5e|7q 5e 4d|8q 6e 3d|5q 4e 3q 5e|4q 2e 0e 1e 2e|3q 2e 1q 3e|1e 2e 3e 2q 1e|0h",
+			"B": "7d 5q 7e|8q 6e 4d|9q 8e 7q 4e|5h|5e 6e 7e 5q 3e|4d 2d|3q 1e 3e 4e 5e|4h",
+			"B2": "7d 5q 7e|8q 6e 4d|9q 8e 7q 5e|6q 4e 2d|7q 8e 9q 7e|7q 5e 4q 2e|1e 2e 3e 2q 1e|0h",
+			"C": "2d 4d|3q 5e 6d|5q 4e 3d|4h|2d 5d|5q 4e 3q 1e|3q 2e 1q -1e|0h",
 		},
 		"sections": [
-			{"steps": 16, "chords": [[0, "m9"], [5, "9"], [0, "m9"], [5, "9"]], "layers": ["pad", "bass", "arp"], "drums": "soft", "bass": "sparse"},
-			{"steps": 16, "chords": [[0, "m9"], [5, "9"], [10, "M9"], [3, "M9"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
-			{"steps": 16, "chords": [[8, "M9"], [7, "m7"], [5, "m9"], [7, "7b9"]], "layers": ["pad", "bass", "bell", "lead"], "drums": "main", "bass": "main", "melody": "B"},
-			{"steps": 16, "chords": [[3, "M9"], [2, "m7"], [10, "add9"], [5, "9"]], "layers": ["pad", "arp", "bell"], "drums": "soft", "bass": "sparse"},
-			{"steps": 16, "chords": [[0, "m9"], [5, "9"], [10, "M9"], [7, "7b9"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 12, "chords": [[0, "add9"], [10, "M"], [5, "add9"], [7, "sus4"]], "layers": ["lute"], "lute": "pick", "bass": "sparse"},
+			{"steps": 12, "chords": [[0, "M"], [0, "M"], [5, "M"], [7, "M"], [9, "m"], [5, "M"], [7, "M"], [0, "M"]], "layers": ["lute", "bass"], "lute": "strum", "drums": "soft", "bass": "main", "tune": "A", "voices": ["flute"]},
+			{"steps": 12, "chords": [[0, "M"], [9, "m"], [10, "M"], [5, "M"], [0, "M"], [2, "m"], [7, "M"], [0, "M"]], "layers": ["lute", "bass"], "lute": "strum", "drums": "main", "bass": "main", "tune": "A2", "voices": ["flute"]},
+			{"steps": 12, "chords": [[5, "M"], [7, "M"], [0, "M"], [9, "m"], [5, "M"], [0, "M"], [2, "m"], [7, "M"]], "layers": ["lute", "bass", "pad"], "lute": "dance", "drums": "main", "bass": "walk", "tune": "B", "voices": ["fiddle"]},
+			{"steps": 12, "chords": [[5, "M"], [7, "M"], [9, "m"], [4, "m"], [5, "M"], [0, "M"], [7, "M"], [0, "M"]], "layers": ["lute", "bass", "pad"], "lute": "dance", "drums": "feast", "bass": "walk", "tune": "B2", "voices": ["fiddle", "flute"]},
+			{"steps": 12, "chords": [[0, "add9"], [10, "M"], [5, "add9"], [0, "M"], [9, "m7"], [2, "m"], [7, "M"], [0, "M"]], "layers": ["lute"], "lute": "pick", "bass": "sparse", "tune": "C", "voices": ["lute"]},
+			{"steps": 12, "chords": [[0, "M"], [0, "M"], [5, "M"], [7, "M"], [9, "m"], [5, "M"], [7, "M"], [0, "M"]], "layers": ["lute", "bass", "pad"], "lute": "dance", "drums": "main", "bass": "walk", "tune": "A", "voices": ["fiddle", "flute"]},
+			{"steps": 12, "chords": [[0, "M"], [9, "m"], [10, "M"], [5, "M"], [0, "M"], [2, "m"], [7, "M"], [0, "M"]], "layers": ["lute", "bass", "pad"], "lute": "dance", "drums": "feast", "bass": "walk", "tune": "A2", "voices": ["flute", "fiddle"]},
 		],
 	},
 	# Paramo de Esporas: synth-rock espacial, dorico, avance constante.
@@ -158,6 +174,60 @@ const THEMES: Dictionary = {
 			{"steps": 12, "chords": [[9, "m9"], [9, "m9"], [7, "M9"], [2, "sus2"]], "layers": ["pad", "bell"], "drums": "soft", "bass": "sparse"},
 			{"steps": 12, "chords": [[4, "m7"], [2, "add9"], [9, "m9"], [7, "M9"]], "layers": ["pad", "bass", "arp", "bell"], "drums": "main", "bass": "main"},
 			{"steps": 12, "chords": [[0, "M9#11"], [2, "add9"], [9, "m7"], [7, "M9"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "big", "bass": "main", "melody": "A"},
+		],
+	},
+	# Cienaga Voltaica: dub pantanoso a medio tiempo, dorico con cuarta aumentada y ecos largos.
+	"volt_marsh": {
+		"bpm": 88.0, "root": 43, "scale": [0, 2, 3, 6, 7, 9, 10], "swing": 0.22, "lofi": false, "level": 1.0,
+		"pad": {"wave": "organ", "detune": 0.006, "cut": 800.0, "cut_end": 1700.0, "attack": 0.45, "gain": 0.16, "duck": 0.4},
+		"bass": {"wave": "tri", "cut": 900.0, "cut_end": 180.0, "gain": 0.27},
+		"arp": {"wave": "square", "cut": 2600.0, "decay": 0.10, "gain": 0.34, "pattern": "...x..x....x.xx.", "order": [2, 0, 3, 1, 2], "octave": 12, "send": 0.75},
+		"lead": {"wave": "tri", "cut": 3000.0, "detune": 0.006, "gain": 0.30, "octave": 12, "send": 0.6, "vibrato": 0.014},
+		"bell_gain": 0.12, "echo_steps": 3, "echo_feedback": 0.56,
+		"drums": {
+			"soft": {"kick": "X.........o.....", "rim": "........x......."},
+			"main": {"kick": "X......o..x.....", "snare": "........X.......", "hat": "o.x.o.x.o.x.o.xx", "rim": "...x........x..."},
+			"big": {"kick": "X..x...o..x..x..", "snare": "........X......o", "hat": "x.xxo.x.x.xxo.O.", "tom": ".....x........x.", "rim": "...x........x..."},
+		},
+		"bassline": {"main": "r--.r.5-..8-r-5.", "sparse": "r-----------5---"},
+		"melody": {
+			"A": ["x--x--x-----x---x--x--x---------", "..x-x---x-----x-..x-x---x-------"],
+			"B": ["x-----x-x-x-----x-----x---x-----", "x--x--x--x--x---....x--x--x-----"],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "m7"], [0, "m7"], [2, "M"], [0, "m7"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m9"], [2, "M"], [0, "m9"], [3, "M7"]], "layers": ["pad", "bass", "arp"], "drums": "main", "bass": "main"},
+			{"steps": 16, "chords": [[0, "m9"], [2, "M"], [7, "m"], [3, "M7"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[3, "M7"], [2, "M"], [9, "dim7"], [7, "m"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "big", "bass": "main", "melody": "B"},
+			{"steps": 16, "chords": [[0, "5"], [0, "5"], [9, "dim7"], [2, "M"]], "layers": ["pad", "arp", "bell"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m9"], [2, "M"], [7, "m"], [3, "M7"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "big", "bass": "main", "melody": "A"},
+		],
+	},
+	# Osario Mecanico: vals de caja de musica, menor hungaro, con tictac y huesos por bateria.
+	"bone_clockwork": {
+		"bpm": 126.0, "root": 42, "scale": [0, 2, 3, 6, 7, 8, 11], "swing": 0.0, "lofi": false, "level": 1.0,
+		"acoustic": true, "room": 0.34,
+		"pad": {"wave": "reed", "detune": 0.007, "cut": 1500.0, "cut_end": 1100.0, "attack": 0.10, "gain": 0.13, "duck": 0.1},
+		"bass": {"wave": "pluck", "gain": 0.52},
+		"arp": {"wave": "bell", "cut": 6000.0, "decay": 0.30, "gain": 0.32, "pattern": "x.x.x.x.x.x.", "order": [0, 2, 1, 3, 2, 1], "octave": 24, "send": 0.4},
+		"lead": {"wave": "fiddle", "cut": 3200.0, "detune": 0.004, "gain": 0.24, "octave": 12, "send": 0.45, "vibrato": 0.011},
+		"bell_gain": 0.16, "echo_steps": 4, "echo_feedback": 0.28,
+		"drums": {
+			"soft": {"rim": "x.....o.....", "spoon": "...o.....o.."},
+			"main": {"bodhran": "X...o...o...", "rim": "o.......x...", "spoon": "x.o.x.o.x.o."},
+			"big": {"bodhran": "X...x...x.o.", "rim": "o...x...x...", "spoon": "x.oxx.oxx.ox", "tamb": "....x...x..."},
+		},
+		"bassline": {"main": "r---5...5...", "walk": "r---5---8---", "sparse": "r-----------"},
+		"melody": {
+			"A": ["x---x---x---x-------x---", "x-----x-x---x---x-------"],
+			"B": ["x-x-x-x-x---x-x-x-------", "x---x-x-x-x-x-------x---"],
+		},
+		"sections": [
+			{"steps": 12, "chords": [[0, "m"], [0, "m"], [8, "M7"], [8, "M7"], [0, "m"], [0, "m"], [7, "M"], [7, "M"]], "layers": ["arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 12, "chords": [[0, "m"], [0, "m"], [8, "M7"], [7, "M"], [0, "m"], [11, "m"], [7, "M"], [0, "m"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 12, "chords": [[8, "M7"], [8, "M7"], [0, "m"], [0, "m"], [11, "m"], [11, "m"], [7, "M"], [7, "M7"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "big", "bass": "walk", "melody": "B"},
+			{"steps": 12, "chords": [[0, "5"], [0, "5"], [11, "m"], [11, "m"], [8, "M"], [8, "M"], [7, "M7"], [7, "M"]], "layers": ["pad", "arp", "bell"], "drums": "soft", "bass": "sparse"},
+			{"steps": 12, "chords": [[0, "m"], [0, "m"], [8, "M7"], [7, "M"], [0, "m"], [11, "m"], [7, "M"], [0, "m"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "big", "bass": "walk", "melody": "A"},
 		],
 	},
 	# Catedral de la Bobina Oscura: 5/4 menor armonico, solemne y electrico.

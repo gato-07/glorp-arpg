@@ -1,6 +1,9 @@
 class_name Projectile
 extends Area2D
 
+## Tramo máximo sin comprobar choques; menor que el radio de un enemigo o media casilla.
+const MAX_STEP: float = 6.0
+
 var _dir: Vector2 = Vector2.RIGHT
 var _speed: float = 180.0
 var _damage: float = 10.0
@@ -8,6 +11,7 @@ var _damage_type: int = GameEnums.DamageType.PHYSICAL
 var _from_player: bool = true
 var _sprite_id: String = "proj_wave"
 var _lifetime: float = 1.6
+var _time_scale: float = 1.0
 var _piercing: bool = false
 var _hit_ids: Dictionary = {}
 var _elapsed: float = 0.0
@@ -48,12 +52,13 @@ func setup(
 ) -> void:
 	global_position = origin
 	_dir = dir.normalized() if dir.length_squared() > 0.0001 else Vector2.RIGHT
-	_speed = speed
+	_speed = tuned_speed_for(speed, from_player, sprite_id)
+	_time_scale = speed / _speed if _speed > 0.0 else 1.0
 	_damage = dmg
 	_damage_type = dmg_type
 	_from_player = from_player
 	_sprite_id = sprite_id
-	_lifetime = maxf(0.05, lifetime)
+	_lifetime = maxf(0.05, lifetime * _time_scale) # mismo alcance que pidió quien dispara
 	_piercing = piercing
 	_elapsed = 0.0
 	_hit_ids.clear()
@@ -76,20 +81,30 @@ func setup(
 		_apply_setup()
 
 
+static func tuned_speed_for(raw: float, from_player: bool, sprite_id: String) -> float:
+	var stats: ComputedStats = GameState.computed_stats
+	var tier: int = ZoneRegistry.tier_of(GameState.current_zone_id)
+	return ProjectileTuning.tuned_speed(raw, from_player, sprite_id, tier, stats.move_speed if stats != null else ProjectileTuning.PLAYER_BASE_SPEED)
+
+
 func configure_player_bonus(is_crit: bool, life_leech: float) -> void:
 	_is_crit = is_crit
 	_life_leech = life_leech
 
 
+func is_from_player() -> bool:
+	return _from_player
+
+
 func configure_boomerang(owner_node: Node2D, return_after: float = 0.38) -> void:
 	_is_boomerang = true
 	_boomerang_owner = owner_node
-	_return_after = maxf(0.10, return_after)
+	_return_after = maxf(0.10, return_after * _time_scale)
 	_returning = false
 	_piercing = true
 	_spin_speed = 16.0
 	rotation = 0.0
-	_lifetime = maxf(_lifetime, _return_after * 3.5 + 0.6)
+	_lifetime = maxf(_lifetime, return_after * 3.5 + 0.6)
 
 
 func _ensure_nodes() -> void:
@@ -170,20 +185,54 @@ func _physics_process(delta: float) -> void:
 				_dir = desired_dir
 
 	var move_speed: float = _speed * (1.18 if (_is_boomerang and _returning) else 1.0)
-	global_position += _dir * move_speed * delta
+	if not _advance(_dir * move_speed * delta):
+		return
 	if _spin_speed != 0.0 and _sprite != null:
 		_sprite.rotation += _spin_speed * delta
 	else:
 		rotation = _dir.angle()
 
-	if world_zone != null and _is_blocked_by_zone(global_position):
-		if _is_boomerang:
-			if not _returning:
-				_returning = true
-				_hit_ids.clear()
-				_dir = -_dir
-		else:
-			queue_free()
+
+# Avanza en tramos cortos para no saltarse muros ni cuerpos entre fotogramas. Devuelve false si el
+# proyectil se acabó por el camino.
+func _advance(motion: Vector2) -> bool:
+	var steps: int = maxi(1, ceili(motion.length() / MAX_STEP))
+	for i: int in range(steps):
+		var going_back: bool = _returning
+		global_position += motion / float(steps)
+		if i < steps - 1:
+			_touch_bodies()
+		if is_queued_for_deletion():
+			return false
+		if world_zone != null and _is_blocked_by_zone(global_position):
+			if not _is_boomerang:
+				queue_free()
+				return false
+			_bounce_back()
+		if _returning != going_back:
+			break # rebotó: el resto del tramo iba hacia el muro
+	return true
+
+
+func _bounce_back() -> void:
+	if not _returning:
+		_returning = true
+		_hit_ids.clear()
+		_dir = -_dir
+
+
+# body_entered solo mira la posición final de cada fotograma: esto cubre las intermedias.
+func _touch_bodies() -> void:
+	if _collision == null or not is_inside_tree():
+		return
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = _collision.shape
+	query.transform = global_transform
+	query.collision_mask = collision_mask
+	for hit: Dictionary in get_world_2d().direct_space_state.intersect_shape(query, 8):
+		_on_body_entered(hit["collider"] as Node2D)
+		if is_queued_for_deletion():
+			return
 
 
 func _is_blocked_by_zone(world_pos: Vector2) -> bool:
@@ -196,18 +245,17 @@ func _is_blocked_by_zone(world_pos: Vector2) -> bool:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if body == null or is_queued_for_deletion():
+	if body == null or is_queued_for_deletion() or body.is_queued_for_deletion():
 		return
 	var bid: int = body.get_instance_id()
 	if _hit_ids.has(bid):
 		return
 
+	if body.is_in_group("low_obstacle"):
+		return
 	if body is StaticBody2D:
 		if _is_boomerang:
-			if not _returning:
-				_returning = true
-				_hit_ids.clear()
-				_dir = -_dir
+			_bounce_back()
 		else:
 			queue_free()
 		return

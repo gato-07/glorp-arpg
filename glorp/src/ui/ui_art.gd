@@ -13,10 +13,10 @@ const TESLA: Array[Color] = [Color("#0a2c36"), Color("#0f5e68"), Color("#1fa8a6"
 const LIGHT: Vector2 = Vector2(-0.55, -0.83)
 
 # Consola inferior (coordenadas locales de la textura)
-const CONSOLE_SIZE: Vector2i = Vector2i(400, 58)
+const CONSOLE_SIZE: Vector2i = Vector2i(490, 58)
 const ORB_L: Vector2 = Vector2(56.0, 31.0)
-const ORB_R: Vector2 = Vector2(344.0, 31.0)
-const XP_RECT: Rect2 = Rect2(86.0, 48.0, 228.0, 4.0)
+const ORB_R: Vector2 = Vector2(434.0, 31.0)
+const XP_RECT: Rect2 = Rect2(86.0, 48.0, 318.0, 4.0)
 const BOSS_SIZE: Vector2i = Vector2i(300, 36)
 const BOSS_BAR_RECT: Rect2 = Rect2(32.0, 17.0, 236.0, 7.0)
 
@@ -214,11 +214,13 @@ static func _build_console() -> Image:
 		stroke(im, spiral(Vector2(cx + side * 27.0, 7.5), 3.6, 0.8, PI * 0.5, -1.2 * side), 1.8, 1.2, BRASS)
 		stroke(im, bezier(Vector2(cx + side * 58.0, 13.0), Vector2(cx + side * 70.0, 6.0), Vector2(cx + side * 80.0, 5.0), Vector2(cx + side * 92.0, 13.0)), 2.2, 1.6, IRON)
 		stroke(im, spiral(Vector2(cx + side * 75.0, 11.0), 3.0, 0.8, PI, 1.0 * side), 1.6, 1.0, IRON)
+		stroke(im, bezier(Vector2(cx + side * 96.0, 13.0), Vector2(cx + side * 108.0, 5.0), Vector2(cx + side * 122.0, 13.0), Vector2(cx + side * 140.0, 13.0)), 2.4, 1.2, BRASS)
+		stroke(im, spiral(Vector2(cx + side * 109.0, 9.5), 3.0, 0.8, PI * 0.5, -1.2 * side), 1.6, 1.0, BRASS)
 
 	# Cartucho del ojo central
-	ring(im, Vector2(200.0, 11.0), 6.0, 9.0, BRASS)
-	disc(im, Vector2(200.0, 11.0), 6.2, Color("#0a0810"))
-	stroke(im, PackedVector2Array([Vector2(200.0, 2.5), Vector2(200.0, 0.5)]), 3.0, 1.0, BRASS)
+	ring(im, Vector2(float(w) * 0.5, 11.0), 6.0, 9.0, BRASS)
+	disc(im, Vector2(float(w) * 0.5, 11.0), 6.2, Color("#0a0810"))
+	stroke(im, PackedVector2Array([Vector2(float(w) * 0.5, 2.5), Vector2(float(w) * 0.5, 0.5)]), 3.0, 1.0, BRASS)
 
 	# Orbe de vida: garras de hueso y tentáculo
 	disc(im, ORB_L, 24.0, Color("#07060b"))
@@ -235,14 +237,14 @@ static func _build_console() -> Image:
 		px(deco, s.x, s.y, FLESH[4])
 		px(deco, s.x + 1, s.y, FLESH[0])
 	# Conductos que abrazan el orbe de maná y entran en la placa
-	stroke(deco, bezier(Vector2(312.0, 55.0), Vector2(326.0, 60.0), Vector2(352.0, 61.0), Vector2(364.0, 50.0), 20), 3.6, 3.6, TESLA)
-	stroke(deco, bezier(Vector2(364.0, 50.0), Vector2(372.0, 44.0), Vector2(374.0, 30.0), Vector2(370.0, 22.0), 14), 3.6, 2.6, TESLA)
-	for clampp: Vector2 in [Vector2(326.0, 56.0), Vector2(364.0, 50.0), Vector2(371.0, 33.0)]:
+	stroke(deco, bezier(Vector2(402.0, 55.0), Vector2(416.0, 60.0), Vector2(442.0, 61.0), Vector2(454.0, 50.0), 20), 3.6, 3.6, TESLA)
+	stroke(deco, bezier(Vector2(454.0, 50.0), Vector2(462.0, 44.0), Vector2(464.0, 30.0), Vector2(460.0, 22.0), 14), 3.6, 2.6, TESLA)
+	for clampp: Vector2 in [Vector2(416.0, 56.0), Vector2(454.0, 50.0), Vector2(461.0, 33.0)]:
 		ring(deco, clampp, 0.0, 3.2, BRASS)
 	outline(deco)
 	im.blend_rect(deco, Rect2i(Vector2i.ZERO, CONSOLE_SIZE), Vector2i.ZERO)
 
-	for x: int in [84, 314]:
+	for x: int in [84, w - 86]:
 		rivet(im, x, 18)
 	return im
 

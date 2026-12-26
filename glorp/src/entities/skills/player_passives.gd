@@ -8,6 +8,10 @@ const SRC_INDIRECT: int = 1  ## Invocaciones, minas y zonas: no consumen Embosca
 const FRENZY_MAX: int = 5
 const FRENZY_TIME: float = 5.0
 const POISON_STACKS: int = 5
+const GRUDGE_MAX: int = 5
+const GRUDGE_TIME: float = 5.0
+const HIVE_MAX: int = 5
+const HIVE_GROUPS: Array[String] = ["turrets", "hornet_drones", "skill_mines", "tesla_fences"]
 
 var clearcast: bool = false
 var frenzy_stacks: int = 0
@@ -20,12 +24,34 @@ var ambush_bonus: float = 0.0
 var totem_timer: float = 0.0
 var totem_bonus: float = 0.0
 
+var avatar_timer: float = 0.0
+var avatar_bonus: float = 0.0
+var grudge_stacks: int = 0
+var grudge_timer: float = 0.0
+## Entidades vivas de Voto de Represalia y Negarse a Morir (null si no hay).
+var guard: HolyGuard = null
+var undying: UndyingRage = null
+## Maestrías de Clérigo, Mago y Brujo.
+var arcane: ArcaneMasteries = null
+
+## Maestrías de Ingeniero, Ninja y Orco.
+var clock: float = 0.0
+var coil_cd: float = 0.0
+var smoke_timer: float = 0.0
+var swift_timer: float = 0.0
+var grudge_cd: float = 0.0
+## id de habilidad -> entidad con recast(): segunda activación sin coste.
+var recasts: Dictionary = {}
+var _device_hit: int = 0
+var _splash_frame: int = -1
+
 var _ambush_frame: int = -1
 var _player: Player = null
 
 
 func _init(p_player: Player) -> void:
 	_player = p_player
+	arcane = ArcaneMasteries.new(p_player)
 
 
 static func _by_rank(rank: int, values: Array) -> float:
@@ -47,6 +73,12 @@ static func overclock_extra_time() -> float:
 
 
 func tick(delta: float) -> void:
+	arcane.tick(delta)
+	clock += delta
+	coil_cd = maxf(0.0, coil_cd - delta)
+	smoke_timer = maxf(0.0, smoke_timer - delta)
+	swift_timer = maxf(0.0, swift_timer - delta)
+	grudge_cd = maxf(0.0, grudge_cd - delta)
 	last_stand_cd = maxf(0.0, last_stand_cd - delta)
 	retribution_cd = maxf(0.0, retribution_cd - delta)
 	plating_cd = maxf(0.0, plating_cd - delta)
@@ -54,6 +86,10 @@ func tick(delta: float) -> void:
 	if _ambush_frame >= 0 and Engine.get_physics_frames() != _ambush_frame:
 		ambush_timer = 0.0
 	totem_timer = maxf(0.0, totem_timer - delta)
+	avatar_timer = maxf(0.0, avatar_timer - delta)
+	grudge_timer = maxf(0.0, grudge_timer - delta)
+	if grudge_timer <= 0.0:
+		grudge_stacks = 0
 	if frenzy_timer > 0.0:
 		frenzy_timer = maxf(0.0, frenzy_timer - delta)
 		if frenzy_timer <= 0.0:
@@ -71,6 +107,9 @@ func prime_ambush(duration: float, bonus: float) -> void:
 func modify_hit(enemy: Node2D, amount: float, is_crit: bool, source: int) -> Dictionary:
 	if totem_timer > 0.0:
 		amount *= 1.0 + totem_bonus
+	if source == SRC_DIRECT and avatar_timer > 0.0:
+		amount *= 1.0 + avatar_bonus
+	amount *= _mastery_mult(enemy)
 	if source == SRC_DIRECT and ambush_timer > 0.0:
 		# Un único golpe, aunque alcance a varios enemigos en el mismo instante.
 		var frame: int = Engine.get_physics_frames()
@@ -86,22 +125,156 @@ func modify_hit(enemy: Node2D, amount: float, is_crit: bool, source: int) -> Dic
 		var er: int = GameState.get_tag_rank("execute")
 		if er > 0 and float(enemy.get("hp")) <= float(enemy.get("max_hp")) * execute_threshold():
 			amount *= 1.0 + _by_rank(er, [0.15, 0.25, 0.35])
+	arcane.note_hit(enemy, amount)
+	_forge_on_hit(enemy, amount, source)
 	return {"amount": amount, "crit": is_crit}
+
+
+## Pasivas de maestría que dependen del estado del enemigo o del jugador.
+func _mastery_mult(enemy: Node2D) -> float:
+	var mult: float = 1.0
+	var status: StatusEffects = enemy.get("status") as StatusEffects
+	if status != null:
+		if status.slow_time > 0.0 or status.is_frozen():
+			mult *= 1.0 + _by_rank(GameState.get_tag_rank("brittle"), [0.12, 0.20, 0.28])
+		mult *= 1.0 + float(status.dots.size()) * _by_rank(GameState.get_tag_rank("misery"), [0.05, 0.08, 0.11])
+	var hive: int = GameState.get_tag_rank("hive")
+	if hive > 0:
+		mult *= 1.0 + float(active_devices()) * _by_rank(hive, [0.03, 0.05, 0.07])
+	if float(enemy.get("hp")) > float(enemy.get("max_hp")) * 0.90:
+		mult *= 1.0 + _by_rank(GameState.get_tag_rank("first_cut"), [0.20, 0.35, 0.50])
+	mult *= 1.0 + float(grudge_stacks) * _by_rank(GameState.get_tag_rank("grudge"), [0.04, 0.06, 0.08])
+	return mult
+
+
+## Aparatos del Ingeniero en pie (tope HIVE_MAX).
+func active_devices() -> int:
+	var n: int = 0
+	for g: String in HIVE_GROUPS:
+		n += _player.get_tree().get_node_count_in_group(g)
+	return mini(HIVE_MAX, n)
 
 
 static func execute_threshold() -> float:
 	return _by_rank(GameState.get_tag_rank("execute"), [0.10, 0.15, 0.20])
 
 
+# --- Maestrías de Ingeniero, Ninja y Orco -----------------------------------------
+
+## Justo antes de aplicar un golpe (mate o no).
+func _forge_on_hit(enemy: Node2D, amount: float, source: int) -> void:
+	_device_hit = enemy.get_instance_id() if source == SRC_INDIRECT else 0
+	if source != SRC_DIRECT:
+		return
+	var hp: float = float(enemy.get("hp"))
+	if GameState.is_mastered("orc_bloodfury") and GameState.current_hp < GameState.computed_stats.max_hp * 0.35:
+		_player.apply_leech(minf(amount, hp) * 0.06)
+	if GameState.is_mastered("ninja_first_cut") and hp > float(enemy.get("max_hp")) * 0.90 and not enemy.has_meta("first_cut"):
+		enemy.set_meta("first_cut", true)
+		(enemy.get("status") as StatusEffects).apply_freeze(0.4)
+		swift_timer = 2.0
+		VfxForge.play("cross", enemy.global_position + Vector2(0.0, -7.0), {"ramp": "jade", "radius": 11.0, "life": 0.3})
+	if frenzy_stacks >= FRENZY_MAX and GameState.is_mastered("orc_frenzy") and _splash_frame != Engine.get_physics_frames():
+		_splash_frame = Engine.get_physics_frames()
+		VfxForge.play("drops", enemy.global_position + Vector2(0.0, -6.0), {"ramp": "blood", "radius": 40.0, "amount": 12, "aim": (enemy.global_position - _player.global_position).normalized()})
+		for other: Node2D in SkillContext.enemies_in(enemy.get_tree(), enemy.global_position, 40.0):
+			if other != enemy:
+				other.call("take_damage", amount * 0.30, GameEnums.DamageType.PHYSICAL, false, SRC_INDIRECT)
+
+
+## Bobinado Sobrecargado: el golpe directo suelta un arco cada 5 s.
+func _coil_arc(enemy: Node2D) -> void:
+	if coil_cd > 0.0 or not GameState.is_mastered("eng_coil"):
+		return
+	coil_cd = 5.0
+	SoundManager.play_sfx("tesla_zap", 0.12, -9.0)
+	_player.trigger_chain_lightning(enemy, 10.0 + GameState.computed_stats.tech_damage * 0.9, 3)
+
+
+## Enjambre Biomecánico: escudo por enemigo alcanzado con un arco propio.
+func on_tesla_arc(struck: int) -> void:
+	if struck > 0 and GameState.is_mastered("eng_swarm"):
+		GameState.add_shield(minf(8.0, 2.0 * float(struck)))
+		VfxForge.play("plates", _player.global_position, {"follow": _player, "amount": mini(6, struck + 1), "life": 0.35})
+
+
+## Reloj Desbocado: las muertes que causan los aparatos los mantienen en marcha.
+func _extend_devices() -> void:
+	for g: String in ["turrets", "hornet_drones"]:
+		for n: Node in _player.get_tree().get_nodes_in_group(g):
+			n.call("extend_life", 1.0, 5.0)
+
+
+func on_dash() -> void:
+	if GameState.is_mastered("ninja_agility"):
+		_player.cut_skill_cooldowns(0.6)
+
+
+## Clones de Sombra: uno se sacrifica ante un golpe fuerte.
+func try_decoy(raw: float, damage_type: int) -> bool:
+	if not GameState.is_mastered("ninja_clones"):
+		return false
+	var stats: ComputedStats = GameState.computed_stats
+	if StatCalculator.calculate_incoming_damage(raw * incoming_mult(), damage_type, stats) <= stats.max_hp * 0.15:
+		return false
+	for n: Node in _player.get_tree().get_nodes_in_group("shadow_clones"):
+		if not n.is_queued_for_deletion() and bool(n.call("sacrifice", _player)):
+			return true
+	return false
+
+
+## Piel de Hierro: recorta el golpe para que no pase del 30% de la Vida.
+func cap_hit(raw: float, damage_type: int) -> float:
+	if not GameState.is_mastered("orc_thick_skin"):
+		return raw
+	var stats: ComputedStats = GameState.computed_stats
+	var hit: float = StatCalculator.calculate_incoming_damage(raw * incoming_mult(), damage_type, stats)
+	var cap: float = stats.max_hp * 0.30
+	if hit <= cap:
+		return raw
+	VfxForge.play("spark", _player.global_position + Vector2(0.0, -9.0), {"ramp": "steel", "radius": 13.0})
+	return raw * cap / hit
+
+
+## Segunda activación pendiente. Devuelve true si la pulsación se gastó en ella.
+func try_recast(skill_id: String) -> bool:
+	var entity: Variant = recasts.get(skill_id)
+	recasts.erase(skill_id)
+	if not is_instance_valid(entity) or (entity as Node).is_queued_for_deletion():
+		return false
+	(entity as Node).call("recast")
+	return true
+
+
+## Rencor al llegar a la última carga: empujón y escudo.
+func _grudge_break(here: Vector2, tree: SceneTree) -> void:
+	if grudge_stacks < GRUDGE_MAX or grudge_cd > 0.0 or not GameState.is_mastered("orc_grudge"):
+		return
+	grudge_cd = 8.0
+	GameState.add_shield(GameState.computed_stats.max_hp * 0.12)
+	SoundManager.play_sfx("heavy_slam", 0.10, -9.0)
+	VfxForge.play("roar", here, {"ramp": "blood", "radius": 60.0, "life": 0.4})
+	VfxForge.play("plates", here, {"follow": _player, "amount": 6, "gold": true, "life": 0.5})
+	for enemy: Node2D in SkillContext.enemies_in(tree, here, 60.0):
+		if enemy.has_method("apply_knockback"):
+			enemy.call("apply_knockback", (enemy.global_position - here).normalized() * 230.0)
+
+
 ## Tras aplicar un golpe a un enemigo que sigue vivo.
 func after_hit(enemy: Node2D, dealt: float, dmg_type: int, is_crit: bool, source: int) -> void:
 	if source != SRC_DIRECT:
 		return
+	_coil_arc(enemy)
 	var status: StatusEffects = enemy.get("status") as StatusEffects
+	arcane.after_hit(status)
 	var vr: int = GameState.get_tag_rank("venom")
 	if vr > 0 and randf() < _by_rank(vr, [0.25, 0.40, 0.55]):
 		var dex: float = float(GameState.computed_stats.attributes.dexterity)
 		status.apply_dot("poison", 1.5 + dex * 0.25, 4.0, GameEnums.DamageType.PHYSICAL, POISON_STACKS)
+		if GameState.is_mastered("ninja_venom") and int((status.dots["poison"] as Dictionary)["stacks"]) >= POISON_STACKS and float(enemy.get_meta("numb_until", -1.0)) <= clock:
+			enemy.set_meta("numb_until", clock + 6.0)
+			status.apply_freeze(1.0)
+			VfxForge.play("smoke", enemy.global_position + Vector2(0.0, -6.0), {"ramp": "jade", "radius": 14.0, "amount": 6, "life": 0.45})
 	var br: int = GameState.get_tag_rank("bleed")
 	if br > 0 and is_crit and dmg_type == GameEnums.DamageType.PHYSICAL:
 		status.apply_dot("bleed", dealt * _by_rank(br, [0.40, 0.60, 0.80]) / 4.0, 4.0, GameEnums.DamageType.PHYSICAL)
@@ -109,18 +282,29 @@ func after_hit(enemy: Node2D, dealt: float, dmg_type: int, is_crit: bool, source
 
 ## Se llama por cada golpe directo, mate o no.
 func on_hit_landed(is_crit: bool, source: int) -> void:
-	if source != SRC_DIRECT or not is_crit or clearcast:
+	if source != SRC_DIRECT or not is_crit or (clearcast and not arcane.can_bank_clearcast()):
 		return
 	var cr: int = GameState.get_tag_rank("clearcast")
 	if cr > 0 and randf() < _by_rank(cr, [0.15, 0.25, 0.35]):
+		if clearcast:
+			arcane.clearcast_bank += 1
 		clearcast = true
-		EventBus.floating_text_requested.emit(_player.global_position + Vector2(0.0, -26.0), "¡Lucidez!", Color("#74C7FF"))
+		var text: String = "¡Lucidez!" if arcane.clearcast_bank == 0 else "¡Lucidez ×%d!" % (arcane.clearcast_bank + 1)
+		EventBus.floating_text_requested.emit(_player.global_position + Vector2(0.0, -26.0), text, Color("#74C7FF"))
 
 
 func on_kill(enemy: Node2D) -> void:
+	arcane.on_kill(enemy)
+	for avatar: Node in _player.get_tree().get_nodes_in_group("void_avatars"):
+		(avatar as VoidAvatar).on_kill()
 	if GameState.get_tag_rank("kill_frenzy") > 0:
 		frenzy_stacks = mini(FRENZY_MAX, frenzy_stacks + 1)
 		frenzy_timer = FRENZY_TIME
+	if _device_hit == enemy.get_instance_id() and GameState.is_mastered("eng_overclock"):
+		_extend_devices()
+	if GameState.is_mastered("orc_bleed") and enemy.get("status") != null and (enemy.get("status") as StatusEffects).has_dot("bleed"):
+		_player.apply_leech(GameState.computed_stats.max_hp * 0.04)
+		VfxForge.play("drops", enemy.global_position + Vector2(0.0, -6.0), {"ramp": "blood", "radius": 26.0, "amount": 10, "aim": (_player.global_position - enemy.global_position).normalized()})
 	# Estigma Voraz: la maldición salta a los enemigos cercanos.
 	var status: StatusEffects = enemy.get("status") as StatusEffects
 	if status == null or not status.has_dot("agony"):
@@ -134,7 +318,7 @@ func on_kill(enemy: Node2D) -> void:
 		if other == enemy or st == null or st.has_dot("agony"):
 			continue
 		st.apply_dot("agony", float(d["dps"]), 6.0, int(d["type"]), 1, int(d["spread"]))
-		_player.fx_beam(enemy.global_position + Vector2(0.0, -8.0), other.global_position + Vector2(0.0, -8.0), Color("#B46BFF"))
+		VfxArcane.play(_player, "brand", other.global_position, {"follow": other, "to": enemy.global_position - other.global_position, "colors": VfxArcane.VOID})
 		left -= 1
 
 
@@ -143,7 +327,7 @@ func attack_speed_mult() -> float:
 
 
 func move_speed_mult() -> float:
-	return 1.0 + float(frenzy_stacks) * _by_rank(GameState.get_tag_rank("kill_frenzy"), [0.02, 0.03, 0.04])
+	return (1.0 + float(frenzy_stacks) * _by_rank(GameState.get_tag_rank("kill_frenzy"), [0.02, 0.03, 0.04])) * arcane.move_mult() * (1.2 if swift_timer > 0.0 else 1.0)
 
 
 # --- Coste de maná --------------------------------------------------------------
@@ -182,7 +366,37 @@ func refund(paid: Dictionary) -> void:
 
 # --- Daño recibido --------------------------------------------------------------
 func try_dodge() -> bool:
-	return randf() < _by_rank(GameState.get_tag_rank("evasion"), [0.08, 0.14, 0.20])
+	var chance: float = _by_rank(GameState.get_tag_rank("evasion"), [0.08, 0.14, 0.20]) + (0.30 if smoke_timer > 0.0 else 0.0)
+	if randf() >= chance:
+		return false
+	if GameState.is_mastered("ninja_evasion"):
+		NinjaSkills.counter_volley(_player)
+	return true
+
+
+## Voto de Represalia: true si la guardia bloquea el golpe.
+func try_guard() -> bool:
+	if not is_instance_valid(guard) or guard.is_queued_for_deletion():
+		return false
+	guard.on_block()
+	return true
+
+
+## Negarse a Morir: guarda el daño y sujeta la Vida en 1.
+func hold_undying(taken: float) -> void:
+	if not is_instance_valid(undying) or undying.is_queued_for_deletion():
+		return
+	undying.stored += taken
+	if GameState.current_hp < 1.0:
+		GameState.current_hp = 1.0
+		GameState.spend_mana(0.0)
+
+
+## Cáliz Rebosante: curación sobrante -> escudo.
+func overheal(amount: float) -> void:
+	var ratio: float = _by_rank(GameState.get_tag_rank("overheal"), [0.30, 0.45, 0.60])
+	if ratio > 0.0 and amount > 0.0:
+		arcane.pour_shield(amount * ratio)
 
 
 func incoming_mult() -> float:
@@ -194,15 +408,21 @@ func after_damaged(shield_before: float) -> void:
 	var here: Vector2 = _player.global_position
 	var tree: SceneTree = _player.get_tree()
 
+	if GameState.get_tag_rank("grudge") > 0:
+		grudge_stacks = mini(GRUDGE_MAX, grudge_stacks + 1)
+		grudge_timer = GRUDGE_TIME
+		_grudge_break(here, tree)
+
 	var rr: int = GameState.get_tag_rank("shield_retribution")
 	if rr > 0 and retribution_cd <= 0.0 and shield_before > 0.0 and GameState.current_shield <= 0.0:
 		retribution_cd = 1.0
 		SoundManager.play_sfx("holy_smite", 0.08, -6.0)
-		_player.fx_burst(here + Vector2(0.0, -6.0), Color("#FFF3A8"), 70.0)
+		VfxArcane.play(_player, "glass_burst", here, {"radius": 70.0})
 		for enemy: Node2D in SkillContext.enemies_in(tree, here, 70.0):
 			if enemy.has_method("apply_knockback"):
 				enemy.call("apply_knockback", (enemy.global_position - here).normalized() * 170.0)
 			enemy.call("take_damage", (16.0 + stats.white_damage * 1.6) * (1.0 + 0.25 * float(rr - 1)), GameEnums.DamageType.WHITE_MAGIC, false, SRC_INDIRECT)
+		arcane.throw_glass(6.0 + stats.white_damage * 0.6)
 
 	var pr: int = GameState.get_tag_rank("reactive_plating")
 	if pr > 0 and plating_cd <= 0.0:
@@ -210,8 +430,7 @@ func after_damaged(shield_before: float) -> void:
 		if target != null:
 			plating_cd = 1.5
 			SoundManager.play_sfx("tesla_zap", 0.12, -9.0)
-			_player.fx_lightning([here + Vector2(0.0, -8.0), target.global_position + Vector2(0.0, -8.0)])
-			target.call("take_damage", (8.0 + stats.tech_damage * 0.9) * (1.0 + 0.25 * float(pr - 1)), GameEnums.DamageType.BIZARRE_TECH, false, SRC_INDIRECT)
+			EngineerSkills.plating_arc(_player, target, (8.0 + stats.tech_damage * 0.9) * (1.0 + 0.25 * float(pr - 1)))
 
 
 ## Reliquia del Mártir: evita la muerte. Devuelve true si salvó al jugador.
@@ -223,6 +442,6 @@ func try_last_stand() -> bool:
 	GameState.current_hp = GameState.computed_stats.max_hp * _by_rank(rank, [0.25, 0.40])
 	GameState.spend_mana(0.0)
 	SoundManager.play_sfx("holy_smite", 0.02, -3.5)
-	_player.fx_burst(_player.global_position + Vector2(0.0, -8.0), Color("#FFF3A8"), 60.0)
+	VfxArcane.play(_player, "martyr", _player.global_position, {"radius": 60.0, "follow": _player})
 	EventBus.floating_text_requested.emit(_player.global_position + Vector2(0.0, -26.0), "¡Mártir!", Color("#FFF3A8"))
 	return true

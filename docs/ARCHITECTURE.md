@@ -9,69 +9,116 @@ glorp-arpg/
 ├── docs/
 │   └── ARCHITECTURE.md
 └── glorp/
-    ├── project.godot          # 640×360 (escala 1280×720), Nearest filter, autoloads (EventBus, GameState, SoundManager, MusicManager)
+    ├── project.godot          # 640×360 (escala 1280×720), Nearest filter, autoloads (EventBus, GameState, SoundManager, MusicManager, SaveManager)
     ├── src/
     │   ├── core/
-    │   │   ├── enums.gd       # DamageType, WeaponAttackStyle (7), ZoneType (5), ItemRarity, EquipSlot, etc.
+    │   │   ├── enums.gd       # DamageType, WeaponAttackStyle (7), ZoneType (7), ItemRarity, EquipSlot, etc.
     │   │   ├── event_bus.gd   # Autoload EventBus + InputMap por código (R, T, M)
     │   │   ├── game_state.gd  # Autoload GameState (stats, skill_tree, Furia Berserker, inventario, equipo, XP)
     │   │   ├── sound_manager.gd  # Autoload SoundManager (32 SFX procedurales AudioStreamWAV, 12 canales pooled)
     │   │   ├── stats/         # StatBlock, ComputedStats, StatCalculator
     │   │   ├── skills/        # SkillNodeDefinition, SkillTreeDefinition, SkillTreeDatabase (6 árboles), SkillTreeState
-    │   │   ├── items/         # ItemData (attack_style, affinity_tree), AffixData, ItemInstance
-    │   │   ├── inventory/     # Inventory (8×5 = 40 slots 1×1), Equipment (10 ranuras, 1H/2H atómico)
-    │   │   ├── loot/          # AffixDatabase, ItemDatabase (22 armas, ítems RoR2, 12 Únicos), LootGenerator (afinidad por árbol)
-    │   │   └── world/         # ZoneData (boss_type), ZoneGenerator (5 zonas grandes + BFS)
+    │   │   ├── items/         # ItemData, AffixData, ItemInstance (to_dict/from_dict), ConsumableEffects, BuffState
+    │   │   ├── inventory/     # Inventory (8×5 = 40 slots 1×1), Equipment (12 ranuras, 1H/2H atómico), ItemMover (arrastrar y soltar)
+    │   │   ├── loot/          # AffixDatabase, ItemDatabase + item_catalog_extra (135 bases, 29 Únicos), LootGenerator (afinidad por árbol)
+    │   │   └── world/         # ZoneRegistry (orden, nivel y jefe de cada zona), ZoneData, ZoneGenerator, ZoneBuilder y zones/ (un generador por zona)
+    │   │   ├── balance/       # ZoneDifficulty (vida y daño por zona), ProjectileTuning (velocidad)
+    │   │   └── codex/         # CodexData (fichas)
     │   ├── render/
-    │   │   └── pixel_art_factory.gd  # Sprites, animaciones multi-frame, biomas, 4 bosses, shadow_clone e iconos
-    │   ├── entities/          # Player (7 estilos de arma + 12 skills), ShadowCloneEntity, TurretEntity, BossEntity (4 bosses), Enemy, Projectile (boomerang), LootDrop, WorldInteractable
+    │   │   └── pixel_art_factory.gd  # Sprites, animaciones multi-frame, biomas, 6 bosses, shadow_clone e iconos
+    │   ├── entities/          # Player (7 estilos de arma + 12 skills), ShadowCloneEntity, TurretEntity, BossEntity (6 bosses, un cerebro por jefe en bosses/), Enemy, Projectile (boomerang), LootDrop, WorldInteractable
     │   ├── world/             # WorldRoot (partículas por bioma + VFX + bosses por zona), ZoneRenderer (props animados + halos aditivos), FloatingText
-    │   └── ui/                # UiTheme, TitleScreen, HUD (toggle mute + estilo arma), SkillTreePanel (6 árboles), InventoryPanel, CharacterPanel, MinimapOverlay, WaypointModal (5 zonas), ItemTooltip
+    │   └── ui/                # UiTheme, TitleScreen, HUD (toggle mute + estilo arma), SkillTreePanel (6 árboles), InventoryPanel, CharacterPanel, MinimapOverlay, WaypointModal (7 zonas), CodexPanel, ZoneTransition, ItemTooltip
     └── tests/
         └── run_tests.gd       # Suite unitaria e integración headless
 ```
 
-## Los 6 Árboles de Habilidades (8 nodos cada uno, 48 en total, extensible)
+## Los 6 Árboles de Habilidades (11 nodos cada uno, 66 en total, extensible)
 
-Los 4 nodos base están en `skill_tree_database.gd`; la expansión (4 más por árbol), en `skill_tree_expansion.gd`. El jugador los desbloquea y mejora en cualquier lugar con `T`.
+Los 4 nodos base están en `skill_tree_database.gd`; la expansión (4 más por árbol), en `skill_tree_expansion.gd`; la maestría (2 activas y 1 pasiva más), en `skill_tree_mastery.gd`. Se equipan hasta **6 activas** (`SkillTreeState.ACTIVE_SLOT_COUNT`: clic derecho, Q, R, F, G, V). El jugador los desbloquea y mejora en cualquier lugar con `T`.
 
-| Árbol | Base | Expansión |
-| --- | --- | --- |
-| Clérigo | Égida del Alba, Voto de Luz, Martillo Sagrado, Consagración | Juicio del Cénit, Suelo Sacrosanto, Vidriera Quebrada, Reliquia del Mártir |
-| Mago | Descarga Arcana, Mente Cristalina, Nova Astral, Eco de Maná | Ventisca Cronal, Meteoro del Astrolabio, Satélites Arcanos, Lucidez Prismática |
-| Brujo | Lanza del Vacío, Pacto Sanguíneo, Maldición de Entropía, Cosecha Abisal | Estigma Voraz, Tentáculo del Umbral, Contrato de Hemorragia, Siega Final |
-| Ingeniero | Descarga Tesla, Bobinado Sobrecargado, Torreta Viscosa, Enjambre Biomecánico | Minas Percutoras, Dron Avispón, Blindaje Reactivo, Reloj Desbocado |
-| Ninja | Clones de Sombra, Paso Fantasma, Abanico de Shurikens, Emboscada Letal | Bomba de Hollín, Senda de Cuchillas, Filo de Cicuta, Reflejo de Humo |
-| Orco | Torbellino de Sangre, Piel de Hierro, Grito de Guerra, Furia Berserker | Salto Demoledor, Tótem de Guerra, Hacha Carnicera, Festín de Cráneos |
+| Árbol | Base | Expansión | Maestría |
+| --- | --- | --- | --- |
+| Clérigo | Égida del Alba, Voto de Luz, Martillo Sagrado, Consagración | Juicio del Cénit, Suelo Sacrosanto, Vidriera Quebrada, Reliquia del Mártir | Voto de Represalia, Cadenas de Penitencia, Cáliz Rebosante |
+| Mago | Descarga Arcana, Mente Cristalina, Nova Astral, Eco de Maná | Ventisca Cronal, Meteoro del Astrolabio, Satélites Arcanos, Lucidez Prismática | Reflejo Quebrado, Singularidad del Astrolabio, Escarcha Quebradiza |
+| Brujo | Lanza del Vacío, Pacto Sanguíneo, Maldición de Entropía, Cosecha Abisal | Estigma Voraz, Tentáculo del Umbral, Contrato de Hemorragia, Siega Final | Pagaré del Abismo, Avatar del Umbral, Miseria Compuesta |
+| Ingeniero | Descarga Tesla, Bobinado Sobrecargado, Torreta Viscosa, Enjambre Biomecánico | Minas Percutoras, Dron Avispón, Blindaje Reactivo, Reloj Desbocado | Arpón Magnético, Valla Tesla, Protocolo Colmena |
+| Ninja | Clones de Sombra, Paso Fantasma, Abanico de Shurikens, Emboscada Letal | Bomba de Hollín, Senda de Cuchillas, Filo de Cicuta, Reflejo de Humo | Permuta Sombría, Danza de las Mil Sombras, Primer Filo |
+| Orco | Torbellino de Sangre, Piel de Hierro, Grito de Guerra, Furia Berserker | Salto Demoledor, Tótem de Guerra, Hacha Carnicera, Festín de Cráneos | Grieta Sísmica, Negarse a Morir, Rencor |
 
 La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `src/render/skill_icon_art.gd`.
 
 ## Lobby, comercio y maestra
 
-- `hub` (48×32): bazar de **Bibb Tresbolsas** (`Kind.MERCHANT` → `EventBus.shop_requested` → `ShopPanel`) y patio de **Orvelia, la Séptima Mano** (`Kind.TRAINER` → `trainer_requested` → `TrainerPanel`, único lugar donde se gastan puntos de atributo).
+- `hub` (48×32): bazar de **Bibb Tresbolsas** (`Kind.MERCHANT` → `ShopPanel`) y patio de **Orvelia, la Séptima Mano** (`Kind.TRAINER` → `TrainerPanel`, único lugar donde se gastan puntos de atributo).
+- Diálogo: hablar con un NPC emite `EventBus.dialog_requested(id)` → viñeta `DialogBox`, cuyas opciones emiten `shop_requested` / `trainer_requested`. Textos según contexto en `src/core/npc/npc_dialogue.gd`; voces en `npc_voice.gd`.
 - `src/core/shop/merchant_stock.gd`: precios, ofertas y reposición (al subir de nivel o derrotar un jefe).
 - NPCs y mobiliario del lobby: `src/render/npc_art.gd`.
 - Efectos de muerte: `src/world/death_fx.gd` (partículas limitadas, hit-stop en campeones y jefes).
+
+## Personajes y guardado
+
+- `SaveManager`: un JSON por personaje en `user://characters/`, con escritura atómica y copia `.bak`. Solo guarda si hay personaje activo (`current_id`). Autoguardado al cambiar de zona, subir de nivel, gastar puntos, cada 60 s, al volver al título y al cerrar.
+- `GameState.to_dict()` / `load_dict()`: todo dato nuevo de progreso debe añadirse en ambos. No se guardan mejoras temporales, mapa explorado ni botín en el suelo.
+- Flujo: `TitleScreen` → `CharacterSelectScreen` → `CharacterCreateScreen` → lobby.
+- Al morir, el jugador emite `EventBus.player_died`, cae 1,25 s y resurge en el lobby.
+
+## Arte procedural
+
+- `HeroArt`: héroe por capas según `GameState.appearance`. Una opción nueva en `HeroArt` aparece sola en la pantalla de creación. Poses en `hero_pose.gd` / `hero_motion.gd`.
+- `CreatureArt` (`minion_art.gd`, `boss_art.gd`): enemigos y jefes. `NpcArt`: NPC y mobiliario.
+- `ItemArt` (`item_art_recipes.gd`): un icono por objeto base; `PixelArtFactory.get_instance_icon(item)` añade variaciones por rareza, afijos y `visual_seed`.
+- Un consumible nuevo se define con `ItemData.use_effect` / `use_params`, que interpreta `ConsumableEffects`.
 
 ## Audio
 
 - `SoundManager`: buses `Master`/`Music`/`SFX`, `set_bus_volume(bus, 0..1)`, `get_bus_volume(bus)`, silencio y guardado en `user://settings.cfg`. Síntesis de SFX en `src/core/audio/sfx_synth.gd`.
 - `MusicManager.play_theme(id)`: compone en segundo plano. Las partituras (tempo, compás, acordes, timbres) son datos en `src/core/audio/music_themes.gd`; el motor está en `music_composer.gd`.
+- Música de jefes: cada jefe tiene su tema de 8 bits en `src/core/audio/boss_scores/<id_del_jefe>.gd`, registrado en `boss_scores.gd`. Lo toca `chip_composer.gd` (dos pulsos, triángulo y ruido); el formato de partitura está al principio de ese archivo. Un jefe sin partitura usa el tema `boss` genérico.
+- Revisar y grabar una partitura en WAV: `godot --headless --path . --script res://tests/tools/render_score.gd -- <salida.wav> <partitura.gd>`.
 - `SettingsPanel`: sliders General / Música / Efectos, desde el título y la pausa.
 
 ## Los 7 Estilos de Ataque de Arma
 
 `Corte (SWING)`, `Estocada (THRUST)`, `Proyectil (PROJECTILE)`, `Escopeta (BURST_SHOT)`, `Rayo (BEAM)`, `Búmeran (BOOMERANG)` e `Impacto Sísmico (NOVA_SLAM)`. Los drops y afijos se ponderan según los puntos invertidos en cada árbol de habilidad.
 
-## Las 5 Zonas y sus 4 Jefes
+## Las 7 Zonas y sus 6 Jefes
 
-| Zona | Tamaño | Jefe |
-| --- | --- | --- |
-| Bastión de Petrichor (`hub`) | `48×32` | — (Lobby) |
-| Páramo de Esporas (`overworld`) | `66×50` | **Matriarca Fúngica** (`boss_matriarch`) |
-| Forja Cenicienta (`ashen_foundry`) | `72×56` | **Coloso de Escoria** (`boss_colossus`) |
-| Páramo Cristalino (`crystal_glacier`) | `74×56` | **Serafín Criogénico** (`boss_seraph`) |
-| Catedral de la Bobina Oscura (`dungeon_boss`) | `64×50` | **Arconte Crono-Viscoso** (`boss_archon`) |
+Fuente única: `ZoneRegistry.ZONES` (orden = progreso, `tier` 0 a 6). Nombres y textos de las dos zonas nuevas son **provisionales** hasta definir el mundo.
+
+| Tier | Zona | Tamaño | Jefe |
+| --- | --- | --- | --- |
+| 0 | Bastión de Petrichor (`hub`) | `48×32` | — (Lobby) |
+| 1 | Páramo de Esporas (`overworld`) | `132×100` | **Matriarca Fúngica** (`boss_matriarch`) |
+| 2 | Forja Cenicienta (`ashen_foundry`) | `144×112` | **Coloso de Escoria** (`boss_colossus`) |
+| 3 | Páramo Cristalino (`crystal_glacier`) | `148×112` | **Serafín Criogénico** (`boss_seraph`) |
+| 4 | Ciénaga Voltaica (`volt_marsh`) | `140×108` | **Anguila Madre** (`boss_eel`) |
+| 5 | Osario Mecánico (`bone_clockwork`) | `140×112` | **Relojero de Hueso** (`boss_bonewright`) |
+| 6 | Catedral de la Bobina Oscura (`dungeon_boss`) | `128×100` | **Arconte Crono-Viscoso** (`boss_archon`) |
+
+- Añadir una zona: entrada en `ZoneRegistry`, generador en `src/core/world/zones/`, suelo en `biome_floors.gd`, decorado en `biome_art.gd`, tema en `music_themes.gd`, tema de su jefe en `boss_scores/` y motivo en `zone_transition.gdshader`.
+- `TileType.GAP` (agua, lava, foso) no se pisa pero deja pasar disparos. Los peligros del suelo están en `ZoneHazards`.
+- Los enemigos a más de 700 px se duermen (`WorldRoot._update_enemy_sleep`). En un test con el jugador lejos, pon `_sleep_timer` alto.
+- `ZoneTransition.play(zona, tipo, al_tapar)`: la zona se carga con la pantalla cubierta. En headless no anima salvo `force_animation`.
+
+## Jefes
+
+`BossEntity` lleva el cuerpo común (despertar, fases, aturdimiento, muerte), `BossCatalog` la ficha y `src/entities/bosses/*_brain.gd` los ataques. Todo golpe al suelo pasa por `HazardLayer`, que dibuja el aviso y aplica el daño en la misma área.
+
+## Equilibrio
+
+- **Legendarios:** `LegendaryOdds` (probabilidad por fuente y zona, más mala suerte acumulada, que se guarda). `min_tier` de cada único limita desde qué zona cae; sus bonos escalan con el nivel del objeto.
+- **Dureza:** `ZoneDifficulty` multiplica vida y daño por zona, después de `setup()`. Es el sitio para ajustar la dificultad.
+- **Proyectiles:** quien dispara da su velocidad base; `ProjectileTuning` la ajusta por tipo, zona y velocidad del jugador, conservando el alcance.
+- **Simulador:** `--script res://tests/tools/run_balance_sim.gd -- 30`. Sus tablas de enemigos y jefes son copias: actualízalas si cambian las fórmulas.
+
+## Maestrías
+
+Al rango máximo cada nodo gana un efecto propio. Texto en `skill_masteries.gd`; se consulta con `GameState.is_mastered(id)`. Lógica: `arcane_masteries.gd` (Clérigo, Mago, Brujo) y `player_passives.gd` (Ingeniero, Ninja, Orco). Efectos visuales en `vfx_arcane.gd` y `vfx_forge.gd`.
+
+## Códice
+
+Altar del lobby (`Kind.CODEX`) → `CodexPanel`. Las fichas son datos en `CodexData.ENTRIES`; se descubren con `GameState.discover_character(id)` al hablar con un NPC, herir a una criatura o despertar a un jefe.
 
 ## Cómo ejecutar el juego y los tests
 
@@ -85,7 +132,7 @@ La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `
 # Reimportar caché de clases e imports
 & 'E:\T3\Godot_v4.8-stable_win64_console.exe' --headless --path 'E:\T3\arpg\glorp-arpg\glorp' --import
 
-# Correr todas las suites en paralelo (~30 s, no toca tus ajustes)
+# Correr todas las suites en paralelo (~1 min, no toca tus ajustes)
 powershell -ExecutionPolicy Bypass -File E:\T3\arpg\glorp-arpg\glorp\tests\run_parallel.ps1
 
 # Correr toda la suite en un solo proceso
