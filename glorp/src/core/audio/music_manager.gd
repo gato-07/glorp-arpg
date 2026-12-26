@@ -1,0 +1,160 @@
+extends Node
+# Musica procedural: compone cada tema en un hilo y hace crossfade cuando esta listo.
+# Uso: MusicManager.play_theme("title"). Zonas y jefes se siguen solos via EventBus.
+
+const Composer := preload("res://src/core/audio/music_composer.gd")
+const Themes := preload("res://src/core/audio/music_themes.gd")
+const FADE_TIME: float = 1.8
+const BOSS_FADE_TIME: float = 0.7
+const MAX_CACHED: int = 4 # ~5 MB por tema
+const SILENT_DB: float = -60.0
+
+# Que conviene tener listo despues de cada tema.
+const NEXT_THEMES: Dictionary = {
+	"title": ["hub"],
+	"hub": ["overworld"],
+	"overworld": ["boss", "ashen_foundry"],
+	"ashen_foundry": ["boss", "crystal_glacier"],
+	"crystal_glacier": ["boss", "dungeon_boss"],
+	"dungeon_boss": ["boss", "hub"],
+	"boss": [],
+}
+
+var current_theme: String = "" # lo ultimo pedido
+var playing_theme: String = "" # lo que suena
+
+var _seed: int = 0
+var _zone_theme: String = ""
+var _cache: Dictionary = {}
+var _cache_order: Array[String] = []
+var _players: Array[AudioStreamPlayer] = []
+var _active: int = 0
+var _fade: Tween = null
+
+var _thread: Thread = null
+var _composer: RefCounted = null
+var _rendering: String = ""
+var _queue: Array[String] = []
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_seed = randi()
+	for i: int in range(2):
+		var p: AudioStreamPlayer = AudioStreamPlayer.new()
+		p.name = "MusicDeck%d" % i
+		p.bus = "Music" # SoundManager se carga antes y crea el bus
+		p.volume_db = SILENT_DB
+		add_child(p)
+		_players.append(p)
+	EventBus.zone_changed.connect(_on_zone_changed)
+	EventBus.boss_spawned.connect(_on_boss_spawned)
+	EventBus.boss_defeated.connect(_on_boss_defeated)
+
+
+func _exit_tree() -> void:
+	_queue.clear()
+	if _composer != null:
+		_composer.set("abort", true)
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
+	for p: AudioStreamPlayer in _players:
+		p.stop()
+		p.stream = null
+	_cache.clear()
+
+
+func play_theme(theme_id: String) -> void:
+	if not Themes.THEMES.has(theme_id):
+		push_warning("Tema musical desconocido: %s" % theme_id)
+		return
+	if theme_id == current_theme:
+		return
+	current_theme = theme_id
+	_queue.assign([theme_id] + (NEXT_THEMES[theme_id] as Array))
+	if _cache.has(theme_id):
+		_start(theme_id)
+	elif _rendering != "" and _rendering != theme_id:
+		_composer.set("abort", true) # lo pedido tiene prioridad sobre el adelanto
+
+
+func is_theme_ready(theme_id: String) -> bool:
+	return _cache.has(theme_id)
+
+
+func _process(_delta: float) -> void:
+	if _thread != null:
+		if _thread.is_alive():
+			return
+		var stream: AudioStreamWAV = _thread.wait_to_finish() as AudioStreamWAV
+		var id: String = _rendering
+		_thread = null
+		_composer = null
+		_rendering = ""
+		if stream != null:
+			_store(id, stream)
+			if id == current_theme and playing_theme != id:
+				_start(id)
+	while not _queue.is_empty():
+		var next: String = _queue.pop_front()
+		if _cache.has(next):
+			_touch(next)
+			continue
+		_rendering = next
+		_composer = Composer.new()
+		_thread = Thread.new()
+		_thread.start(_composer.render.bind(next, _seed), Thread.PRIORITY_LOW)
+		return
+
+
+func _touch(id: String) -> void:
+	_cache_order.erase(id)
+	_cache_order.append(id)
+
+
+func _store(id: String, stream: AudioStreamWAV) -> void:
+	_cache[id] = stream
+	_touch(id)
+	for old: String in _cache_order.duplicate():
+		if _cache_order.size() <= MAX_CACHED:
+			break
+		if old != current_theme and old != playing_theme and old != id:
+			_cache_order.erase(old)
+			_cache.erase(old)
+
+
+func _start(id: String) -> void:
+	_touch(id)
+	if playing_theme == id:
+		return
+	var fade: float = BOSS_FADE_TIME if id == "boss" else FADE_TIME
+	playing_theme = id
+	var from: AudioStreamPlayer = _players[_active]
+	_active = 1 - _active
+	var to: AudioStreamPlayer = _players[_active]
+	to.stop()
+	to.stream = _cache[id] as AudioStreamWAV
+	to.volume_db = SILENT_DB
+	to.play()
+	if _fade != null:
+		_fade.kill()
+	_fade = create_tween().set_parallel(true)
+	# Entrada rapida y salida lenta en dB: se cruzan cerca de -6 dB, sin hueco.
+	_fade.tween_property(to, "volume_db", 0.0, fade).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	_fade.tween_property(from, "volume_db", SILENT_DB, fade).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+	_fade.chain().tween_callback(from.stop)
+
+
+func _on_zone_changed(zone_id: String, _zone_name: String) -> void:
+	_zone_theme = zone_id if Themes.THEMES.has(zone_id) else "overworld"
+	play_theme(_zone_theme)
+
+
+func _on_boss_spawned(_name: String, _subtitle: String, _hp: float, _max_hp: float) -> void:
+	play_theme("boss")
+
+
+func _on_boss_defeated(_name: String) -> void:
+	if _zone_theme != "":
+		play_theme(_zone_theme)

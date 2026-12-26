@@ -1,0 +1,463 @@
+class_name DeathFx
+extends Node2D
+## Partículas pixeladas de muerte. Un solo nodo simula y dibuja todas (sin nodos por partícula),
+## con un tope global, y es el único que toca Engine.time_scale.
+
+enum Kind { CHUNK, GLOB, SHRED, SPARK, SMOKE, WISP, INWARD }
+
+const MAX_PARTICLES: int = 900
+const MAX_STAINS: int = 40
+const GRAVITY: float = 330.0
+
+
+class Particle:
+	extends RefCounted
+
+	var kind: int = Kind.CHUNK
+	var pos: Vector2 = Vector2.ZERO
+	var vel: Vector2 = Vector2.ZERO
+	var height: float = 0.0
+	var climb: float = 0.0
+	var size: int = 2
+	var color: Color = Color.WHITE
+	var life: float = 1.0
+	var total: float = 1.0
+	var phase: float = 0.0
+
+
+class Ring:
+	extends RefCounted
+
+	var pos: Vector2 = Vector2.ZERO
+	var radius: float = 30.0
+	var color: Color = Color.WHITE
+	var age: float = 0.0
+	var total: float = 0.35
+	var thick: int = 2
+
+
+class Stain:
+	extends RefCounted
+
+	var rects: Array[Rect2] = []
+	var color: Color = Color.WHITE
+	var life: float = 7.0
+
+
+class Ghost:
+	extends RefCounted
+
+	var texture: Texture2D = null
+	var pos: Vector2 = Vector2.ZERO
+	var color: Color = Color.WHITE
+	var age: float = 0.0
+	var total: float = 1.25
+
+
+class _StainLayer:
+	extends Node2D
+
+	var stains: Array[Stain] = []
+
+	func _draw() -> void:
+		for s: Stain in stains:
+			var c := Color(s.color, s.color.a * clampf(s.life / 2.5, 0.0, 1.0))
+			for r: Rect2 in s.rects:
+				draw_rect(r, c)
+
+
+signal shake_requested(strength: float)
+
+var _particles: Array[Particle] = []
+var _rings: Array[Ring] = []
+var _ghosts: Array[Ghost] = []
+var _delayed: Array[Dictionary] = []
+var _stain_layer: _StainLayer = null
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _slow_until_ms: int = 0
+var _slowing: bool = false
+
+
+func _ready() -> void:
+	# ALWAYS: la cámara lenta debe terminar aunque se abra la pausa a mitad.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	z_index = 19
+	_stain_layer = _StainLayer.new()
+	_stain_layer.z_as_relative = false
+	_stain_layer.z_index = -4
+	add_child(_stain_layer)
+
+
+func _exit_tree() -> void:
+	_restore_time()
+
+
+func clear() -> void:
+	_particles.clear()
+	_rings.clear()
+	_ghosts.clear()
+	_delayed.clear()
+	_stain_layer.stains.clear()
+	_stain_layer.queue_redraw()
+	_restore_time()
+	queue_redraw()
+
+
+func active_count() -> int:
+	return _particles.size() + _rings.size() + _ghosts.size() + _delayed.size() + _stain_layer.stains.size()
+
+
+func _hit_stop(time_scale: float, real_ms: int) -> void:
+	Engine.time_scale = time_scale
+	_slow_until_ms = Time.get_ticks_msec() + real_ms
+	_slowing = true
+
+
+func _restore_time() -> void:
+	if _slowing:
+		_slowing = false
+		Engine.time_scale = 1.0
+
+
+# --- Emisión ----------------------------------------------------------------
+
+func spawn_enemy(enemy_type: String, pos: Vector2, color: Color, push: Vector2, champion: bool) -> void:
+	var m: float = 1.6 if champion else 1.0
+	match enemy_type:
+		"void_acolyte":
+			_acolyte(pos, push, m)
+		"coil_drone":
+			_drone(pos, push, m)
+		_:
+			_spore(pos, push, m)
+	if champion:
+		_ring(pos, 54.0, Color.WHITE, 0.30, 2)
+		_ring(pos, 70.0, color, 0.48, 3)
+		_emit(Kind.SPARK, pos, 14, [Color.WHITE, color], 130.0, 230.0, 0.25, 0.45, 2, 2, Vector2.ZERO)
+		_hit_stop(0.08, 55)
+		shake_requested.emit(4.2)
+	else:
+		shake_requested.emit(1.6)
+
+
+func spawn_boss(pos: Vector2, boss_type: String, color: Color) -> void:
+	var pal: Array[Color] = _boss_palette(boss_type, color)
+	var ghost := Ghost.new()
+	ghost.texture = PixelArtFactory.get_sprite(boss_type)
+	ghost.pos = pos + Vector2(0.0, 10.0)
+	ghost.color = pal[0]
+	_ghosts.append(ghost)
+
+	_hit_stop(0.30, 420)
+	shake_requested.emit(6.0)
+	_ring(pos, 60.0, Color.WHITE, 0.35, 3)
+	for i: int in range(7):
+		var off := Vector2(_rng.randf_range(-20.0, 20.0), _rng.randf_range(-18.0, 10.0))
+		_delayed.append({"t": 0.14 + 0.15 * float(i), "stage": "pop", "pos": pos + off, "pal": pal, "type": boss_type})
+	_delayed.append({"t": 1.25, "stage": "final", "pos": pos, "pal": pal, "type": boss_type})
+
+
+func _boss_palette(boss_type: String, color: Color) -> Array[Color]:
+	match boss_type:
+		"boss_matriarch":
+			return [Color("#ff7ae0"), Color("#8fe06a"), Color("#d9ff9e"), Color("#5c2a5e")]
+		"boss_colossus":
+			return [Color("#ff8a2e"), Color("#ffd261"), Color("#4a4248"), Color("#8c3417")]
+		"boss_seraph":
+			return [Color("#a6f0ff"), Color("#ffffff"), Color("#5aa9ff"), Color("#c4b5fd")]
+		"boss_archon":
+			return [Color("#b46bff"), Color("#42f5e6"), Color("#f4d069"), Color("#33204f")]
+	return [color, Color.WHITE, color.darkened(0.3), color.darkened(0.6)]
+
+
+func _run_stage(d: Dictionary) -> void:
+	var pos: Vector2 = d["pos"] as Vector2
+	var pal: Array[Color] = d["pal"] as Array[Color]
+	var mechanical: bool = d["type"] == "boss_colossus" or d["type"] == "boss_archon"
+	if d["stage"] == "pop":
+		_ring(pos, 26.0, pal[1], 0.24, 2)
+		_emit(Kind.SPARK, pos, 9, [Color.WHITE, pal[0], pal[1]], 70.0, 170.0, 0.2, 0.45, 2, 3, Vector2.ZERO)
+		_emit(Kind.CHUNK if mechanical else Kind.GLOB, pos, 7, pal, 30.0, 90.0, 0.8, 1.4, 2, 4, Vector2.ZERO)
+		_emit(Kind.SMOKE, pos, 3, [pal[3]], 4.0, 16.0, 0.6, 1.0, 4, 6, Vector2.ZERO)
+		shake_requested.emit(3.2)
+		SoundManager.play_sfx("explosion", 0.22, -9.0)
+		return
+	_ring(pos, 70.0, Color.WHITE, 0.40, 4)
+	_ring(pos, 120.0, pal[0], 0.75, 4)
+	_ring(pos, 160.0, pal[1], 1.05, 2)
+	_emit(Kind.SPARK, pos, 46, [Color.WHITE, pal[0], pal[1]], 120.0, 320.0, 0.35, 0.8, 2, 3, Vector2.ZERO)
+	_emit(Kind.CHUNK, pos, 40, pal, 40.0, 160.0, 1.4, 2.4, 2, 5, Vector2.ZERO)
+	_emit(Kind.GLOB, pos, 24, pal, 30.0, 130.0, 1.0, 1.8, 2, 4, Vector2.ZERO)
+	_emit(Kind.SMOKE, pos, 14, [pal[3], pal[3].lightened(0.2)], 10.0, 42.0, 0.9, 1.8, 5, 9, Vector2.ZERO)
+	_emit(Kind.WISP, pos, 18, [pal[0], pal[1]], 6.0, 30.0, 1.4, 2.6, 2, 2, Vector2.ZERO)
+	_stain(pos, pal[3], 30.0, 34)
+	_hit_stop(0.35, 260)
+	shake_requested.emit(9.0)
+	SoundManager.play_sfx("explosion", 0.03, -2.0)
+
+
+func _spore(pos: Vector2, push: Vector2, m: float) -> void:
+	var goo: Array[Color] = [Color("#62e08a"), Color("#3fae6a"), Color("#c8ff9e")]
+	_emit(Kind.GLOB, pos, int(15 * m), goo, 35.0, 115.0, 0.7, 1.2, 2, 4, push * 60.0)
+	_emit(Kind.CHUNK, pos, int(6 * m), [Color("#d98a3a"), Color("#8c4a24"), Color("#f4d9a8")], 30.0, 90.0, 0.9, 1.5, 2, 4, push * 70.0)
+	_emit(Kind.WISP, pos, int(8 * m), [Color("#ffd361"), Color("#d9ff9e")], 5.0, 24.0, 1.0, 1.9, 1, 1, Vector2.ZERO)
+	_ring(pos, 20.0 * m, goo[2], 0.20, 2)
+	_stain(pos + Vector2(0.0, 6.0) + push * 5.0, Color("#2f8a55"), 11.0 * m, int(13 * m))
+
+
+func _acolyte(pos: Vector2, push: Vector2, m: float) -> void:
+	# Implosión: las motas convergen y al llegar revienta el anillo
+	for i: int in range(int(16 * m)):
+		var a: float = TAU * float(i) / (16.0 * m)
+		var p := _make(Kind.INWARD, pos + Vector2(cos(a), sin(a) * 0.8) * 24.0 * m, [Color("#b46bff"), Color("#e9c9ff")][i % 2], 2, 0.17)
+		p.vel = (pos - p.pos) / 0.17
+		_push(p)
+	_delayed.append({"t": 0.16, "stage": "void_pop", "pos": pos, "m": m, "push": push})
+	_emit(Kind.SHRED, pos, int(18 * m), [Color("#7a4fc0"), Color("#54328c"), Color("#a873ef"), Color("#2c1a44")], 22.0, 85.0, 1.1, 1.9, 3, 5, push * 40.0)
+	var soul := _make(Kind.WISP, pos, Color("#f1e6ff"), 5, 1.9)
+	soul.climb = 26.0
+	_push(soul)
+	_emit(Kind.WISP, pos, int(7 * m), [Color("#c99bff"), Color("#e9dcff")], 6.0, 26.0, 0.9, 1.6, 1, 2, Vector2.ZERO)
+	_stain(pos + Vector2(0.0, 6.0), Color("#3a1f5c"), 9.0 * m, int(10 * m))
+
+
+func _void_pop(d: Dictionary) -> void:
+	var pos: Vector2 = d["pos"] as Vector2
+	var m: float = float(d["m"])
+	_ring(pos, 12.0 * m, Color.WHITE, 0.12, 3)
+	_ring(pos, 32.0 * m, Color("#b46bff"), 0.32, 2)
+	_emit(Kind.SPARK, pos, int(18 * m), [Color("#e28eff"), Color("#ffffff"), Color("#a566f0")], 90.0, 190.0, 0.25, 0.5, 2, 2, Vector2.ZERO)
+
+
+func _drone(pos: Vector2, push: Vector2, m: float) -> void:
+	_emit(Kind.CHUNK, pos, int(17 * m), [Color("#a9b5c6"), Color("#5d687a"), Color("#f4d069"), Color("#c2923a")], 25.0, 95.0, 1.2, 2.0, 2, 5, push * 45.0)
+	_emit(Kind.SPARK, pos, int(20 * m), [Color("#afffff"), Color("#42f5e6"), Color("#fff1a8")], 100.0, 210.0, 0.2, 0.45, 2, 2, push * 30.0)
+	_emit(Kind.SMOKE, pos, int(5 * m), [Color("#3a3f4a"), Color("#565d6b")], 4.0, 16.0, 0.8, 1.5, 3, 6, Vector2.ZERO)
+	_ring(pos, 22.0 * m, Color("#afffff"), 0.16, 2)
+	_stain(pos + Vector2(0.0, 6.0), Color("#1c1a22"), 7.0 * m, int(8 * m))
+
+
+func _make(kind: int, pos: Vector2, color: Color, size: int, life: float) -> Particle:
+	var p := Particle.new()
+	p.kind = kind
+	p.pos = pos
+	p.color = color
+	p.size = size
+	p.life = life
+	p.total = life
+	p.phase = _rng.randf() * TAU
+	return p
+
+
+func _push(p: Particle) -> void:
+	if _particles.size() < MAX_PARTICLES:
+		_particles.append(p)
+
+
+func _emit(
+	kind: int,
+	pos: Vector2,
+	count: int,
+	colors: Array[Color],
+	speed_min: float,
+	speed_max: float,
+	life_min: float,
+	life_max: float,
+	size_min: int,
+	size_max: int,
+	bias: Vector2
+) -> void:
+	# Cerca del tope se emite proporcionalmente menos, en vez de cortar a los últimos.
+	var room: float = 1.0 - float(_particles.size()) / float(MAX_PARTICLES)
+	var n: int = int(ceil(float(count) * clampf(room * 2.0, 0.25, 1.0)))
+	for i: int in range(n):
+		var a: float = _rng.randf() * TAU
+		var p := _make(kind, pos, colors[i % colors.size()], _rng.randi_range(size_min, size_max), _rng.randf_range(life_min, life_max))
+		p.vel = Vector2(cos(a), sin(a) * 0.62) * _rng.randf_range(speed_min, speed_max) + bias
+		match kind:
+			Kind.CHUNK, Kind.GLOB:
+				p.climb = _rng.randf_range(50.0, 135.0)
+				p.height = 2.0
+			Kind.SHRED:
+				p.climb = _rng.randf_range(35.0, 70.0)
+			Kind.SMOKE:
+				p.climb = _rng.randf_range(10.0, 24.0)
+			Kind.WISP:
+				p.climb = _rng.randf_range(10.0, 26.0)
+		_push(p)
+
+
+func _ring(pos: Vector2, radius: float, color: Color, total: float, thick: int) -> void:
+	var r := Ring.new()
+	r.pos = pos
+	r.radius = radius
+	r.color = color
+	r.total = total
+	r.thick = thick
+	_rings.append(r)
+
+
+func _stain(pos: Vector2, color: Color, radius: float, blobs: int) -> void:
+	var s := Stain.new()
+	s.color = Color(color, 0.62)
+	# Filas disjuntas: rectángulos solapados se verían más oscuros con alfa.
+	var filled: Dictionary = {}
+	for i: int in range(blobs):
+		var a: float = _rng.randf() * TAU
+		var d: float = radius * _rng.randf()
+		var c := Vector2(roundf(cos(a) * d * 0.5), roundf(sin(a) * d * 0.28)) * 2.0
+		var half: int = 1 if d > radius * 0.6 else 2
+		for yy: int in range(-half + 1, half):
+			for xx: int in range(-half, half + 1):
+				filled[Vector2i(int(c.x) + xx * 2, int(c.y) + yy * 2)] = true
+	var origin := pos.round()
+	for cell: Vector2i in filled:
+		s.rects.append(Rect2(origin + Vector2(cell), Vector2(2.0, 2.0)))
+	_stain_layer.stains.append(s)
+	if _stain_layer.stains.size() > MAX_STAINS:
+		_stain_layer.stains.pop_front()
+	_stain_layer.queue_redraw()
+
+
+# --- Simulación ---------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if _slowing and Time.get_ticks_msec() >= _slow_until_ms:
+		_restore_time()
+	if get_tree().paused:
+		_restore_time()
+		return
+	if _particles.is_empty() and _rings.is_empty() and _ghosts.is_empty() and _delayed.is_empty() and _stain_layer.stains.is_empty():
+		return
+
+	var pending: Array[Dictionary] = _delayed
+	_delayed = []
+	for d: Dictionary in pending:
+		d["t"] = float(d["t"]) - delta
+		if float(d["t"]) > 0.0:
+			_delayed.append(d)
+		elif d["stage"] == "void_pop":
+			_void_pop(d)
+		else:
+			_run_stage(d)
+
+	var keep: int = 0
+	for p: Particle in _particles:
+		p.life -= delta
+		if p.life <= 0.0:
+			continue
+		_step(p, delta)
+		_particles[keep] = p
+		keep += 1
+	_particles.resize(keep)
+
+	for i: int in range(_rings.size() - 1, -1, -1):
+		_rings[i].age += delta
+		if _rings[i].age >= _rings[i].total:
+			_rings.remove_at(i)
+	for i: int in range(_ghosts.size() - 1, -1, -1):
+		_ghosts[i].age += delta
+		if _ghosts[i].age >= _ghosts[i].total:
+			_ghosts.remove_at(i)
+
+	var stains: Array[Stain] = _stain_layer.stains
+	if not stains.is_empty():
+		for i: int in range(stains.size() - 1, -1, -1):
+			stains[i].life -= delta
+			if stains[i].life <= 0.0:
+				stains.remove_at(i)
+		_stain_layer.queue_redraw()
+	queue_redraw()
+
+
+func _step(p: Particle, delta: float) -> void:
+	p.pos += p.vel * delta
+	match p.kind:
+		Kind.CHUNK, Kind.GLOB:
+			p.climb -= GRAVITY * delta
+			p.height += p.climb * delta
+			if p.height <= 0.0:
+				p.height = 0.0
+				if p.kind == Kind.GLOB:
+					p.vel = Vector2.ZERO
+					p.climb = 0.0
+				else:
+					p.climb = absf(p.climb) * 0.42
+					p.vel *= 0.55
+					if p.climb < 14.0:
+						p.climb = 0.0
+						p.vel = Vector2.ZERO
+		Kind.SHRED:
+			p.climb = maxf(-20.0, p.climb - 120.0 * delta)
+			p.height = maxf(0.0, p.height + p.climb * delta)
+			p.vel *= maxf(0.0, 1.0 - 2.6 * delta)
+			if p.height > 0.0:
+				p.pos.x += sin(p.phase + p.life * 9.0) * 22.0 * delta
+		Kind.SPARK:
+			p.vel *= maxf(0.0, 1.0 - 4.0 * delta)
+		Kind.SMOKE, Kind.WISP:
+			p.height += p.climb * delta
+			p.vel *= maxf(0.0, 1.0 - 1.8 * delta)
+			if p.kind == Kind.WISP:
+				p.pos.x += sin(p.phase + p.life * 6.0) * 14.0 * delta
+
+
+# --- Dibujo --------------------------------------------------------------------
+
+func _draw() -> void:
+	for g: Ghost in _ghosts:
+		if g.texture == null:
+			continue
+		var gt: float = g.age / g.total
+		var jitter := Vector2(_rng.randi_range(-2, 2), _rng.randi_range(-1, 1)) * (0.4 + gt)
+		var flash: float = 1.0 + 2.2 * absf(sin(g.age * 22.0)) * gt
+		var tint := Color(flash, flash, flash, 1.0).lerp(Color(g.color.r * 3.0, g.color.g * 3.0, g.color.b * 3.0), gt)
+		var sz: Vector2 = g.texture.get_size()
+		draw_texture(g.texture, (g.pos + Vector2(-sz.x * 0.5, -sz.y + 2.0) + jitter).round(), tint)
+
+	for p: Particle in _particles:
+		var at := Vector2(roundf(p.pos.x), roundf(p.pos.y - p.height))
+		var left: float = p.life / p.total
+		var s: float = float(p.size)
+		match p.kind:
+			Kind.SMOKE:
+				var grow: float = roundf(s * (1.0 + (1.0 - left) * 0.9))
+				var c := Color(p.color, 0.55 * left)
+				# Cruz de dos rectángulos disjuntos: silueta redondeada sin perder el píxel
+				draw_rect(Rect2(at - Vector2(grow, grow * 0.5).floor(), Vector2(grow * 2.0, grow)), c)
+				draw_rect(Rect2(at - Vector2(grow * 0.5, grow).floor(), Vector2(grow, grow - floorf(grow * 0.5))), c)
+			Kind.SPARK:
+				var tail: Vector2 = p.vel * 0.035
+				draw_rect(Rect2((at - tail).round(), Vector2(s, s)), Color(p.color, 0.45 * left))
+				draw_rect(Rect2((at - tail * 0.5).round(), Vector2(s, s)), Color(p.color, 0.75))
+				draw_rect(Rect2(at, Vector2(s, s)), p.color)
+			Kind.SHRED:
+				var flip: bool = sin(p.phase + p.life * 12.0) > 0.0
+				draw_rect(Rect2(at, Vector2(s, 1.0) if flip else Vector2(maxf(1.0, s - 1.0), s)), Color(p.color, minf(1.0, left * 3.0)))
+			Kind.WISP:
+				var a: float = minf(1.0, left * 2.0)
+				draw_rect(Rect2(at, Vector2(s, s)), Color(p.color, a))
+				if p.size > 1:
+					draw_rect(Rect2(at + Vector2(1.0, s), Vector2(maxf(1.0, s - 1.0), s)), Color(p.color, a * 0.45))
+					draw_rect(Rect2(at + Vector2(1.0 + roundf(sin(p.life * 8.0)), s * 2.0), Vector2(1.0, s)), Color(p.color, a * 0.25))
+			_:
+				if p.height > 1.0:
+					draw_rect(Rect2(p.pos.round(), Vector2(s, 1.0)), Color(0.0, 0.0, 0.0, 0.25))
+				var grounded_glob: bool = p.kind == Kind.GLOB and p.height <= 0.0
+				var dims := Vector2(s + 2.0, maxf(1.0, s - 2.0)) if grounded_glob else Vector2(s, s)
+				if p.kind == Kind.CHUNK and p.climb != 0.0 and sin(p.phase + p.life * 20.0) > 0.0:
+					dims.y = maxf(1.0, s - 1.0)
+				var body := Color(p.color, minf(1.0, left * 4.0))
+				draw_rect(Rect2(at, dims), body)
+				if p.size >= 3 and not grounded_glob:
+					draw_rect(Rect2(at, Vector2(1.0, 1.0)), Color(p.color.lightened(0.5), body.a))
+
+	for r: Ring in _rings:
+		var t: float = r.age / r.total
+		var rad: float = r.radius * (1.0 - pow(1.0 - t, 3.0))
+		var col := Color(r.color, 1.0 - t * t)
+		var th: float = maxf(1.0, roundf(float(r.thick) * (1.0 - t * 0.6)))
+		var n: int = clampi(int(rad * 3.6), 12, 260)
+		for i: int in range(n):
+			var a: float = TAU * float(i) / float(n)
+			draw_rect(Rect2((r.pos + Vector2(cos(a) * rad, sin(a) * rad * 0.72)).round(), Vector2(th, th)), col)

@@ -1,0 +1,233 @@
+class_name Projectile
+extends Area2D
+
+var _dir: Vector2 = Vector2.RIGHT
+var _speed: float = 180.0
+var _damage: float = 10.0
+var _damage_type: int = GameEnums.DamageType.PHYSICAL
+var _from_player: bool = true
+var _sprite_id: String = "proj_wave"
+var _lifetime: float = 1.6
+var _piercing: bool = false
+var _hit_ids: Dictionary = {}
+var _elapsed: float = 0.0
+var _is_crit: bool = false
+var _life_leech: float = 0.0
+var _spin_speed: float = 0.0
+var _is_boomerang: bool = false
+var _boomerang_owner: Node2D = null
+var _return_after: float = 0.38
+var _returning: bool = false
+var _sprite: Sprite2D = null
+var _collision: CollisionShape2D = null
+var _configured: bool = false
+var _has_texture: bool = false
+var world_zone: RefCounted = null
+var hit_source: int = PlayerPassives.SRC_DIRECT
+
+
+func _ready() -> void:
+	z_index = 22
+	_ensure_nodes()
+	if not body_entered.is_connected(_on_body_entered):
+		body_entered.connect(_on_body_entered)
+	if _configured:
+		_apply_setup()
+
+
+func setup(
+	origin: Vector2,
+	dir: Vector2,
+	speed: float,
+	dmg: float,
+	dmg_type: int,
+	from_player: bool,
+	sprite_id: String,
+	lifetime: float = 1.6,
+	piercing: bool = false
+) -> void:
+	global_position = origin
+	_dir = dir.normalized() if dir.length_squared() > 0.0001 else Vector2.RIGHT
+	_speed = speed
+	_damage = dmg
+	_damage_type = dmg_type
+	_from_player = from_player
+	_sprite_id = sprite_id
+	_lifetime = maxf(0.05, lifetime)
+	_piercing = piercing
+	_elapsed = 0.0
+	_hit_ids.clear()
+	_is_boomerang = false
+	_boomerang_owner = null
+	_return_after = 0.38
+	_returning = false
+	if sprite_id == "proj_shuriken" or sprite_id == "proj_boomerang":
+		_spin_speed = 16.0
+	elif sprite_id == "proj_void":
+		_spin_speed = 6.0
+	else:
+		_spin_speed = 0.0
+	rotation = _dir.angle() if _spin_speed == 0.0 else 0.0
+	if _sprite != null:
+		_sprite.rotation = 0.0
+	_configured = true
+	if is_node_ready():
+		_ensure_nodes()
+		_apply_setup()
+
+
+func configure_player_bonus(is_crit: bool, life_leech: float) -> void:
+	_is_crit = is_crit
+	_life_leech = life_leech
+
+
+func configure_boomerang(owner_node: Node2D, return_after: float = 0.38) -> void:
+	_is_boomerang = true
+	_boomerang_owner = owner_node
+	_return_after = maxf(0.10, return_after)
+	_returning = false
+	_piercing = true
+	_spin_speed = 16.0
+	rotation = 0.0
+	_lifetime = maxf(_lifetime, _return_after * 3.5 + 0.6)
+
+
+func _ensure_nodes() -> void:
+	if _sprite == null:
+		_sprite = Sprite2D.new()
+		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		add_child(_sprite)
+	if _collision == null:
+		_collision = CollisionShape2D.new()
+		var shape := CircleShape2D.new()
+		shape.radius = 5.0
+		_collision.shape = shape
+		add_child(_collision)
+
+
+func _apply_setup() -> void:
+	collision_layer = 0
+	if _from_player:
+		collision_mask = 1 | 4
+	else:
+		collision_mask = 1 | 2
+	monitoring = true
+	monitorable = false
+
+	if _collision != null and _collision.shape is CircleShape2D:
+		var circle: CircleShape2D = _collision.shape as CircleShape2D
+		if _sprite_id == "proj_wave":
+			circle.radius = 7.0
+		elif _sprite_id == "proj_boomerang":
+			circle.radius = 6.0
+		elif _sprite_id == "proj_shuriken":
+			circle.radius = 5.0
+		elif _sprite_id == "proj_void":
+			circle.radius = 4.5
+		else:
+			circle.radius = 4.0
+
+	_has_texture = false
+	if _sprite != null:
+		var tex: Texture2D = PixelArtFactory.get_sprite(_sprite_id)
+		if tex != null:
+			_sprite.texture = tex
+			_has_texture = true
+	queue_redraw()
+
+
+func _draw() -> void:
+	var col: Color = GameEnums.damage_type_color(_damage_type)
+	var glow_col: Color = Color(col.r, col.g, col.b, 0.35)
+	if _has_texture:
+		draw_circle(Vector2.ZERO, 6.0, glow_col)
+	else:
+		draw_circle(Vector2.ZERO, 5.0, glow_col)
+		draw_circle(Vector2.ZERO, 3.0, col)
+
+
+func _physics_process(delta: float) -> void:
+	_elapsed += delta
+	if _elapsed >= _lifetime:
+		queue_free()
+		return
+
+	if _is_boomerang:
+		if not _returning and _elapsed >= _return_after:
+			_returning = true
+			_hit_ids.clear()
+		if _returning and _boomerang_owner != null and is_instance_valid(_boomerang_owner):
+			var owner_pos: Vector2 = _boomerang_owner.global_position + Vector2(0.0, -6.0)
+			var to_owner: Vector2 = owner_pos - global_position
+			var dist_to_owner: float = to_owner.length()
+			if dist_to_owner <= 12.0:
+				queue_free()
+				return
+			var desired_dir: Vector2 = to_owner / dist_to_owner
+			var turn_weight: float = clampf(delta * 14.0 + (_elapsed - _return_after) * 0.25, 0.0, 1.0)
+			_dir = _dir.lerp(desired_dir, turn_weight).normalized()
+			if _dir.length_squared() < 0.0001:
+				_dir = desired_dir
+
+	var move_speed: float = _speed * (1.18 if (_is_boomerang and _returning) else 1.0)
+	global_position += _dir * move_speed * delta
+	if _spin_speed != 0.0 and _sprite != null:
+		_sprite.rotation += _spin_speed * delta
+	else:
+		rotation = _dir.angle()
+
+	if world_zone != null and _is_blocked_by_zone(global_position):
+		if _is_boomerang:
+			if not _returning:
+				_returning = true
+				_hit_ids.clear()
+				_dir = -_dir
+		else:
+			queue_free()
+
+
+func _is_blocked_by_zone(world_pos: Vector2) -> bool:
+	if world_zone.has_method("is_walkable_world"):
+		return not bool(world_zone.call("is_walkable_world", world_pos))
+	if world_zone.has_method("world_to_tile") and world_zone.has_method("is_walkable"):
+		var tile: Vector2i = world_zone.call("world_to_tile", world_pos) as Vector2i
+		return not bool(world_zone.call("is_walkable", tile.x, tile.y))
+	return false
+
+
+func _on_body_entered(body: Node2D) -> void:
+	if body == null or is_queued_for_deletion():
+		return
+	var bid: int = body.get_instance_id()
+	if _hit_ids.has(bid):
+		return
+
+	if body is StaticBody2D:
+		if _is_boomerang:
+			if not _returning:
+				_returning = true
+				_hit_ids.clear()
+				_dir = -_dir
+		else:
+			queue_free()
+		return
+
+	if _from_player:
+		if body.is_in_group("enemies") and body.has_method("take_damage"):
+			_hit_ids[bid] = true
+			var dealt: float = float(body.call("take_damage", _damage, _damage_type, _is_crit, hit_source))
+			if _life_leech > 0.0 and dealt > 0.0:
+				var player_node: Node = get_tree().get_first_node_in_group("player")
+				if player_node != null and player_node.has_method("apply_leech"):
+					player_node.call("apply_leech", dealt * _life_leech)
+			if not _piercing:
+				queue_free()
+	else:
+		if body.is_in_group("player"):
+			_hit_ids[bid] = true
+			if body.has_method("receive_damage"):
+				body.call("receive_damage", _damage, _damage_type)
+			else:
+				GameState.damage_player(_damage, _damage_type)
+			if not _piercing:
+				queue_free()

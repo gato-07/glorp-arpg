@@ -1,0 +1,1143 @@
+class_name ItemDatabase
+extends RefCounted
+
+static var _items: Dictionary = {}
+static var _initialized: bool = false
+
+
+static func _ensure_initialized() -> void:
+	if _initialized:
+		return
+	_initialized = true
+	_register_default_items()
+
+
+static func _make_weapon(
+	id: String,
+	display_name: String,
+	description: String,
+	icon_id: String,
+	handedness: int,
+	equip_slot: int,
+	min_dmg: float,
+	max_dmg: float,
+	atk_speed: float,
+	armor: float,
+	dmg_type: int,
+	bonuses: StatBlock,
+	attack_style: int = GameEnums.WeaponAttackStyle.SWING,
+	affinity_tree: String = ""
+) -> ItemData:
+	var d: ItemData = ItemData.new()
+	d.id = id
+	d.display_name = display_name
+	d.description = description
+	d.icon_id = icon_id
+	d.category = GameEnums.ItemCategory.WEAPON
+	d.equip_slot = equip_slot
+	d.handedness = handedness
+	d.attack_style = attack_style
+	d.affinity_tree = affinity_tree
+	d.max_stack = 1
+	d.base_min_damage = min_dmg
+	d.base_max_damage = max_dmg
+	d.base_attack_speed = atk_speed
+	d.base_armor = armor
+	d.damage_type = dmg_type
+	d.base_bonuses = bonuses if bonuses != null else StatBlock.new()
+	return d
+
+
+static func _make_gear(
+	id: String,
+	display_name: String,
+	description: String,
+	icon_id: String,
+	category: int,
+	equip_slot: int,
+	armor: float,
+	bonuses: StatBlock,
+	affinity_tree: String = ""
+) -> ItemData:
+	var d: ItemData = ItemData.new()
+	d.id = id
+	d.display_name = display_name
+	d.description = description
+	d.icon_id = icon_id
+	d.category = category
+	d.equip_slot = equip_slot
+	d.handedness = GameEnums.WeaponHandedness.NONE
+	d.affinity_tree = affinity_tree
+	d.max_stack = 1
+	d.base_armor = armor
+	d.base_bonuses = bonuses if bonuses != null else StatBlock.new()
+	return d
+
+
+static func _register(item: ItemData) -> void:
+	_items[item.id] = item
+
+
+static func _register_default_items() -> void:
+	# --- Armas: SWING ---
+	var b_iron: StatBlock = StatBlock.new()
+	b_iron.strength = 1
+	_register(_make_weapon(
+		"iron_blade_1h",
+		"Hoja de Hierro",
+		"Acero fiable de los exploradores de Vanguardia.",
+		"sword_1h",
+		GameEnums.WeaponHandedness.ONE_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		8.0, 13.0, 1.15, 0.0,
+		GameEnums.DamageType.PHYSICAL,
+		b_iron,
+		GameEnums.WeaponAttackStyle.SWING,
+		""
+	))
+
+	var b_great: StatBlock = StatBlock.new()
+	b_great.strength = 3
+	b_great.flat_hp = 15.0
+	_register(_make_weapon(
+		"greatsword_2h",
+		"Espadón de Vanguardia",
+		"Hoja pesada de dos manos capaz de partir corazas.",
+		"greatsword_2h",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		18.0, 29.0, 0.85, 0.0,
+		GameEnums.DamageType.PHYSICAL,
+		b_great,
+		GameEnums.WeaponAttackStyle.SWING,
+		"orc"
+	))
+
+	var b_solar: StatBlock = StatBlock.new()
+	b_solar.white_magic = 2
+	b_solar.flat_white_damage = 3.0
+	_register(_make_weapon(
+		"solar_mace_1h",
+		"Maza de Aether",
+		"Brilla con una luz tibia que repele la corrupción.",
+		"sword_1h",
+		GameEnums.WeaponHandedness.ONE_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		9.0, 15.0, 1.08, 0.0,
+		GameEnums.DamageType.WHITE_MAGIC,
+		b_solar,
+		GameEnums.WeaponAttackStyle.SWING,
+		"cleric"
+	))
+
+	var b_katana: StatBlock = StatBlock.new()
+	b_katana.dexterity = 2
+	b_katana.dark_magic = 2
+	b_katana.crit_chance_bonus = 0.04
+	b_katana.flat_dark_damage = 4.0
+	_register(_make_weapon(
+		"katana_shadow_1h",
+		"Katana del Crepúsculo",
+		"Forjada en acero ahumado; dibuja tajos silenciosos.",
+		"katana",
+		GameEnums.WeaponHandedness.ONE_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		9.0, 15.0, 1.38, 0.0,
+		GameEnums.DamageType.DARK_MAGIC,
+		b_katana,
+		GameEnums.WeaponAttackStyle.SWING,
+		"ninja"
+	))
+
+	var b_war_axe: StatBlock = StatBlock.new()
+	b_war_axe.strength = 4
+	b_war_axe.vitality = 1
+	b_war_axe.flat_physical_damage = 6.0
+	b_war_axe.life_leech_bonus = 0.03
+	_register(_make_weapon(
+		"war_axe_orc_2h",
+		"Gran Hacha de Sangre",
+		"Hoja mellada que aúlla al hendir escudos enteros.",
+		"axe_orc",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		21.0, 34.0, 0.80, 0.0,
+		GameEnums.DamageType.PHYSICAL,
+		b_war_axe,
+		GameEnums.WeaponAttackStyle.SWING,
+		"orc"
+	))
+
+	# --- Armas: THRUST ---
+	var b_void_dag: StatBlock = StatBlock.new()
+	b_void_dag.dark_magic = 2
+	b_void_dag.crit_chance_bonus = 0.025
+	b_void_dag.flat_dark_damage = 3.0
+	_register(_make_weapon(
+		"void_dagger_1h",
+		"Daga del Vacío",
+		"Su filo corta el aire con un susurro sombrío.",
+		"dagger_void",
+		GameEnums.WeaponHandedness.ONE_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		7.0, 11.0, 1.45, 0.0,
+		GameEnums.DamageType.DARK_MAGIC,
+		b_void_dag,
+		GameEnums.WeaponAttackStyle.THRUST,
+		"ninja"
+	))
+
+	var b_halberd: StatBlock = StatBlock.new()
+	b_halberd.bizarre_tech = 4
+	b_halberd.flat_tech_damage = 6.0
+	b_halberd.tech_proc_bonus = 0.06
+	_register(_make_weapon(
+		"coil_halberd_2h",
+		"Alabarda de Bobina",
+		"Asta industrial rematada con un emisor Tesla.",
+		"halberd_tech",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		17.0, 28.0, 0.90, 0.0,
+		GameEnums.DamageType.BIZARRE_TECH,
+		b_halberd,
+		GameEnums.WeaponAttackStyle.THRUST,
+		"engineer"
+	))
+
+	var b_rapier: StatBlock = StatBlock.new()
+	b_rapier.white_magic = 2
+	b_rapier.intelligence = 2
+	b_rapier.flat_white_damage = 4.0
+	b_rapier.crit_chance_bonus = 0.03
+	_register(_make_weapon(
+		"astral_rapier_1h",
+		"Estoque de Aether",
+		"Aguja cristalina que perfora barreras arcanas.",
+		"wand_beam",
+		GameEnums.WeaponHandedness.ONE_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		8.0, 14.0, 1.34, 0.0,
+		GameEnums.DamageType.WHITE_MAGIC,
+		b_rapier,
+		GameEnums.WeaponAttackStyle.THRUST,
+		"mage"
+	))
+
+	# --- Armas: PROJECTILE ---
+	var b_shuriken: StatBlock = StatBlock.new()
+	b_shuriken.dexterity = 3
+	b_shuriken.flat_physical_damage = 3.0
+	b_shuriken.attack_speed_bonus = 0.08
+	b_shuriken.crit_chance_bonus = 0.04
+	_register(_make_weapon(
+		"shuriken_pouch_1h",
+		"Sello de Shurikens",
+		"Estrellas plegables lanzadas con precisión quirúrgica.",
+		"shuriken_icon",
+		GameEnums.WeaponHandedness.ONE_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		7.0, 12.0, 1.50, 0.0,
+		GameEnums.DamageType.PHYSICAL,
+		b_shuriken,
+		GameEnums.WeaponAttackStyle.PROJECTILE,
+		"ninja"
+	))
+
+	var b_arcane_staff: StatBlock = StatBlock.new()
+	b_arcane_staff.intelligence = 4
+	b_arcane_staff.white_magic = 4
+	b_arcane_staff.flat_white_damage = 7.0
+	b_arcane_staff.flat_mana = 24.0
+	_register(_make_weapon(
+		"arcane_staff_2h",
+		"Báculo del Astrolabio",
+		"Aros giratorios proyectan orbes de luz concentrada.",
+		"staff_arcane",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		15.0, 24.0, 0.96, 0.0,
+		GameEnums.DamageType.WHITE_MAGIC,
+		b_arcane_staff,
+		GameEnums.WeaponAttackStyle.PROJECTILE,
+		"mage"
+	))
+
+	var b_void_wand: StatBlock = StatBlock.new()
+	b_void_wand.dark_magic = 3
+	b_void_wand.intelligence = 2
+	b_void_wand.flat_dark_damage = 5.0
+	b_void_wand.cooldown_reduction_bonus = 0.04
+	_register(_make_weapon(
+		"void_wand_1h",
+		"Varita de Entropía",
+		"Dispara dardos púrpuras que corroen la voluntad.",
+		"wand_beam",
+		GameEnums.WeaponHandedness.ONE_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		8.0, 14.0, 1.25, 0.0,
+		GameEnums.DamageType.DARK_MAGIC,
+		b_void_wand,
+		GameEnums.WeaponAttackStyle.PROJECTILE,
+		"warlock"
+	))
+
+	var b_tesla: StatBlock = StatBlock.new()
+	b_tesla.bizarre_tech = 2
+	b_tesla.tech_proc_bonus = 0.05
+	b_tesla.flat_tech_damage = 3.0
+	_register(_make_weapon(
+		"tesla_baton_1h",
+		"Porra Tesla",
+		"Zumba con electricidad recuperada de las ruinas.",
+		"baton_tech",
+		GameEnums.WeaponHandedness.ONE_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		8.0, 14.0, 1.22, 0.0,
+		GameEnums.DamageType.BIZARRE_TECH,
+		b_tesla,
+		GameEnums.WeaponAttackStyle.PROJECTILE,
+		"engineer"
+	))
+
+	# --- Armas: BURST_SHOT ---
+	var b_shotgun: StatBlock = StatBlock.new()
+	b_shotgun.bizarre_tech = 4
+	b_shotgun.flat_tech_damage = 7.0
+	b_shotgun.tech_proc_bonus = 0.08
+	b_shotgun.crit_chance_bonus = 0.03
+	_register(_make_weapon(
+		"scrap_shotgun_2h",
+		"Trabuco de Bobina Rota",
+		"Escupe metralla electrificada en un cono salvaje.",
+		"shotgun",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		19.0, 31.0, 0.78, 0.0,
+		GameEnums.DamageType.BIZARRE_TECH,
+		b_shotgun,
+		GameEnums.WeaponAttackStyle.BURST_SHOT,
+		"engineer"
+	))
+
+	var b_blunder: StatBlock = StatBlock.new()
+	b_blunder.strength = 3
+	b_blunder.vitality = 2
+	b_blunder.flat_physical_damage = 7.0
+	_register(_make_weapon(
+		"ember_blunderbuss_2h",
+		"Cañón de Escoria",
+		"Boca ancha cargada con clavos al rojo vivo.",
+		"shotgun",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		22.0, 35.0, 0.72, 0.0,
+		GameEnums.DamageType.PHYSICAL,
+		b_blunder,
+		GameEnums.WeaponAttackStyle.BURST_SHOT,
+		"orc"
+	))
+
+	# --- Armas: BEAM ---
+	var b_prism_beam: StatBlock = StatBlock.new()
+	b_prism_beam.white_magic = 4
+	b_prism_beam.intelligence = 3
+	b_prism_beam.flat_white_damage = 6.0
+	b_prism_beam.cooldown_reduction_bonus = 0.06
+	_register(_make_weapon(
+		"prism_emitter_2h",
+		"Emisor Prismático",
+		"Proyecta un haz continuo de luz blanca abrasadora.",
+		"wand_beam",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		13.0, 20.0, 1.15, 0.0,
+		GameEnums.DamageType.WHITE_MAGIC,
+		b_prism_beam,
+		GameEnums.WeaponAttackStyle.BEAM,
+		"mage"
+	))
+
+	var b_void_siphon: StatBlock = StatBlock.new()
+	b_void_siphon.dark_magic = 4
+	b_void_siphon.intelligence = 3
+	b_void_siphon.flat_dark_damage = 6.0
+	b_void_siphon.life_leech_bonus = 0.04
+	_register(_make_weapon(
+		"void_siphon_2h",
+		"Sifón Abisal",
+		"Conecta una vena de sombra que drena la energía vital.",
+		"staff_arcane",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		13.0, 21.0, 1.12, 0.0,
+		GameEnums.DamageType.DARK_MAGIC,
+		b_void_siphon,
+		GameEnums.WeaponAttackStyle.BEAM,
+		"warlock"
+	))
+
+	# --- Armas: BOOMERANG ---
+	var b_saw_boom: StatBlock = StatBlock.new()
+	b_saw_boom.bizarre_tech = 3
+	b_saw_boom.dexterity = 2
+	b_saw_boom.flat_tech_damage = 4.0
+	b_saw_boom.tech_proc_bonus = 0.06
+	_register(_make_weapon(
+		"saw_boomerang_1h",
+		"Búmeran de Sierra Tesla",
+		"Disco dentado magnetizado que vuelve tras rebanar.",
+		"boomerang_icon",
+		GameEnums.WeaponHandedness.ONE_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		9.0, 15.0, 1.18, 0.0,
+		GameEnums.DamageType.BIZARRE_TECH,
+		b_saw_boom,
+		GameEnums.WeaponAttackStyle.BOOMERANG,
+		"engineer"
+	))
+
+	var b_chakram: StatBlock = StatBlock.new()
+	b_chakram.dexterity = 3
+	b_chakram.dark_magic = 2
+	b_chakram.flat_dark_damage = 4.0
+	b_chakram.crit_chance_bonus = 0.035
+	_register(_make_weapon(
+		"crescent_glaive_1h",
+		"Chakram del Eclipse",
+		"Aro lunar que regresa envuelto en sombras.",
+		"boomerang_icon",
+		GameEnums.WeaponHandedness.ONE_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		9.0, 15.0, 1.22, 0.0,
+		GameEnums.DamageType.DARK_MAGIC,
+		b_chakram,
+		GameEnums.WeaponAttackStyle.BOOMERANG,
+		"ninja"
+	))
+
+	# --- Armas: NOVA_SLAM ---
+	var b_eclipse_ham: StatBlock = StatBlock.new()
+	b_eclipse_ham.dark_magic = 4
+	b_eclipse_ham.flat_dark_damage = 6.0
+	b_eclipse_ham.life_leech_bonus = 0.02
+	_register(_make_weapon(
+		"eclipse_hammer_2h",
+		"Martillo del Eclipse",
+		"Forjado en obsidiana lunar; absorbe esencia vital.",
+		"greatsword_2h",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		20.0, 32.0, 0.78, 0.0,
+		GameEnums.DamageType.DARK_MAGIC,
+		b_eclipse_ham,
+		GameEnums.WeaponAttackStyle.NOVA_SLAM,
+		"warlock"
+	))
+
+	var b_crag_maul: StatBlock = StatBlock.new()
+	b_crag_maul.strength = 4
+	b_crag_maul.vitality = 2
+	b_crag_maul.flat_hp = 24.0
+	b_crag_maul.flat_physical_damage = 6.0
+	_register(_make_weapon(
+		"crag_maul_2h",
+		"Maza Sísmica de Guerra",
+		"Cada golpe levanta un cráter en la piedra húmeda.",
+		"axe_orc",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		23.0, 36.0, 0.72, 0.0,
+		GameEnums.DamageType.PHYSICAL,
+		b_crag_maul,
+		GameEnums.WeaponAttackStyle.NOVA_SLAM,
+		"orc"
+	))
+
+	var b_dawn_censer: StatBlock = StatBlock.new()
+	b_dawn_censer.white_magic = 4
+	b_dawn_censer.vitality = 2
+	b_dawn_censer.flat_white_damage = 6.0
+	b_dawn_censer.flat_hp = 22.0
+	b_dawn_censer.res_dark = 0.06
+	_register(_make_weapon(
+		"dawn_censer_2h",
+		"Incensario del Alba",
+		"Su impacto libera una ola radiante de purificación.",
+		"staff_arcane",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		18.0, 29.0, 0.84, 0.0,
+		GameEnums.DamageType.WHITE_MAGIC,
+		b_dawn_censer,
+		GameEnums.WeaponAttackStyle.NOVA_SLAM,
+		"cleric"
+	))
+
+	var b_scythe: StatBlock = StatBlock.new()
+	b_scythe.dark_magic = 4
+	b_scythe.strength = 2
+	b_scythe.flat_dark_damage = 7.0
+	b_scythe.life_leech_bonus = 0.04
+	b_scythe.crit_chance_bonus = 0.04
+	_register(_make_weapon(
+		"grim_scythe_2h",
+		"Guadaña de Cosecha",
+		"Siega espíritus errantes en un estallido sombrío.",
+		"scythe",
+		GameEnums.WeaponHandedness.TWO_HAND,
+		GameEnums.EquipSlot.MAIN_HAND,
+		20.0, 32.0, 0.82, 0.0,
+		GameEnums.DamageType.DARK_MAGIC,
+		b_scythe,
+		GameEnums.WeaponAttackStyle.NOVA_SLAM,
+		"warlock"
+	))
+
+	# --- Mano secundaria (solo off-hand) ---
+	var b_buckler: StatBlock = StatBlock.new()
+	b_buckler.vitality = 1
+	b_buckler.white_magic = 1
+	b_buckler.res_dark = 0.05
+	_register(_make_weapon(
+		"aether_buckler",
+		"Broquel de Aether",
+		"Escudo ligero reforzado con runas blancas.",
+		"shield",
+		GameEnums.WeaponHandedness.OFFHAND_ONLY,
+		GameEnums.EquipSlot.OFF_HAND,
+		0.0, 0.0, 1.0, 14.0,
+		GameEnums.DamageType.WHITE_MAGIC,
+		b_buckler,
+		GameEnums.WeaponAttackStyle.SWING,
+		"cleric"
+	))
+
+	var b_focus: StatBlock = StatBlock.new()
+	b_focus.dark_magic = 3
+	b_focus.intelligence = 2
+	b_focus.flat_mana = 18.0
+	b_focus.flat_dark_damage = 4.0
+	_register(_make_weapon(
+		"void_focus",
+		"Orbe del Vacío",
+		"Esfera levitante que concentra corrientes oscuras.",
+		"focus_void",
+		GameEnums.WeaponHandedness.OFFHAND_ONLY,
+		GameEnums.EquipSlot.OFF_HAND,
+		0.0, 0.0, 1.0, 4.0,
+		GameEnums.DamageType.DARK_MAGIC,
+		b_focus,
+		GameEnums.WeaponAttackStyle.SWING,
+		"warlock"
+	))
+
+	var b_cap_shield: StatBlock = StatBlock.new()
+	b_cap_shield.bizarre_tech = 2
+	b_cap_shield.res_tech = 0.06
+	b_cap_shield.cooldown_reduction_bonus = 0.04
+	_register(_make_weapon(
+		"capacitor_shield",
+		"Escudo Condensador",
+		"Almacena energía de impacto en celdas de vidrio.",
+		"shield",
+		GameEnums.WeaponHandedness.OFFHAND_ONLY,
+		GameEnums.EquipSlot.OFF_HAND,
+		0.0, 0.0, 1.0, 18.0,
+		GameEnums.DamageType.BIZARRE_TECH,
+		b_cap_shield,
+		GameEnums.WeaponAttackStyle.SWING,
+		"engineer"
+	))
+
+	# --- Armaduras ---
+	var b_vest: StatBlock = StatBlock.new()
+	b_vest.vitality = 1
+	b_vest.flat_hp = 12.0
+	_register(_make_gear(
+		"vanguard_vest",
+		"Jubón de Vanguardia",
+		"Cuero reforzado para resistir el clima húmedo de Petrichor.",
+		"chest",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.CHEST,
+		18.0,
+		b_vest
+	))
+
+	var b_helm: StatBlock = StatBlock.new()
+	b_helm.vitality = 1
+	b_helm.res_physical = 0.04
+	_register(_make_gear(
+		"petrichor_helm",
+		"Yelmo de Petrichor",
+		"Casco sellado contra esporas y lluvia ácida.",
+		"helm",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.HEAD,
+		11.0,
+		b_helm
+	))
+
+	var b_spore: StatBlock = StatBlock.new()
+	b_spore.vitality = 2
+	b_spore.strength = 1
+	b_spore.res_dark = 0.06
+	_register(_make_gear(
+		"spore_plate",
+		"Coraza de Espora",
+		"Placas endurecidas por micelio subterráneo.",
+		"chest",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.CHEST,
+		26.0,
+		b_spore,
+		"orc"
+	))
+
+	var b_grips: StatBlock = StatBlock.new()
+	b_grips.dexterity = 1
+	b_grips.white_magic = 1
+	b_grips.attack_speed_bonus = 0.06
+	_register(_make_gear(
+		"aether_grips",
+		"Guantes de Aether",
+		"Tejido conductivo que agiliza cada estocada.",
+		"gloves",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.HANDS,
+		7.0,
+		b_grips,
+		"cleric"
+	))
+
+	var b_kboots: StatBlock = StatBlock.new()
+	b_kboots.dexterity = 1
+	b_kboots.move_speed_bonus = 10.0
+	_register(_make_gear(
+		"kinetic_boots",
+		"Botas Cinéticas",
+		"Muelles ocultos impulsan cada zancada.",
+		"boots",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.FEET,
+		8.0,
+		b_kboots
+	))
+
+	var b_chelm: StatBlock = StatBlock.new()
+	b_chelm.bizarre_tech = 2
+	b_chelm.res_tech = 0.05
+	_register(_make_gear(
+		"coil_helm",
+		"Casco de Bobina",
+		"Antenas diminutas estabilizan las descargas cercanas.",
+		"helm",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.HEAD,
+		12.0,
+		b_chelm,
+		"engineer"
+	))
+
+	var b_vgaunt: StatBlock = StatBlock.new()
+	b_vgaunt.dark_magic = 2
+	b_vgaunt.crit_chance_bonus = 0.025
+	_register(_make_gear(
+		"void_gauntlets",
+		"Guanteletes del Vacío",
+		"Garras metálicas bañadas en bruma oscura.",
+		"gloves",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.HANDS,
+		9.0,
+		b_vgaunt,
+		"warlock"
+	))
+
+	var b_sboots: StatBlock = StatBlock.new()
+	b_sboots.dexterity = 2
+	b_sboots.move_speed_bonus = 12.0
+	b_sboots.res_physical = 0.03
+	_register(_make_gear(
+		"strider_boots",
+		"Grebas del Errante",
+		"Botas equilibradas para terreno pantanoso.",
+		"boots",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.FEET,
+		9.0,
+		b_sboots
+	))
+
+	# --- Armaduras Bizarras (RoR2) ---
+	var b_hoof: StatBlock = StatBlock.new()
+	b_hoof.move_speed_bonus = 26.0
+	b_hoof.dexterity = 2
+	_register(_make_gear(
+		"paul_hoof_boots",
+		"Pezuña de Cabra de Paul",
+		"Nadie sabe por qué correr así funciona, pero funciona.",
+		"hoof_boots",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.FEET,
+		7.0,
+		b_hoof
+	))
+
+	var b_lens: StatBlock = StatBlock.new()
+	b_lens.crit_chance_bonus = 0.10
+	b_lens.bizarre_tech = 2
+	_register(_make_gear(
+		"crit_lens_helm",
+		"Lentes del Fabricante",
+		"Las fracturas del enemigo brillan en rojo neón.",
+		"lens_helm",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.HEAD,
+		9.0,
+		b_lens,
+		"engineer"
+	))
+
+	var b_tentacle: StatBlock = StatBlock.new()
+	b_tentacle.life_leech_bonus = 0.05
+	b_tentacle.dark_magic = 3
+	_register(_make_gear(
+		"tentacle_carapace",
+		"Coraza de Tentáculos",
+		"Zarcillos tibios se alimentan de cada herida infligida.",
+		"chest",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.CHEST,
+		14.0,
+		b_tentacle,
+		"warlock"
+	))
+
+	var b_crowbar: StatBlock = StatBlock.new()
+	b_crowbar.flat_physical_damage = 10.0
+	b_crowbar.strength = 2
+	_register(_make_gear(
+		"crowbar_gauntlets",
+		"Guanteletes Palanca",
+		"El primer impacto siempre duele como abrir una caja.",
+		"gloves",
+		GameEnums.ItemCategory.ARMOR,
+		GameEnums.EquipSlot.HANDS,
+		10.0,
+		b_crowbar,
+		"orc"
+	))
+
+	# --- Accesorios ---
+	var b_bone: StatBlock = StatBlock.new()
+	b_bone.vitality = 1
+	b_bone.dark_magic = 1
+	b_bone.flat_hp = 14.0
+	_register(_make_gear(
+		"bone_amulet",
+		"Amuleto de Hueso",
+		"Reliquia tallada que palpita con energía tenue.",
+		"amulet",
+		GameEnums.ItemCategory.ACCESSORY,
+		GameEnums.EquipSlot.AMULET,
+		0.0,
+		b_bone,
+		"warlock"
+	))
+
+	var b_prism: StatBlock = StatBlock.new()
+	b_prism.white_magic = 1
+	b_prism.bizarre_tech = 1
+	b_prism.res_white = 0.04
+	b_prism.res_dark = 0.04
+	_register(_make_gear(
+		"prism_amulet",
+		"Amuleto Prismático",
+		"Refracta conjuros y estática por igual.",
+		"amulet",
+		GameEnums.ItemCategory.ACCESSORY,
+		GameEnums.EquipSlot.AMULET,
+		0.0,
+		b_prism,
+		"mage"
+	))
+
+	var b_copper: StatBlock = StatBlock.new()
+	b_copper.strength = 1
+	b_copper.flat_physical_damage = 2.0
+	_register(_make_gear(
+		"copper_ring",
+		"Anillo de Cobre",
+		"Sencillo y conductor; refuerza el agarre.",
+		"ring",
+		GameEnums.ItemCategory.ACCESSORY,
+		GameEnums.EquipSlot.RING_1,
+		0.0,
+		b_copper
+	))
+
+	var b_obsidian: StatBlock = StatBlock.new()
+	b_obsidian.dark_magic = 1
+	b_obsidian.crit_chance_bonus = 0.025
+	_register(_make_gear(
+		"obsidian_ring",
+		"Anillo de Obsidiana",
+		"Frío al tacto; afila el instinto letal.",
+		"ring",
+		GameEnums.ItemCategory.ACCESSORY,
+		GameEnums.EquipSlot.RING_1,
+		0.0,
+		b_obsidian,
+		"ninja"
+	))
+
+	var b_ukulele: StatBlock = StatBlock.new()
+	b_ukulele.bizarre_tech = 2
+	b_ukulele.tech_proc_bonus = 0.08
+	b_ukulele.flat_tech_damage = 3.0
+	_register(_make_gear(
+		"ukulele_relic",
+		"Ukelele de Tormenta",
+		"...y su música fue eléctrica.",
+		"relic",
+		GameEnums.ItemCategory.ACCESSORY,
+		GameEnums.EquipSlot.RELIC,
+		0.0,
+		b_ukulele,
+		"engineer"
+	))
+
+	var b_syringe: StatBlock = StatBlock.new()
+	b_syringe.vitality = 1
+	b_syringe.attack_speed_bonus = 0.10
+	b_syringe.bizarre_tech = 1
+	_register(_make_gear(
+		"syringe_relic",
+		"Jeringa Biomecánica",
+		"Acelera el pulso a un ritmo peligrosamente eficiente.",
+		"relic",
+		GameEnums.ItemCategory.ACCESSORY,
+		GameEnums.EquipSlot.RELIC,
+		0.0,
+		b_syringe
+	))
+
+	# --- Accesorios Bizarros (RoR2) ---
+	var b_fungus: StatBlock = StatBlock.new()
+	b_fungus.flat_hp = 45.0
+	b_fungus.white_magic = 2
+	b_fungus.vitality = 2
+	_register(_make_gear(
+		"bustling_fungus_amulet",
+		"Hongo Bullicioso",
+		"Exhala esporas curativas cuando te quedas quieto.",
+		"mushroom_amulet",
+		GameEnums.ItemCategory.ACCESSORY,
+		GameEnums.EquipSlot.AMULET,
+		0.0,
+		b_fungus,
+		"cleric"
+	))
+
+	var b_hook: StatBlock = StatBlock.new()
+	b_hook.tech_proc_bonus = 0.10
+	b_hook.bizarre_tech = 2
+	_register(_make_gear(
+		"hook_ring",
+		"Anillo Gancho Sensible",
+		"Siente tus errores y dispara chispas extra por compasión.",
+		"ring",
+		GameEnums.ItemCategory.ACCESSORY,
+		GameEnums.EquipSlot.RING_1,
+		0.0,
+		b_hook,
+		"engineer"
+	))
+
+	var b_wisp: StatBlock = StatBlock.new()
+	b_wisp.flat_dark_damage = 10.0
+	b_wisp.flat_white_damage = 8.0
+	b_wisp.cooldown_reduction_bonus = 0.06
+	_register(_make_gear(
+		"wisp_jar_relic",
+		"Fuego Fatuo en Tarro",
+		"Una chispa enojada que susurra hechizos cruzados.",
+		"wisp_relic",
+		GameEnums.ItemCategory.ACCESSORY,
+		GameEnums.EquipSlot.RELIC,
+		0.0,
+		b_wisp,
+		"warlock"
+	))
+
+	var b_glass: StatBlock = StatBlock.new()
+	b_glass.flat_physical_damage = 14.0
+	b_glass.flat_tech_damage = 14.0
+	b_glass.crit_chance_bonus = 0.08
+	b_glass.flat_hp = -20.0
+	_register(_make_gear(
+		"shaped_glass_amulet",
+		"Amuleto de Cristal Frágil",
+		"Multiplica tu letalidad... a costa de tu fragilidad.",
+		"amulet",
+		GameEnums.ItemCategory.ACCESSORY,
+		GameEnums.EquipSlot.AMULET,
+		0.0,
+		b_glass,
+		"mage"
+	))
+
+	# --- Consumibles ---
+	var p_hp: ItemData = ItemData.new()
+	p_hp.id = "potion_hp"
+	p_hp.display_name = "Vial Carmesí"
+	p_hp.description = "Elixir espeso que cierra heridas al instante."
+	p_hp.icon_id = "potion_hp"
+	p_hp.category = GameEnums.ItemCategory.CONSUMABLE
+	p_hp.max_stack = 20
+	p_hp.heal_hp = 65.0
+	_register(p_hp)
+
+	var p_mana: ItemData = ItemData.new()
+	p_mana.id = "potion_mana"
+	p_mana.display_name = "Vial de Aether"
+	p_mana.description = "Destilado brillante que repone la reserva arcana."
+	p_mana.icon_id = "potion_mana"
+	p_mana.category = GameEnums.ItemCategory.CONSUMABLE
+	p_mana.max_stack = 20
+	p_mana.restore_mana = 45.0
+	_register(p_mana)
+
+	# --- Materiales ---
+	var shard: ItemData = ItemData.new()
+	shard.id = "glorp_shard"
+	shard.display_name = "Esquirla de Glorp"
+	shard.description = "Fragmento cristalino usado para trueques bizarros."
+	shard.icon_id = "shard"
+	shard.category = GameEnums.ItemCategory.MATERIAL
+	shard.max_stack = 99
+	_register(shard)
+
+
+static func get_item_data(id: String) -> ItemData:
+	_ensure_initialized()
+	var val: Variant = _items.get(id, null)
+	if val == null:
+		return null
+	return val as ItemData
+
+
+static func get_all_items() -> Array[ItemData]:
+	_ensure_initialized()
+	var list: Array[ItemData] = []
+	for key: Variant in _items.keys():
+		list.append(_items[key] as ItemData)
+	return list
+
+
+static func get_equippable_pool() -> Array[ItemData]:
+	_ensure_initialized()
+	var list: Array[ItemData] = []
+	for key: Variant in _items.keys():
+		var item: ItemData = _items[key] as ItemData
+		if (
+			item.category == GameEnums.ItemCategory.WEAPON
+			or item.category == GameEnums.ItemCategory.ARMOR
+			or item.category == GameEnums.ItemCategory.ACCESSORY
+		):
+			list.append(item)
+	return list
+
+
+static func get_unique_templates() -> Array[Dictionary]:
+	var templates: Array[Dictionary] = []
+
+	var b1: StatBlock = StatBlock.new()
+	b1.strength = 5
+	b1.dark_magic = 4
+	b1.flat_physical_damage = 14.0
+	b1.flat_dark_damage = 8.0
+	b1.life_leech_bonus = 0.06
+	b1.crit_chance_bonus = 0.08
+	b1.flat_hp = 40.0
+	templates.append({
+		"base_id": "greatsword_2h",
+		"affinity_tree": "orc",
+		"display_name": "Espina de Petrichor",
+		"unique_effect_text": "Drena savia oscura con cada tajo devastador.",
+		"bonuses": b1,
+	})
+
+	var b2: StatBlock = StatBlock.new()
+	b2.bizarre_tech = 6
+	b2.intelligence = 3
+	b2.flat_tech_damage = 12.0
+	b2.tech_proc_bonus = 0.20
+	b2.cooldown_reduction_bonus = 0.12
+	b2.attack_speed_bonus = 0.12
+	templates.append({
+		"base_id": "ukulele_relic",
+		"affinity_tree": "engineer",
+		"display_name": "Lente de la Bobina Rota",
+		"unique_effect_text": "Refracta energía en arcos Tesla de alta frecuencia.",
+		"bonuses": b2,
+	})
+
+	var b3: StatBlock = StatBlock.new()
+	b3.white_magic = 5
+	b3.dark_magic = 5
+	b3.flat_hp = 50.0
+	b3.flat_mana = 35.0
+	b3.flat_armor = 18.0
+	b3.res_white = 0.12
+	b3.res_dark = 0.12
+	templates.append({
+		"base_id": "petrichor_helm",
+		"affinity_tree": "cleric",
+		"display_name": "Corona del Alba Sombría",
+		"unique_effect_text": "Armoniza Luz Blanca y Vacío Oscuro en un solo halo.",
+		"bonuses": b3,
+	})
+
+	var b4: StatBlock = StatBlock.new()
+	b4.intelligence = 4
+	b4.white_magic = 4
+	b4.dark_magic = 4
+	b4.bizarre_tech = 4
+	b4.res_physical = 0.10
+	b4.res_white = 0.10
+	b4.res_dark = 0.10
+	b4.res_tech = 0.10
+	templates.append({
+		"base_id": "prism_amulet",
+		"affinity_tree": "mage",
+		"display_name": "Corazón del Arconte",
+		"unique_effect_text": "Amplifica simultáneamente las tres escuelas arcanas.",
+		"bonuses": b4,
+	})
+
+	var b5: StatBlock = StatBlock.new()
+	b5.dexterity = 6
+	b5.dark_magic = 5
+	b5.flat_dark_damage = 10.0
+	b5.attack_speed_bonus = 0.25
+	b5.crit_chance_bonus = 0.14
+	b5.cooldown_reduction_bonus = 0.10
+	b5.move_speed_bonus = 16.0
+	templates.append({
+		"base_id": "void_dagger_1h",
+		"affinity_tree": "ninja",
+		"display_name": "Aguja Crono-Viscosa",
+		"unique_effect_text": "Corta entre instantes; ráfagas letales.",
+		"bonuses": b5,
+	})
+
+	var b6: StatBlock = StatBlock.new()
+	b6.bizarre_tech = 6
+	b6.dexterity = 3
+	b6.flat_tech_damage = 16.0
+	b6.tech_proc_bonus = 0.18
+	b6.crit_chance_bonus = 0.10
+	b6.attack_speed_bonus = 0.14
+	templates.append({
+		"base_id": "scrap_shotgun_2h",
+		"affinity_tree": "engineer",
+		"display_name": "Escopeta del Artífice Loco",
+		"unique_effect_text": "Escupe descargas caóticas que sobrecargan bobinas cercanas.",
+		"bonuses": b6,
+	})
+
+	var b7: StatBlock = StatBlock.new()
+	b7.strength = 7
+	b7.vitality = 4
+	b7.flat_physical_damage = 18.0
+	b7.life_leech_bonus = 0.08
+	b7.flat_hp = 55.0
+	b7.crit_chance_bonus = 0.07
+	templates.append({
+		"base_id": "war_axe_orc_2h",
+		"affinity_tree": "orc",
+		"display_name": "Hacha del Caudillo Carmesí",
+		"unique_effect_text": "Cada herida aviva una furia imparable y sangrienta.",
+		"bonuses": b7,
+	})
+
+	var b8: StatBlock = StatBlock.new()
+	b8.dexterity = 7
+	b8.dark_magic = 4
+	b8.flat_physical_damage = 10.0
+	b8.flat_dark_damage = 9.0
+	b8.attack_speed_bonus = 0.24
+	b8.crit_chance_bonus = 0.15
+	b8.move_speed_bonus = 14.0
+	templates.append({
+		"base_id": "shuriken_pouch_1h",
+		"affinity_tree": "ninja",
+		"display_name": "Shuriken del Vacío Eterno",
+		"unique_effect_text": "Las estrellas retornan del eco abisal para volver a cortar.",
+		"bonuses": b8,
+	})
+
+	var b9: StatBlock = StatBlock.new()
+	b9.intelligence = 7
+	b9.white_magic = 6
+	b9.flat_white_damage = 16.0
+	b9.flat_mana = 45.0
+	b9.cooldown_reduction_bonus = 0.14
+	b9.res_white = 0.12
+	templates.append({
+		"base_id": "arcane_staff_2h",
+		"affinity_tree": "mage",
+		"display_name": "Báculo del Horizonte Helado",
+		"unique_effect_text": "Proyecta estrellas cristalinas que congelan el aire.",
+		"bonuses": b9,
+	})
+
+	var b10: StatBlock = StatBlock.new()
+	b10.dark_magic = 7
+	b10.strength = 3
+	b10.flat_dark_damage = 16.0
+	b10.life_leech_bonus = 0.09
+	b10.crit_chance_bonus = 0.10
+	b10.res_dark = 0.12
+	templates.append({
+		"base_id": "grim_scythe_2h",
+		"affinity_tree": "warlock",
+		"display_name": "Guadaña de las Cien Almas",
+		"unique_effect_text": "Un coro espectral devora la esencia vital en cada impacto.",
+		"bonuses": b10,
+	})
+
+	var b11: StatBlock = StatBlock.new()
+	b11.white_magic = 7
+	b11.vitality = 5
+	b11.flat_white_damage = 14.0
+	b11.flat_hp = 60.0
+	b11.flat_armor = 16.0
+	b11.res_dark = 0.16
+	templates.append({
+		"base_id": "dawn_censer_2h",
+		"affinity_tree": "cleric",
+		"display_name": "Incensario de la Catedral Rota",
+		"unique_effect_text": "Consagra el suelo con ondas de luz solar inextinguible.",
+		"bonuses": b11,
+	})
+
+	var b12: StatBlock = StatBlock.new()
+	b12.bizarre_tech = 6
+	b12.dexterity = 5
+	b12.flat_tech_damage = 14.0
+	b12.tech_proc_bonus = 0.18
+	b12.attack_speed_bonus = 0.20
+	b12.move_speed_bonus = 12.0
+	templates.append({
+		"base_id": "saw_boomerang_1h",
+		"affinity_tree": "engineer",
+		"display_name": "Búmeran de Plasma Nervioso",
+		"unique_effect_text": "Vibra de ansiedad electromagnética antes de rebanar.",
+		"bonuses": b12,
+	})
+
+	return templates

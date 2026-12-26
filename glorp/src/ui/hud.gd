@@ -1,0 +1,1155 @@
+class_name HUD
+extends CanvasLayer
+
+const BELT_COUNT: int = 4
+const SKILL_COUNT: int = 5
+const MAX_TOASTS: int = 3
+const SKILL_SLOT_KEYS: Array[String] = ["Clic", "Shift", "Der.", "Q", "R"]
+const SLOT_SIZE: float = 26.0
+const BELT_SIZE: float = 20.0
+const CONSOLE_POS: Vector2 = Vector2(120.0, 302.0)
+const PANEL_TOP: float = 30.0
+const PANEL_BOTTOM: float = 303.0
+
+var inventory_panel: InventoryPanel
+var character_panel: CharacterPanel
+var skill_tree_panel: SkillTreePanel
+var minimap_overlay: MinimapOverlay
+var waypoint_modal: WaypointModal
+var shop_panel: ShopPanel
+var trainer_panel: TrainerPanel
+var settings_panel: SettingsPanel
+var item_tooltip: ItemTooltip
+
+var _root: Control
+var _zone_banner: Control
+var _zone_label: Label
+var _zone_sub_label: Label
+var _banner_tween: Tween
+var _level_label: Label
+var _shards_label: Label
+var _stats_badge: Control
+var _top_row: Control
+var _tree_badge: Control
+
+# Boss bar
+var _boss_container: Control
+var _boss_name_label: Label
+var _boss_bar: _LiquidTube
+var _boss_hide_token: int = 0
+
+# Vitals
+var _hp_orb: _VitalOrb
+var _hp_label: Label
+var _shield_label: Label
+var _mana_orb: _VitalOrb
+var _mana_label: Label
+var _xp_bar: _LiquidTube
+
+# Belt & 5 Skill Slots
+var _belt_panels: Array[Panel] = []
+var _belt_icons: Array[TextureRect] = []
+var _belt_counts: Array[Label] = []
+
+var _skill_panels: Array[Panel] = []
+var _skill_icons: Array[TextureRect] = []
+var _skill_key_labels: Array[Label] = []
+var _skill_mana_labels: Array[Label] = []
+var _skill_cd_overlays: Array[ColorRect] = []
+var _skill_cd_labels: Array[Label] = []
+var _skill_cd_remaining: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+var _skill_cd_duration: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
+
+# Skill hover card
+var _skill_tip_panel: PanelContainer
+var _skill_tip_title: Label
+var _skill_tip_body: Label
+
+# Toasts
+var _toast_box: VBoxContainer
+var _active_toasts: Array[Dictionary] = []
+
+# Pause menu
+var _pause_backdrop: ColorRect
+var _pause_panel: PanelContainer
+
+var _cached_hp: float = 100.0
+var _cached_max_hp: float = 100.0
+var _cached_mana: float = 50.0
+var _cached_max_mana: float = 50.0
+var _cached_shield: float = 0.0
+var _cached_level: int = 1
+var _cached_shards: int = 0
+
+
+# Líquido pixelado dentro del bisel que dibuja la consola.
+class _VitalOrb:
+	extends Control
+
+	const R: int = 21
+	var fill_ratio: float = 1.0
+	var shield_ratio: float = 0.0
+	var ramp: Array[Color] = []
+	var phase: float = 0.0
+	var _shown: float = 1.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size = Vector2(44.0, 44.0)
+
+	func _process(delta: float) -> void:
+		phase += delta
+		_shown = lerpf(_shown, clampf(fill_ratio, 0.0, 1.0), clampf(delta * 9.0, 0.0, 1.0))
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := Vector2(22.0, 22.0)
+		var top: float = float(R) - _shown * float(R) * 2.0
+		for x: int in range(-R, R):
+			var fx: float = float(x) + 0.5
+			var hh: float = floorf(sqrt(float(R * R) - fx * fx))
+			var amp: float = 1.4 if _shown > 0.02 and _shown < 0.99 else 0.0
+			var y0: float = roundf(top + sin(phase * 2.4 + float(x) * 0.28) * amp + sin(phase * 1.5 - float(x) * 0.17) * amp * 0.6)
+			y0 = clampf(y0, -hh, hh)
+			if y0 >= hh:
+				continue
+			var span: float = hh - y0
+			draw_rect(Rect2(c.x + float(x), c.y + y0, 1.0, span), ramp[1])
+			var deep: float = clampf(hh - maxf(y0, hh * 0.35), 0.0, span)
+			draw_rect(Rect2(c.x + float(x), c.y + hh - deep, 1.0, deep), ramp[0])
+			draw_rect(Rect2(c.x + float(x), c.y + y0, 1.0, minf(span, 2.0)), ramp[2])
+		# Burbujas
+		for i: int in range(5):
+			var t: float = fposmod(phase * (0.16 + 0.04 * float(i)) + float(i) * 0.29, 1.0)
+			var by: float = lerpf(float(R) - 3.0, top + 3.0, t)
+			var bx: float = -11.0 + float(i) * 5.5 + sin(phase * 2.0 + float(i)) * 1.5
+			if by > top + 2.0 and bx * bx + by * by < float((R - 3) * (R - 3)):
+				draw_rect(Rect2((c + Vector2(bx, by)).round(), Vector2.ONE * (1.0 + float(i % 2))), ramp[2])
+		# Reflejo del vidrio
+		for p: Vector4 in [Vector4(-13, -12, 2, 5), Vector4(-11, -15, 3, 3), Vector4(-8, -17, 4, 2)]:
+			draw_rect(Rect2(c.x + p.x, c.y + p.y, p.z, p.w), Color(1.0, 1.0, 1.0, 0.30))
+		if shield_ratio > 0.005:
+			var a: float = TAU * clampf(shield_ratio, 0.0, 1.0)
+			draw_arc(c, 20.0, -PI * 0.5, -PI * 0.5 + a, 40, Color(0.12, 0.09, 0.02, 0.9), 4.0)
+			draw_arc(c, 20.0, -PI * 0.5, -PI * 0.5 + a, 40, UiTheme.AETHER_GOLD, 2.0)
+
+
+# Tubo de líquido luminoso (experiencia y vida de jefe).
+class _LiquidTube:
+	extends Control
+
+	var ratio: float = 0.0
+	var dark: Color = Color("#0f5e68")
+	var mid: Color = Color("#1fa8a6")
+	var hi: Color = Color("#42f5e6")
+	var ghost: Color = Color(0, 0, 0, 0)
+	var _shown: float = 0.0
+	var _trail: float = 0.0
+	var _t: float = 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func snap() -> void:
+		_shown = ratio
+		_trail = ratio
+
+	func _process(delta: float) -> void:
+		_t += delta
+		_shown = lerpf(_shown, ratio, clampf(delta * 14.0, 0.0, 1.0))
+		_trail = maxf(_shown, _trail - delta * 0.22)
+		queue_redraw()
+
+	func _draw() -> void:
+		var tw: float = roundf(size.x * clampf(_trail, 0.0, 1.0))
+		if ghost.a > 0.0 and tw > 0.0:
+			draw_rect(Rect2(0.0, 0.0, tw, size.y), ghost)
+		var w: float = roundf(size.x * clampf(_shown, 0.0, 1.0))
+		if w <= 0.0:
+			return
+		draw_rect(Rect2(0.0, 0.0, w, size.y), mid)
+		draw_rect(Rect2(0.0, size.y - maxf(1.0, floorf(size.y * 0.35)), w, maxf(1.0, floorf(size.y * 0.35))), dark)
+		draw_rect(Rect2(0.0, 0.0, w, 1.0), hi)
+		var gx: float = fposmod(_t * 60.0, size.x + 160.0)
+		if gx < w:
+			draw_rect(Rect2(roundf(gx), 0.0, minf(8.0, w - gx), size.y), Color(1.0, 1.0, 1.0, 0.22))
+		draw_rect(Rect2(w - 1.0, 0.0, 1.0, size.y), Color(1.0, 1.0, 1.0, 0.75))
+
+
+class _Badge:
+	extends Control
+
+	var _t: float = 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size = Vector2(5.0, 5.0)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(0.0, 0.0, 5.0, 5.0), Color("#0c0a12"))
+		draw_rect(Rect2(1.0, 1.0, 3.0, 3.0), Color("#fff3a8") if fposmod(_t, 1.2) < 0.8 else Color("#e8963b"))
+
+
+func _ready() -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+
+	_build_top_bar()
+	_build_toast_area()
+	_build_bottom_bar()
+	_build_skill_tooltip()
+	_build_overlays_and_modals()
+	_build_pause_menu()
+
+	item_tooltip = ItemTooltip.new()
+	_root.add_child(item_tooltip)
+	inventory_panel.tooltip_ref = item_tooltip
+	for shared: Control in [shop_panel, trainer_panel]:
+		if "tooltip_ref" in shared:
+			shared.set("tooltip_ref", item_tooltip)
+
+	_connect_signals()
+	_sync_from_game_state()
+
+
+func _exit_tree() -> void:
+	_disconnect_signals()
+	if get_tree() != null and get_tree().paused:
+		get_tree().paused = false
+
+
+func _process(delta: float) -> void:
+	if not get_tree().paused:
+		for i: int in range(SKILL_COUNT):
+			if _skill_cd_remaining[i] > 0.0:
+				_skill_cd_remaining[i] = maxf(0.0, _skill_cd_remaining[i] - delta)
+				_refresh_skill_cooldown_visual(i)
+
+	_top_row.visible = not _panel_covers_top_row()
+	_toast_box.position.y = 4.0 if is_modal_open() and not _boss_container.visible else 42.0
+
+	var idx: int = _active_toasts.size() - 1
+	while idx >= 0:
+		var entry: Dictionary = _active_toasts[idx]
+		var life: float = float(entry["life"]) - delta
+		entry["life"] = life
+		var panel: PanelContainer = entry["node"] as PanelContainer
+		if life <= 0.0 or not is_instance_valid(panel):
+			if is_instance_valid(panel):
+				panel.queue_free()
+			_active_toasts.remove_at(idx)
+		else:
+			var total: float = float(entry["total"])
+			var alpha: float = 1.0
+			if life > total - 0.18:
+				alpha = clampf((total - life) / 0.18, 0.0, 1.0)
+			elif life < 0.5:
+				alpha = clampf(life / 0.5, 0.0, 1.0)
+			panel.modulate.a = alpha
+			_active_toasts[idx] = entry
+		idx -= 1
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_mute"):
+		_on_toggle_mute_pressed()
+		get_viewport().set_input_as_handled()
+		return
+
+	if event.is_action_pressed("pause"):
+		_handle_escape()
+		get_viewport().set_input_as_handled()
+		return
+
+	if get_tree().paused:
+		return
+
+	if event.is_action_pressed("toggle_inventory"):
+		toggle_inventory()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("toggle_character"):
+		toggle_character()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("toggle_skills"):
+		toggle_skill_tree()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("toggle_map"):
+		toggle_map()
+		get_viewport().set_input_as_handled()
+
+
+func bind_world(zone: ZoneData, player: Node2D) -> void:
+	if minimap_overlay != null:
+		minimap_overlay.zone_ref = zone
+		minimap_overlay.player_ref = player
+		minimap_overlay.queue_redraw()
+	_boss_container.visible = false
+	_sync_from_game_state()
+
+
+func _panels() -> Array[Control]:
+	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel]
+
+
+# Un panel alto ocupa la franja superior: se oculta para no dejar iconos a medias.
+func _panel_covers_top_row() -> bool:
+	for p: Control in _panels():
+		if p.visible and p.position.y < 30.0 and p.size.x > 390.0:
+			return true
+	return false
+
+
+func is_modal_open() -> bool:
+	for p: Control in _panels():
+		if p != null and p.visible:
+			return true
+	return _pause_backdrop != null and _pause_backdrop.visible
+
+
+func _close_panel(p: Control) -> void:
+	if p == null or not p.visible:
+		return
+	if p.has_method("close_panel"):
+		p.call("close_panel")
+	elif p.has_method("close_modal"):
+		p.call("close_modal")
+	else:
+		p.visible = false
+
+
+func _close_all_panels() -> void:
+	for p: Control in _panels():
+		_close_panel(p)
+	if item_tooltip != null:
+		item_tooltip.hide_tooltip()
+
+
+func _open_panel(p: Control) -> void:
+	if _pause_backdrop.visible:
+		return
+	_close_all_panels()
+	if p.has_method("open_panel"):
+		p.call("open_panel")
+	elif p.has_method("open_modal"):
+		p.call("open_modal")
+	else:
+		if p.has_method("refresh"):
+			p.call("refresh")
+		p.visible = true
+	_place_panel(p)
+	_place_panel.call_deferred(p)
+	if not p.minimum_size_changed.is_connected(_on_panel_resized.bind(p)):
+		p.minimum_size_changed.connect(_on_panel_resized.bind(p), CONNECT_DEFERRED)
+
+
+func _on_panel_resized(p: Control) -> void:
+	if p.visible:
+		_place_panel(p)
+
+
+# Centra el panel en la franja libre entre el borde superior y la consola.
+func _place_panel(p: Control) -> void:
+	if not is_instance_valid(p):
+		return
+	p.reset_size()
+	var sz: Vector2 = p.size
+	p.position = Vector2(
+		roundf((640.0 - sz.x) * 0.5),
+		roundf(maxf(PANEL_TOP - 20.0, minf(PANEL_TOP + (PANEL_BOTTOM - PANEL_TOP - sz.y) * 0.5, PANEL_BOTTOM - sz.y)))
+	)
+
+
+func _toggle_panel(p: Control) -> void:
+	if p.visible:
+		_close_panel(p)
+		item_tooltip.hide_tooltip()
+	else:
+		_open_panel(p)
+
+
+func toggle_inventory() -> void:
+	_toggle_panel(inventory_panel)
+
+
+func toggle_character() -> void:
+	_toggle_panel(character_panel)
+
+
+func toggle_skill_tree() -> void:
+	_toggle_panel(skill_tree_panel)
+
+
+func toggle_map() -> void:
+	if _pause_backdrop.visible:
+		return
+	minimap_overlay.visible = not minimap_overlay.visible
+
+
+func _handle_escape() -> void:
+	if settings_panel.visible:
+		settings_panel.close_panel()
+		return
+	for p: Control in _panels():
+		if p.visible:
+			_close_all_panels()
+			return
+	_set_paused(not _pause_backdrop.visible)
+
+
+func _set_paused(paused: bool) -> void:
+	if paused:
+		_close_all_panels()
+	elif settings_panel.visible:
+		settings_panel.close_panel()
+	_pause_backdrop.visible = paused
+	_pause_panel.visible = paused
+	item_tooltip.hide_tooltip()
+	_hide_skill_tooltip()
+	get_tree().paused = paused
+
+
+func _open_settings() -> void:
+	_pause_panel.visible = false
+	settings_panel.open_panel()
+	settings_panel.reset_size()
+	settings_panel.position = ((Vector2(640.0, 360.0) - settings_panel.get_combined_minimum_size()) * 0.5).round()
+
+
+func _outlined(font_size: int, color: Color, text: String = "") -> Label:
+	var lbl := Label.new()
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.05, 0.95))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return lbl
+
+
+func _place(node: Control, parent: Control, r: Rect2) -> void:
+	parent.add_child(node)
+	node.position = r.position
+	node.size = r.size
+	# El mínimo de una etiqueta se recalcula tarde: se reafirma el tamaño al final del cuadro
+	node.set_deferred("size", r.size)
+
+
+func _art(tex: Texture2D, parent: Control, pos: Vector2) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(t)
+	t.position = pos
+	return t
+
+
+func _build_top_bar() -> void:
+	_top_row = Control.new()
+	_top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_top_row)
+
+	# Nivel (medallón) y esquirlas
+	_art(UiArt.medallion(), _top_row, Vector2(5.0, 4.0))
+	_level_label = _outlined(10, UiTheme.BRASS_BRIGHT, "1")
+	_place(_level_label, _top_row, Rect2(5.0, 4.0, 30.0, 29.0))
+	_art(UiArt.glyph("gem", Color("#2fd4c8"), Color("#e2fffb")), _top_row, Vector2(39.0, 14.0))
+	_shards_label = _outlined(10, Color("#D8FFFA"), "0")
+	_shards_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_place(_shards_label, _top_row, Rect2(54.0, 12.0, 60.0, 14.0))
+
+	# Barra de jefe
+	_boss_container = Control.new()
+	_boss_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_container.visible = false
+	_root.add_child(_boss_container)
+	_boss_container.position = Vector2(170.0, 3.0)
+	_art(UiArt.boss_frame(), _boss_container, Vector2.ZERO)
+	_boss_bar = _LiquidTube.new()
+	_boss_bar.dark = Color("#7a1428")
+	_boss_bar.mid = Color("#c22a40")
+	_boss_bar.hi = Color("#ff7484")
+	_boss_bar.ghost = Color("#e8b45a")
+	_place(_boss_bar, _boss_container, UiArt.BOSS_BAR_RECT)
+	_boss_name_label = _outlined(10, Color("#FFE3C2"))
+	_place(_boss_name_label, _boss_container, Rect2(30.0, -2.0, 240.0, 15.0))
+
+	# Botones de icono
+	var tr_box := HBoxContainer.new()
+	tr_box.add_theme_constant_override("separation", 3)
+	_top_row.add_child(tr_box)
+	tr_box.position = Vector2(515.0, 5.0)
+
+	tr_box.add_child(_make_icon_btn("bag", "I", "Inventario", toggle_inventory))
+	var stats_btn: Button = _make_icon_btn("stats", "C", "Estadísticas", toggle_character)
+	_stats_badge = _attach_badge(stats_btn)
+	tr_box.add_child(stats_btn)
+	var tree_btn: Button = _make_icon_btn("tree", "T", "Habilidades", toggle_skill_tree)
+	_tree_badge = _attach_badge(tree_btn)
+	tr_box.add_child(tree_btn)
+	tr_box.add_child(_make_icon_btn("map", "Tab", "Mapa", toggle_map))
+	tr_box.add_child(_make_icon_btn("menu", "Esc", "Pausa", func() -> void: _set_paused(not _pause_backdrop.visible)))
+
+	# Cartel de zona: aparece al entrar y se desvanece
+	_zone_banner = Control.new()
+	_zone_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zone_banner.modulate.a = 0.0
+	_root.add_child(_zone_banner)
+	_zone_banner.position = Vector2(140.0, 84.0)
+	_zone_label = _outlined(20, UiTheme.BRASS_BRIGHT)
+	_zone_label.add_theme_constant_override("outline_size", 6)
+	_place(_zone_label, _zone_banner, Rect2(0.0, 0.0, 360.0, 28.0))
+	_art(UiArt.flourish(), _zone_banner, Vector2(80.0, 29.0))
+	_zone_sub_label = _outlined(9, UiTheme.TEXT_PARCHMENT)
+	_place(_zone_sub_label, _zone_banner, Rect2(0.0, 43.0, 360.0, 14.0))
+
+
+func _show_zone_banner(title: String, sub: String) -> void:
+	_zone_label.text = title
+	_zone_sub_label.text = sub
+	if _banner_tween != null:
+		_banner_tween.kill()
+	_zone_banner.modulate.a = 0.0
+	_banner_tween = create_tween()
+	_banner_tween.tween_property(_zone_banner, "modulate:a", 1.0, 0.45)
+	_banner_tween.tween_interval(1.9)
+	_banner_tween.tween_property(_zone_banner, "modulate:a", 0.0, 0.8)
+
+
+func _build_toast_area() -> void:
+	_toast_box = VBoxContainer.new()
+	_toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_box.z_index = 95
+	_toast_box.position = Vector2(180.0, 42.0)
+	_toast_box.custom_minimum_size = Vector2(280.0, 0.0)
+	_toast_box.add_theme_constant_override("separation", 2)
+	_root.add_child(_toast_box)
+
+
+func _build_bottom_bar() -> void:
+	var console := Control.new()
+	console.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(console, _root, Rect2(CONSOLE_POS, Vector2(UiArt.CONSOLE_SIZE)))
+
+	# Los orbes van debajo del arte para que garras y conductos los abracen
+	_hp_orb = _VitalOrb.new()
+	_hp_orb.ramp = [Color("#6e1022"), Color("#b3203a"), Color("#ff7081")]
+	_mana_orb = _VitalOrb.new()
+	_mana_orb.ramp = [Color("#123a86"), Color("#2163cf"), Color("#7cc4ff")]
+	_art(UiArt.console(), console, Vector2.ZERO)
+	_place(_hp_orb, console, Rect2(UiArt.ORB_L - Vector2(22.0, 22.0), Vector2(44.0, 44.0)))
+	_place(_mana_orb, console, Rect2(UiArt.ORB_R - Vector2(22.0, 22.0), Vector2(44.0, 44.0)))
+	_art(UiArt.console_claws(), console, Vector2.ZERO)
+
+	var eye := EyeWidget.new()
+	eye.radius = 5.0
+	_place(eye, console, Rect2(194.0, 5.0, 12.0, 12.0))
+
+	_hp_label = _outlined(9, Color.WHITE)
+	_place(_hp_label, console, Rect2(UiArt.ORB_L - Vector2(30.0, 8.0), Vector2(60.0, 16.0)))
+	_shield_label = _outlined(8, UiTheme.AETHER_GOLD)
+	_place(_shield_label, console, Rect2(UiArt.ORB_L + Vector2(-30.0, 4.0), Vector2(60.0, 13.0)))
+	_mana_label = _outlined(9, Color.WHITE)
+	_place(_mana_label, console, Rect2(UiArt.ORB_R - Vector2(30.0, 8.0), Vector2(60.0, 16.0)))
+
+	_xp_bar = _LiquidTube.new()
+	_place(_xp_bar, console, UiArt.XP_RECT)
+
+	var x: float = 87.0
+	for i: int in range(BELT_COUNT):
+		_build_belt_slot(console, i, Vector2(x, 22.0))
+		x += BELT_SIZE + 2.0
+	x = 177.0
+	for i: int in range(SKILL_COUNT):
+		_build_skill_slot(console, i, Vector2(x, 19.0))
+		x += SLOT_SIZE + 2.0
+
+
+func _make_slot(parent: Control, r: Rect2, inset: float) -> Array:
+	var panel := Panel.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_place(panel, parent, r)
+	var icon := TextureRect.new()
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_place(icon, panel, Rect2(inset, inset, r.size.x - inset * 2.0, r.size.y - inset * 2.0))
+	return [panel, icon]
+
+
+func _build_belt_slot(parent: Control, i: int, pos: Vector2) -> void:
+	var made: Array = _make_slot(parent, Rect2(pos, Vector2(BELT_SIZE, BELT_SIZE)), 2.0)
+	var bpanel: Panel = made[0]
+	var hk: Label = _outlined(7, UiTheme.TEXT_MUTED, str(i + 1))
+	_place(hk, bpanel, Rect2(-1.0, -3.0, 8.0, 10.0))
+	var cnt: Label = _outlined(8, UiTheme.TEXT_PARCHMENT)
+	cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(cnt, bpanel, Rect2(4.0, 10.0, 16.0, 11.0))
+	bpanel.gui_input.connect(_on_belt_input.bind(i))
+	bpanel.mouse_entered.connect(_on_belt_hover.bind(i))
+	bpanel.mouse_exited.connect(_hide_item_tooltip)
+	_belt_panels.append(bpanel)
+	_belt_icons.append(made[1])
+	_belt_counts.append(cnt)
+
+
+func _build_skill_slot(parent: Control, i: int, pos: Vector2) -> void:
+	var made: Array = _make_slot(parent, Rect2(pos, Vector2(SLOT_SIZE, SLOT_SIZE)), 3.0)
+	var spanel: Panel = made[0]
+
+	var cd_overlay := ColorRect.new()
+	cd_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cd_overlay.color = Color(0.02, 0.02, 0.04, 0.78)
+	cd_overlay.visible = false
+	spanel.add_child(cd_overlay)
+
+	var key_lbl: Label = _outlined(7, UiTheme.BRASS_BRIGHT, SKILL_SLOT_KEYS[i])
+	key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_place(key_lbl, spanel, Rect2(2.0, -1.0, SLOT_SIZE, 10.0))
+	var mana_lbl: Label = _outlined(7, UiTheme.ARCANE_BLUE)
+	mana_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(mana_lbl, spanel, Rect2(6.0, 17.0, 19.0, 10.0))
+	var cd_lbl: Label = _outlined(10, Color.WHITE)
+	cd_lbl.visible = false
+	_place(cd_lbl, spanel, Rect2(0.0, 1.0, SLOT_SIZE, SLOT_SIZE))
+
+	spanel.gui_input.connect(_on_skill_slot_input.bind(i))
+	spanel.mouse_entered.connect(_on_skill_hover.bind(i))
+	spanel.mouse_exited.connect(_hide_skill_tooltip)
+
+	_skill_panels.append(spanel)
+	_skill_icons.append(made[1])
+	_skill_key_labels.append(key_lbl)
+	_skill_mana_labels.append(mana_lbl)
+	_skill_cd_overlays.append(cd_overlay)
+	_skill_cd_labels.append(cd_lbl)
+
+
+func _build_skill_tooltip() -> void:
+	_skill_tip_panel = PanelContainer.new()
+	_skill_tip_panel.visible = false
+	_skill_tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skill_tip_panel.z_index = 90
+	_skill_tip_panel.add_theme_stylebox_override(
+		"panel",
+		UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, Color(0.042, 0.050, 0.080, 0.97), 6, 4)
+	)
+	_root.add_child(_skill_tip_panel)
+
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 1)
+	_skill_tip_panel.add_child(box)
+
+	_skill_tip_title = Label.new()
+	_skill_tip_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skill_tip_title.add_theme_font_size_override("font_size", 9)
+	_skill_tip_title.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT)
+	box.add_child(_skill_tip_title)
+
+	_skill_tip_body = Label.new()
+	_skill_tip_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skill_tip_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_skill_tip_body.custom_minimum_size = Vector2(166.0, 0.0)
+	_skill_tip_body.add_theme_font_size_override("font_size", 8)
+	_skill_tip_body.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
+	box.add_child(_skill_tip_body)
+
+
+func _build_overlays_and_modals() -> void:
+	minimap_overlay = MinimapOverlay.new()
+	minimap_overlay.visible = false
+	_root.add_child(minimap_overlay)
+	minimap_overlay.position = Vector2(634.0 - MinimapOverlay.MAP_WIDTH, 38.0)
+
+	inventory_panel = InventoryPanel.new()
+	character_panel = CharacterPanel.new()
+	skill_tree_panel = SkillTreePanel.new()
+	waypoint_modal = WaypointModal.new()
+	shop_panel = ShopPanel.new()
+	trainer_panel = TrainerPanel.new()
+	for p: Control in _panels():
+		p.visible = false
+		_root.add_child(p)
+
+
+func _build_pause_menu() -> void:
+	_pause_backdrop = ColorRect.new()
+	_pause_backdrop.visible = false
+	_pause_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_backdrop.color = Color(0.015, 0.018, 0.034, 0.72)
+	_pause_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_pause_backdrop)
+
+	_pause_panel = PanelContainer.new()
+	_pause_panel.visible = false
+	_pause_panel.custom_minimum_size = Vector2(184.0, 0.0)
+	_pause_panel.add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, UiTheme.PANEL_BG, 18, 12))
+	UiTheme.attach_corner_rivets(_pause_panel)
+	_root.add_child(_pause_panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_pause_panel.add_child(box)
+
+	var title: Label = UiTheme.make_title("Pausa", 15)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	box.add_child(UiTheme.make_divider())
+
+	box.add_child(_make_pause_btn("Reanudar", true, func() -> void: _set_paused(false)))
+	box.add_child(_make_pause_btn("Ajustes", false, _open_settings))
+	box.add_child(_make_pause_btn("Volver al inicio", false, _on_return_to_title))
+	box.add_child(_make_pause_btn("Salir", false, func() -> void: get_tree().quit()))
+	_pause_panel.position = Vector2(228.0, roundf((360.0 - _pause_panel.get_combined_minimum_size().y) * 0.5))
+
+	settings_panel = SettingsPanel.new()
+	_root.add_child(settings_panel)
+	settings_panel.closed.connect(func() -> void: _pause_panel.visible = _pause_backdrop.visible)
+
+
+func _make_pause_btn(text: String, primary: bool, callback: Callable) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.custom_minimum_size = Vector2(0.0, 23.0)
+	btn.add_theme_font_size_override("font_size", 11)
+	UiTheme.style_button(btn, UiTheme.BRASS_BRIGHT if primary else UiTheme.BRASS_BORDER, primary, 6, 2)
+	btn.pressed.connect(func() -> void:
+		SoundManager.play_sfx("ui_click")
+		callback.call()
+	)
+	return btn
+
+
+func _connect_signals() -> void:
+	if not EventBus.player_vitals_changed.is_connected(_on_vitals_changed):
+		EventBus.player_vitals_changed.connect(_on_vitals_changed)
+	if not EventBus.player_level_changed.is_connected(_on_level_changed):
+		EventBus.player_level_changed.connect(_on_level_changed)
+	if not EventBus.shards_changed.is_connected(_on_shards_changed):
+		EventBus.shards_changed.connect(_on_shards_changed)
+	if not EventBus.inventory_changed.is_connected(_refresh_belt):
+		EventBus.inventory_changed.connect(_refresh_belt)
+	if not EventBus.equipment_changed.is_connected(_refresh_skills):
+		EventBus.equipment_changed.connect(_refresh_skills)
+	if not EventBus.player_stats_changed.is_connected(_refresh_skills):
+		EventBus.player_stats_changed.connect(_refresh_skills)
+	if not EventBus.skill_tree_changed.is_connected(_on_skill_tree_changed):
+		EventBus.skill_tree_changed.connect(_on_skill_tree_changed)
+	if not EventBus.skill_slots_changed.is_connected(_refresh_skills):
+		EventBus.skill_slots_changed.connect(_refresh_skills)
+	if not EventBus.zone_changed.is_connected(_on_zone_changed):
+		EventBus.zone_changed.connect(_on_zone_changed)
+	if not EventBus.waypoint_modal_requested.is_connected(_on_waypoint_requested):
+		EventBus.waypoint_modal_requested.connect(_on_waypoint_requested)
+	if not EventBus.shop_requested.is_connected(_on_shop_requested):
+		EventBus.shop_requested.connect(_on_shop_requested)
+	if not EventBus.trainer_requested.is_connected(_on_trainer_requested):
+		EventBus.trainer_requested.connect(_on_trainer_requested)
+	if not EventBus.boss_spawned.is_connected(_on_boss_spawned):
+		EventBus.boss_spawned.connect(_on_boss_spawned)
+	if not EventBus.boss_hp_changed.is_connected(_on_boss_hp_changed):
+		EventBus.boss_hp_changed.connect(_on_boss_hp_changed)
+	if not EventBus.boss_defeated.is_connected(_on_boss_defeated):
+		EventBus.boss_defeated.connect(_on_boss_defeated)
+	if not EventBus.toast_message.is_connected(_on_toast_message):
+		EventBus.toast_message.connect(_on_toast_message)
+	if not EventBus.skill_cooldown_updated.is_connected(_on_skill_cooldown_updated):
+		EventBus.skill_cooldown_updated.connect(_on_skill_cooldown_updated)
+
+
+func _disconnect_signals() -> void:
+	if EventBus.player_vitals_changed.is_connected(_on_vitals_changed):
+		EventBus.player_vitals_changed.disconnect(_on_vitals_changed)
+	if EventBus.player_level_changed.is_connected(_on_level_changed):
+		EventBus.player_level_changed.disconnect(_on_level_changed)
+	if EventBus.shards_changed.is_connected(_on_shards_changed):
+		EventBus.shards_changed.disconnect(_on_shards_changed)
+	if EventBus.inventory_changed.is_connected(_refresh_belt):
+		EventBus.inventory_changed.disconnect(_refresh_belt)
+	if EventBus.equipment_changed.is_connected(_refresh_skills):
+		EventBus.equipment_changed.disconnect(_refresh_skills)
+	if EventBus.player_stats_changed.is_connected(_refresh_skills):
+		EventBus.player_stats_changed.disconnect(_refresh_skills)
+	if EventBus.skill_tree_changed.is_connected(_on_skill_tree_changed):
+		EventBus.skill_tree_changed.disconnect(_on_skill_tree_changed)
+	if EventBus.skill_slots_changed.is_connected(_refresh_skills):
+		EventBus.skill_slots_changed.disconnect(_refresh_skills)
+	if EventBus.zone_changed.is_connected(_on_zone_changed):
+		EventBus.zone_changed.disconnect(_on_zone_changed)
+	if EventBus.waypoint_modal_requested.is_connected(_on_waypoint_requested):
+		EventBus.waypoint_modal_requested.disconnect(_on_waypoint_requested)
+	if EventBus.shop_requested.is_connected(_on_shop_requested):
+		EventBus.shop_requested.disconnect(_on_shop_requested)
+	if EventBus.trainer_requested.is_connected(_on_trainer_requested):
+		EventBus.trainer_requested.disconnect(_on_trainer_requested)
+	if EventBus.boss_spawned.is_connected(_on_boss_spawned):
+		EventBus.boss_spawned.disconnect(_on_boss_spawned)
+	if EventBus.boss_hp_changed.is_connected(_on_boss_hp_changed):
+		EventBus.boss_hp_changed.disconnect(_on_boss_hp_changed)
+	if EventBus.boss_defeated.is_connected(_on_boss_defeated):
+		EventBus.boss_defeated.disconnect(_on_boss_defeated)
+	if EventBus.toast_message.is_connected(_on_toast_message):
+		EventBus.toast_message.disconnect(_on_toast_message)
+	if EventBus.skill_cooldown_updated.is_connected(_on_skill_cooldown_updated):
+		EventBus.skill_cooldown_updated.disconnect(_on_skill_cooldown_updated)
+
+
+func _sync_from_game_state() -> void:
+	_on_shards_changed(GameState.shards)
+	_on_level_changed(GameState.level, GameState.xp, GameState.xp_to_next, GameState.unspent_attr_points)
+	if GameState.computed_stats != null:
+		var cs: ComputedStats = GameState.computed_stats
+		_on_vitals_changed(GameState.current_hp, cs.max_hp, GameState.current_mana, cs.max_mana, GameState.current_shield)
+	_refresh_belt()
+	_refresh_skills()
+
+
+func _refresh_badges() -> void:
+	_stats_badge.visible = GameState.unspent_attr_points > 0
+	var n: int = GameState.unspent_attr_points
+	(_stats_badge.get_parent() as Button).tooltip_text = "Estadísticas [C]" + ("\n%d puntos sin gastar: habla con Orvelia en el Bastión" % n if n > 0 else "")
+	var sp: int = GameState.skill_tree.unspent_skill_points if GameState.skill_tree != null else 0
+	_tree_badge.visible = sp > 0
+	(_tree_badge.get_parent() as Button).tooltip_text = "Habilidades [T]" + ("\n%d puntos sin gastar" % sp if sp > 0 else "")
+
+
+func _on_vitals_changed(hp: float, max_hp: float, mana: float, max_mana: float, shield: float) -> void:
+	var mhp: float = maxf(1.0, max_hp)
+	var mmp: float = maxf(1.0, max_mana)
+	_hp_orb.fill_ratio = maxf(0.0, hp) / mhp
+	_hp_orb.shield_ratio = maxf(0.0, shield) / mhp
+	_hp_label.text = "%d/%d" % [int(round(maxf(0.0, hp))), int(round(mhp))]
+	_shield_label.text = "+%d" % int(round(shield))
+	_shield_label.visible = shield > 0.5
+	_mana_orb.fill_ratio = maxf(0.0, mana) / mmp
+	_mana_label.text = "%d/%d" % [int(round(maxf(0.0, mana))), int(round(mmp))]
+
+
+func _on_level_changed(level: int, xp: int, xp_to_next: int, _unspent: int) -> void:
+	_level_label.text = str(level)
+	_xp_bar.ratio = clampf(float(xp) / maxf(1.0, float(xp_to_next)), 0.0, 1.0)
+	_refresh_badges()
+
+
+func _on_skill_tree_changed() -> void:
+	_refresh_badges()
+	_refresh_skills()
+
+
+func _on_shards_changed(shards: int) -> void:
+	_shards_label.text = str(shards)
+
+
+func _on_zone_changed(_zone_id: String, zname: String) -> void:
+	_close_all_panels()
+	var sub: String = ""
+	if minimap_overlay.zone_ref != null:
+		sub = minimap_overlay.zone_ref.subtitle
+	_show_zone_banner(zname, sub)
+
+
+func _on_waypoint_requested() -> void:
+	_open_panel(waypoint_modal)
+
+
+func _on_shop_requested() -> void:
+	_open_panel(shop_panel)
+
+
+func _on_trainer_requested() -> void:
+	_open_panel(trainer_panel)
+
+
+func _on_boss_spawned(boss_name: String, _subtitle: String, hp: float, max_hp: float) -> void:
+	if _banner_tween != null:
+		_banner_tween.kill()
+	_zone_banner.modulate.a = 0.0
+	_boss_hide_token += 1
+	_boss_name_label.text = boss_name
+	_on_boss_hp_changed(hp, max_hp)
+	_boss_bar.snap()
+	_boss_container.visible = true
+
+
+func _on_boss_hp_changed(hp: float, max_hp: float) -> void:
+	_boss_bar.ratio = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
+
+
+func _on_boss_defeated(boss_name: String) -> void:
+	_boss_bar.ratio = 0.0
+	_on_toast_message("¡%s derrotado!" % boss_name, UiTheme.AETHER_GOLD)
+	_boss_hide_token += 1
+	var my_token: int = _boss_hide_token
+	get_tree().create_timer(1.8, false).timeout.connect(func() -> void:
+		if is_inside_tree() and my_token == _boss_hide_token:
+			_boss_container.visible = false
+	)
+
+
+func _on_toast_message(text: String, color: Color) -> void:
+	if _active_toasts.size() >= MAX_TOASTS:
+		var oldest: Dictionary = _active_toasts[0]
+		var old_panel: PanelContainer = oldest["node"] as PanelContainer
+		if is_instance_valid(old_panel):
+			old_panel.queue_free()
+		_active_toasts.remove_at(0)
+
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var border_col := Color(color.r, color.g, color.b, 0.85)
+	pill.add_theme_stylebox_override("panel", UiTheme.make_sub_panel(border_col, Color(0.044, 0.052, 0.084, 0.94), 6, 3))
+
+	var lbl := Label.new()
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 8)
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	lbl.add_theme_constant_override("shadow_offset_x", 1)
+	lbl.add_theme_constant_override("shadow_offset_y", 1)
+	pill.add_child(lbl)
+
+	_toast_box.add_child(pill)
+	_active_toasts.append({"node": pill, "life": 2.4, "total": 2.4})
+
+
+func _on_skill_cooldown_updated(slot_index: int, remaining: float, duration: float) -> void:
+	if slot_index < 0 or slot_index >= SKILL_COUNT:
+		return
+	_skill_cd_remaining[slot_index] = maxf(0.0, remaining)
+	_skill_cd_duration[slot_index] = maxf(0.01, duration)
+	_refresh_skill_cooldown_visual(slot_index)
+
+
+func _refresh_skill_cooldown_visual(idx: int) -> void:
+	var rem: float = _skill_cd_remaining[idx]
+	var dur: float = maxf(0.01, _skill_cd_duration[idx])
+	var ov: ColorRect = _skill_cd_overlays[idx]
+	var lbl: Label = _skill_cd_labels[idx]
+	if rem > 0.02:
+		var ratio: float = clampf(rem / dur, 0.0, 1.0)
+		var h: float = roundf((SLOT_SIZE - 2.0) * ratio)
+		ov.position = Vector2(1.0, SLOT_SIZE - 1.0 - h)
+		ov.size = Vector2(SLOT_SIZE - 2.0, h)
+		ov.visible = true
+		lbl.text = "%.1f" % rem if rem < 1.0 else "%d" % int(ceil(rem))
+		lbl.visible = true
+	else:
+		ov.visible = false
+		lbl.visible = false
+
+
+func _refresh_belt() -> void:
+	for i: int in range(BELT_COUNT):
+		var item: ItemInstance = _get_inv_item(i)
+		var usable: bool = item != null and item.is_consumable() and item.base_data != null
+		# Solo lo que se puede beber aparece en el cinturón
+		_belt_panels[i].add_theme_stylebox_override("panel", UiTheme.make_slot_style(
+			UiTheme.BRASS_BORDER if usable else Color("#363e53"),
+			Color("#141726") if usable else Color("#0a0b12")
+		))
+		_belt_icons[i].visible = usable
+		_belt_icons[i].texture = PixelArtFactory.get_item_icon(item.base_data.icon_id) if usable else null
+		_belt_counts[i].visible = usable and item.quantity > 1
+		_belt_counts[i].text = str(item.quantity) if usable else ""
+
+
+func _set_skill_slot(i: int, border: Color, icon_id: String, mana: float) -> void:
+	var empty: bool = icon_id == ""
+	_skill_panels[i].add_theme_stylebox_override("panel", UiTheme.make_slot_style(
+		Color("#363e53") if empty else border.lerp(UiTheme.BRASS_BORDER, 0.35),
+		Color("#0a0b12") if empty else Color("#151828")
+	))
+	_skill_icons[i].texture = null if empty else PixelArtFactory.get_skill_icon(icon_id)
+	_skill_key_labels[i].modulate.a = 0.5 if empty else 1.0
+	_skill_mana_labels[i].visible = mana > 0.0
+	_skill_mana_labels[i].text = "%d" % int(round(mana))
+
+
+func _refresh_skills() -> void:
+	var w_col: Color = UiTheme.BRASS_BRIGHT
+	if GameState.equipment != null:
+		var w_item: ItemInstance = GameState.equipment.get_item(GameEnums.EquipSlot.MAIN_HAND)
+		if w_item != null and w_item.base_data != null:
+			w_col = GameEnums.damage_type_color(w_item.base_data.damage_type)
+	_set_skill_slot(0, w_col, "skill_weapon", 0.0)
+	_set_skill_slot(1, UiTheme.BRASS_BRIGHT, "skill_dash", 0.0)
+	var st: SkillTreeState = GameState.skill_tree
+	for i: int in range(2, SKILL_COUNT):
+		var node_id: String = st.get_equipped_skill_id(i - 2) if st != null else ""
+		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(node_id) if node_id != "" else null
+		if node != null:
+			_set_skill_slot(i, GameEnums.damage_type_color(node.damage_type), node.icon_id, node.mana_cost)
+		else:
+			_set_skill_slot(i, Color.BLACK, "", 0.0)
+
+
+func _on_belt_input(event: InputEvent, idx: int) -> void:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
+			var item: ItemInstance = _get_inv_item(idx)
+			if item != null and item.is_consumable() and GameState.has_method("use_consumable_from_inventory"):
+				GameState.use_consumable_from_inventory(idx)
+			if idx >= 0 and idx < _belt_panels.size():
+				_belt_panels[idx].accept_event()
+
+
+func _on_skill_slot_input(event: InputEvent, idx: int) -> void:
+	if idx < 2:
+		return
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			var st: SkillTreeState = GameState.skill_tree
+			var nid: String = st.get_equipped_skill_id(idx - 2) if st != null else ""
+			if nid == "":
+				toggle_skill_tree()
+				if idx >= 0 and idx < _skill_panels.size():
+					_skill_panels[idx].accept_event()
+
+
+func _on_belt_hover(idx: int) -> void:
+	if item_tooltip == null:
+		return
+	var item: ItemInstance = _get_inv_item(idx)
+	if item != null:
+		var bp: Panel = _belt_panels[idx]
+		item_tooltip.show_item(item, bp.global_position + Vector2(12.0, -20.0))
+
+
+func _hide_item_tooltip() -> void:
+	if item_tooltip != null:
+		item_tooltip.hide_tooltip()
+
+
+func _on_skill_hover(idx: int) -> void:
+	if idx < 0 or idx >= SKILL_COUNT:
+		return
+
+	if idx == 0:
+		var wname: String = "Arma equipada"
+		var dt_name: String = "Físico"
+		var dt_col: Color = UiTheme.BRASS_BRIGHT
+		var desc: String = "Ataque básico con el arma equipada. Sostén clic para atacar continuamente."
+		var ws: Dictionary = GameState.equipment.get_weapon_summary() if GameState.equipment != null else {}
+		var style_id: int = int(ws.get("attack_style", 0))
+		var w_item: ItemInstance = null
+		if GameState.equipment != null:
+			if GameState.equipment.slots.has(GameEnums.EquipSlot.MAIN_HAND):
+				w_item = GameState.equipment.slots[GameEnums.EquipSlot.MAIN_HAND] as ItemInstance
+			if w_item == null and GameState.equipment.slots.has(GameEnums.EquipSlot.OFF_HAND):
+				var off_item: ItemInstance = GameState.equipment.slots[GameEnums.EquipSlot.OFF_HAND] as ItemInstance
+				if off_item != null and off_item.base_data != null and off_item.base_data.category == GameEnums.ItemCategory.WEAPON and off_item.base_data.handedness != GameEnums.WeaponHandedness.OFFHAND_ONLY:
+					w_item = off_item
+		if w_item != null and w_item.base_data != null:
+			wname = w_item.display_name
+			dt_name = GameEnums.damage_type_name(w_item.base_data.damage_type)
+			dt_col = GameEnums.damage_type_color(w_item.base_data.damage_type)
+			if not ws.has("attack_style"):
+				style_id = w_item.base_data.attack_style
+		var style_name: String = GameEnums.attack_style_name(style_id)
+		_show_skill_tip(wname, dt_col, "%s · %s\n%s" % [dt_name, style_name, desc], idx)
+	elif idx == 1:
+		_show_skill_tip("Impulso", UiTheme.TESLA_CYAN, "Esquiva veloz con breve invulnerabilidad.", idx)
+	else:
+		var st: SkillTreeState = GameState.skill_tree
+		var nid: String = st.get_equipped_skill_id(idx - 2) if st != null else ""
+		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(nid) if nid != "" else null
+		if node == null:
+			_show_skill_tip("Ranura vacía", UiTheme.TEXT_MUTED, "Asigna una habilidad desde Habilidades [T].", idx)
+		else:
+			var rank: int = st.get_rank(node.id)
+			var dt_col: Color = GameEnums.damage_type_color(node.damage_type)
+			var dt_name: String = GameEnums.damage_type_name(node.damage_type)
+			var cost_txt: String = "Sin coste" if node.mana_cost <= 0.0 else "%d maná" % int(round(node.mana_cost))
+			_show_skill_tip(
+				"%s  %d/%d" % [node.display_name, rank, node.max_rank],
+				dt_col,
+				"%s · %.1f s · %s\n%s" % [dt_name, node.cooldown, cost_txt, node.description],
+				idx
+			)
+
+
+func _show_skill_tip(title_text: String, title_color: Color, body_text: String, idx: int) -> void:
+	_skill_tip_title.text = title_text
+	_skill_tip_title.add_theme_color_override("font_color", title_color)
+	_skill_tip_body.text = body_text
+	_skill_tip_panel.visible = true
+	_skill_tip_panel.reset_size()
+	var sp: Vector2 = _skill_panels[idx].global_position
+	var min_sz: Vector2 = _skill_tip_panel.get_combined_minimum_size()
+	var tx: float = clampf(sp.x - min_sz.x * 0.5 + 14.0, 4.0, 636.0 - min_sz.x)
+	var ty: float = clampf(CONSOLE_POS.y - min_sz.y - 2.0, 4.0, 356.0 - min_sz.y)
+	_skill_tip_panel.position = Vector2(roundf(tx), roundf(ty))
+
+
+func _hide_skill_tooltip() -> void:
+	if _skill_tip_panel != null:
+		_skill_tip_panel.visible = false
+
+
+func _on_return_to_title() -> void:
+	SoundManager.play_sfx("ui_click")
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://src/ui/title_screen.tscn")
+
+
+func _on_toggle_mute_pressed() -> void:
+	var is_muted: bool = SoundManager.toggle_mute()
+	if settings_panel.visible:
+		settings_panel.refresh()
+	SoundManager.play_sfx("ui_click")
+	_on_toast_message(
+		"Sonido silenciado" if is_muted else "Sonido activado",
+		Color("#FF94A0") if is_muted else UiTheme.TESLA_CYAN
+	)
+
+
+func _get_inv_item(idx: int) -> ItemInstance:
+	if GameState.inventory == null:
+		return null
+	if GameState.inventory.has_method("get_item"):
+		return GameState.inventory.get_item(idx) as ItemInstance
+	if "slots" in GameState.inventory and GameState.inventory.slots is Array:
+		var arr: Array = GameState.inventory.slots
+		if idx >= 0 and idx < arr.size():
+			return arr[idx] as ItemInstance
+	return null
+
+
+func _make_icon_btn(glyph_id: String, key: String, tip: String, callback: Callable) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(21.0, 24.0)
+	btn.tooltip_text = "%s [%s]" % [tip, key]
+	UiTheme.style_button(btn, UiTheme.BRASS_BORDER, false, 0, 0)
+	_art(UiArt.glyph(glyph_id), btn, Vector2(3.0, 1.0))
+	var kl: Label = _outlined(6, UiTheme.TEXT_MUTED, key)
+	_place(kl, btn, Rect2(0.0, 15.0, 21.0, 8.0))
+	btn.pressed.connect(func() -> void:
+		SoundManager.play_sfx("ui_click")
+		callback.call()
+	)
+	return btn
+
+
+func _attach_badge(btn: Button) -> Control:
+	var b := _Badge.new()
+	btn.add_child(b)
+	b.position = Vector2(17.0, -2.0)
+	return b

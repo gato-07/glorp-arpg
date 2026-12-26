@@ -1,0 +1,934 @@
+class_name WorldRoot
+extends Node2D
+
+const PLAYER_SCENE: PackedScene = preload("res://src/entities/player.tscn")
+const ENEMY_SCENE: PackedScene = preload("res://src/entities/enemy.tscn")
+const BOSS_SCENE: PackedScene = preload("res://src/entities/boss.tscn")
+const TURRET_SCENE: PackedScene = preload("res://src/entities/turret.tscn")
+const SHADOW_CLONE_SCENE: PackedScene = preload("res://src/entities/shadow_clone.tscn")
+const LOOT_DROP_SCENE: PackedScene = preload("res://src/entities/loot_drop.tscn")
+const HUD_PATH: String = "res://src/ui/hud.tscn"
+
+var current_zone: ZoneData = null
+var zone_cache: Dictionary = {}
+
+var _zone_renderer: ZoneRenderer = null
+var _y_sort_world: Node2D = null
+var _ambient_particles: _AmbientParticles = null
+var _effects_layer: Node2D = null
+var _death_fx: DeathFx = null
+var _player: Player = null
+var _camera: Camera2D = null
+var _hud: CanvasLayer = null
+
+var _dynamic_entities: Array[Node] = []
+var _opened_chests: Dictionary = {}
+var _cached_run_seed: int = -1
+var _defeated_bosses: Dictionary = {}
+var _shake_strength: float = 0.0
+var _last_reveal_tile: Vector2i = Vector2i(-999, -999)
+var _transition_queued: bool = false
+
+
+class _AmbientParticles:
+	extends Node2D
+
+	var _particles: Array[Dictionary] = []
+	var _zone_kind: int = GameEnums.ZoneType.HUB
+	var _center_pos: Vector2 = Vector2.ZERO
+	var _bounds_size: Vector2 = Vector2(520.0, 320.0)
+	var _time: float = 0.0
+
+	func _ready() -> void:
+		z_index = 18
+
+	func set_view(center: Vector2, view_size: Vector2) -> void:
+		_center_pos = center
+		if view_size.x > 16.0 and view_size.y > 16.0:
+			_bounds_size = view_size + Vector2(64.0, 64.0)
+
+	func configure(zone_type: int, view_center: Vector2, view_size: Vector2) -> void:
+		_zone_kind = zone_type
+		set_view(view_center, view_size)
+		_particles.clear()
+		var count: int = 38 if zone_type == GameEnums.ZoneType.HUB else (46 if zone_type == GameEnums.ZoneType.OVERWORLD else (52 if zone_type == GameEnums.ZoneType.ASHEN_FOUNDRY or zone_type == GameEnums.ZoneType.CRYSTAL_GLACIER else 42))
+		var palette: Array[Color] = []
+		match zone_type:
+			GameEnums.ZoneType.HUB:
+				palette = [Color("#FFF3A8"), Color("#FFD966"), Color("#FFEAA0")]
+			GameEnums.ZoneType.OVERWORLD:
+				palette = [Color("#42F5E6"), Color("#7CFF9E"), Color("#FFB84D"), Color("#8EE8D8")]
+			GameEnums.ZoneType.ASHEN_FOUNDRY:
+				palette = [Color("#FF6B2E"), Color("#FFB347"), Color("#FF3D1F"), Color("#8A7C78")]
+			GameEnums.ZoneType.CRYSTAL_GLACIER:
+				palette = [Color("#A6F0FF"), Color("#E8FAFF"), Color("#63C5FF"), Color("#C4B5FD")]
+			_:
+				palette = [Color("#42F5E6"), Color("#AFFFF8"), Color("#B46BFF"), Color("#E28EFF")]
+
+		var half_w: float = _bounds_size.x * 0.5
+		var half_h: float = _bounds_size.y * 0.5
+		for i: int in range(count):
+			var col: Color = palette[i % palette.size()]
+			var vel: Vector2 = Vector2.ZERO
+			var sz: float = 1.2
+			var base_a: float = 0.55
+			var is_spark: bool = false
+			match zone_type:
+				GameEnums.ZoneType.HUB:
+					vel = Vector2(randf_range(-5.0, 5.0), randf_range(-14.0, -6.0))
+					sz = randf_range(1.0, 2.0)
+					base_a = randf_range(0.32, 0.68)
+				GameEnums.ZoneType.OVERWORLD:
+					vel = Vector2(randf_range(6.0, 15.0), randf_range(-8.0, 5.0))
+					sz = randf_range(1.1, 2.1)
+					base_a = randf_range(0.28, 0.62)
+				GameEnums.ZoneType.ASHEN_FOUNDRY:
+					is_spark = (i % 4) != 3
+					vel = Vector2(randf_range(-10.0, 14.0), randf_range(-42.0, -18.0) if is_spark else randf_range(-14.0, -5.0))
+					sz = randf_range(0.9, 1.5) if is_spark else randf_range(1.3, 2.2)
+					base_a = randf_range(0.45, 0.88) if is_spark else randf_range(0.24, 0.48)
+				GameEnums.ZoneType.CRYSTAL_GLACIER:
+					is_spark = (i % 5) == 0
+					vel = Vector2(randf_range(-12.0, -3.0), randf_range(8.0, 22.0))
+					sz = randf_range(1.0, 1.9) if not is_spark else randf_range(1.1, 1.6)
+					base_a = randf_range(0.36, 0.78)
+				_:
+					is_spark = (i % 2) == 0
+					vel = Vector2(randf_range(-12.0, 12.0), randf_range(-34.0, -16.0) if is_spark else randf_range(-20.0, -9.0))
+					sz = randf_range(0.9, 1.5) if is_spark else randf_range(1.2, 2.2)
+					base_a = randf_range(0.42, 0.85)
+			_particles.append({
+				"pos": _center_pos + Vector2(randf_range(-half_w, half_w), randf_range(-half_h, half_h)),
+				"vel": vel,
+				"phase": randf_range(0.0, TAU),
+				"speed": randf_range(1.6, 3.8),
+				"size": sz,
+				"color": col,
+				"alpha": base_a,
+				"spark": is_spark,
+			})
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if _particles.is_empty():
+			return
+		_time += delta
+		var min_x: float = _center_pos.x - _bounds_size.x * 0.5
+		var max_x: float = _center_pos.x + _bounds_size.x * 0.5
+		var min_y: float = _center_pos.y - _bounds_size.y * 0.5
+		var max_y: float = _center_pos.y + _bounds_size.y * 0.5
+		var span_x: float = maxf(1.0, max_x - min_x)
+		var span_y: float = maxf(1.0, max_y - min_y)
+
+		for i: int in range(_particles.size()):
+			var p: Dictionary = _particles[i]
+			var ppos: Vector2 = p["pos"] as Vector2
+			var pvel: Vector2 = p["vel"] as Vector2
+			var ph: float = float(p["phase"])
+			var sway_amp: float = 9.0 if _zone_kind == GameEnums.ZoneType.CRYSTAL_GLACIER else (8.0 if _zone_kind == GameEnums.ZoneType.OVERWORLD else 4.5)
+			var sway_x: float = sin(_time * 1.4 + ph) * sway_amp
+			ppos += Vector2(pvel.x + sway_x, pvel.y) * delta
+
+			if ppos.x < min_x:
+				ppos.x += span_x
+			elif ppos.x > max_x:
+				ppos.x -= span_x
+			if ppos.y < min_y:
+				ppos.y += span_y
+			elif ppos.y > max_y:
+				ppos.y -= span_y
+			p["pos"] = ppos
+			_particles[i] = p
+		queue_redraw()
+
+	func _draw() -> void:
+		for p: Dictionary in _particles:
+			var ppos: Vector2 = p["pos"] as Vector2
+			var col: Color = p["color"] as Color
+			var sz: float = float(p["size"])
+			var ph: float = float(p["phase"])
+			var sp: float = float(p["speed"])
+			var base_a: float = float(p["alpha"])
+			var is_spark: bool = bool(p["spark"])
+			var twinkle: float = 0.55 + 0.45 * sin(_time * sp + ph)
+			if is_spark:
+				twinkle = 0.28 if sin(_time * 14.0 + ph) < 0.0 else 1.0
+			var a: float = base_a * twinkle
+			if a <= 0.03:
+				continue
+			draw_circle(ppos, sz * 2.1, Color(col.r, col.g, col.b, a * 0.24))
+			if is_spark:
+				draw_rect(Rect2(ppos - Vector2(sz * 0.5, sz * 1.2), Vector2(sz, sz * 2.4)), Color(col.r, col.g, col.b, a))
+			else:
+				draw_circle(ppos, sz, Color(col.r, col.g, col.b, a))
+
+
+class _BlastVisual:
+	extends Node2D
+
+	var radius: float = 48.0
+	var color: Color = Color.WHITE
+	var duration: float = 0.34
+	var is_arcane: bool = false
+	var _elapsed: float = 0.0
+
+	func _process(delta: float) -> void:
+		_elapsed += delta
+		if _elapsed >= duration:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(_elapsed / maxf(0.01, duration), 0.0, 1.0)
+		var ease_t: float = 1.0 - pow(1.0 - t, 3.0)
+		var cur_r: float = radius * lerpf(0.18, 1.0, ease_t)
+		var fade: float = 1.0 - t
+
+		draw_circle(Vector2.ZERO, cur_r, Color(color.r, color.g, color.b, 0.24 * fade))
+		draw_arc(Vector2.ZERO, cur_r, 0.0, TAU, 28, Color(color.r, color.g, color.b, 0.90 * fade), 2.2 * (0.5 + 0.5 * fade))
+		if is_arcane:
+			var inner_r: float = cur_r * 0.66
+			draw_arc(Vector2.ZERO, inner_r, 0.0, TAU, 24, Color(0.92, 0.98, 1.0, 0.78 * fade), 1.4)
+			for i: int in range(8):
+				var ang: float = (TAU / 8.0) * float(i) + t * 0.6
+				var p0: Vector2 = Vector2(cos(ang), sin(ang)) * (inner_r * 0.45)
+				var p1: Vector2 = Vector2(cos(ang), sin(ang)) * (cur_r * 1.05)
+				draw_line(p0, p1, Color(0.88, 0.96, 1.0, 0.65 * fade), 1.2)
+		else:
+			draw_circle(Vector2.ZERO, cur_r * 0.45, Color(1.0, 1.0, 1.0, 0.20 * fade))
+
+
+func _ready() -> void:
+	add_to_group("world_root")
+	RenderingServer.set_default_clear_color(Color("#0E0C16"))
+
+	_zone_renderer = ZoneRenderer.new()
+	_zone_renderer.name = "ZoneRenderer"
+	add_child(_zone_renderer)
+
+	_y_sort_world = Node2D.new()
+	_y_sort_world.name = "YSortWorld"
+	_y_sort_world.y_sort_enabled = true
+	add_child(_y_sort_world)
+
+	_ambient_particles = _AmbientParticles.new()
+	_ambient_particles.name = "AmbientParticles"
+	add_child(_ambient_particles)
+
+	_effects_layer = Node2D.new()
+	_effects_layer.name = "EffectsLayer"
+	_effects_layer.z_index = 20
+	add_child(_effects_layer)
+
+	_death_fx = DeathFx.new()
+	_death_fx.name = "DeathFx"
+	_death_fx.shake_requested.connect(add_shake)
+	add_child(_death_fx)
+
+	_player = PLAYER_SCENE.instantiate() as Player
+	_player.name = "Player"
+	_y_sort_world.add_child(_player)
+
+	_camera = Camera2D.new()
+	_camera.name = "MainCamera"
+	_camera.enabled = true
+	_camera.position_smoothing_enabled = false
+	add_child(_camera)
+
+	if ResourceLoader.exists(HUD_PATH):
+		var hud_packed: PackedScene = load(HUD_PATH) as PackedScene
+		if hud_packed != null:
+			_hud = hud_packed.instantiate() as CanvasLayer
+			if _hud != null:
+				_hud.name = "HUD"
+				add_child(_hud)
+
+	if not EventBus.zone_transition_requested.is_connected(_on_zone_transition_requested):
+		EventBus.zone_transition_requested.connect(_on_zone_transition_requested)
+	if not EventBus.floating_text_requested.is_connected(_on_floating_text_requested):
+		EventBus.floating_text_requested.connect(_on_floating_text_requested)
+
+	var start_zone: String = GameState.current_zone_id if GameState.current_zone_id != "" else "hub"
+	load_zone(start_zone, "default")
+
+
+func _exit_tree() -> void:
+	if EventBus.zone_transition_requested.is_connected(_on_zone_transition_requested):
+		EventBus.zone_transition_requested.disconnect(_on_zone_transition_requested)
+	if EventBus.floating_text_requested.is_connected(_on_floating_text_requested):
+		EventBus.floating_text_requested.disconnect(_on_floating_text_requested)
+
+
+func get_player() -> Player:
+	return _player
+
+
+func get_current_zone() -> ZoneData:
+	return current_zone
+
+
+func get_effects_layer() -> Node2D:
+	return _effects_layer
+
+
+func is_ui_blocking_attack() -> bool:
+	if _hud != null and _hud.has_method("is_modal_open"):
+		return bool(_hud.call("is_modal_open"))
+	return false
+
+
+func add_shake(strength: float) -> void:
+	_shake_strength = maxf(_shake_strength, clampf(strength, 0.0, 10.0))
+
+
+func _process(delta: float) -> void:
+	if current_zone != null and _player != null and is_instance_valid(_player):
+		var ptile: Vector2i = current_zone.world_to_tile(_player.global_position)
+		if ptile != _last_reveal_tile:
+			_last_reveal_tile = ptile
+			current_zone.reveal_around(ptile, 7)
+
+	_update_camera(delta)
+	if _ambient_particles != null and _camera != null:
+		_ambient_particles.set_view(_camera.global_position, get_viewport_rect().size)
+
+
+func _compute_camera_target() -> Vector2:
+	if _player == null or not is_instance_valid(_player):
+		return Vector2.ZERO
+	var target: Vector2 = _player.global_position + Vector2(0.0, -6.0)
+	if current_zone != null:
+		var map_w: float = float(current_zone.width * ZoneData.TILE_SIZE)
+		var map_h: float = float(current_zone.height * ZoneData.TILE_SIZE)
+		var vp_size: Vector2 = get_viewport_rect().size
+		if map_w <= vp_size.x:
+			target.x = map_w * 0.5
+		else:
+			target.x = clampf(target.x, vp_size.x * 0.5, map_w - vp_size.x * 0.5)
+		if map_h <= vp_size.y:
+			target.y = map_h * 0.5
+		else:
+			target.y = clampf(target.y, vp_size.y * 0.5, map_h - vp_size.y * 0.5)
+	return target
+
+
+func _update_camera(delta: float) -> void:
+	if _camera == null or _player == null or not is_instance_valid(_player):
+		return
+
+	var target: Vector2 = _compute_camera_target()
+	var weight: float = clampf(delta * 9.0, 0.0, 1.0)
+	_camera.global_position = _camera.global_position.lerp(target, weight)
+
+	if _shake_strength > 0.05:
+		_camera.offset = Vector2(
+			randf_range(-_shake_strength, _shake_strength),
+			randf_range(-_shake_strength, _shake_strength)
+		)
+		_shake_strength = lerpf(_shake_strength, 0.0, clampf(delta * 14.0, 0.0, 1.0))
+	else:
+		_shake_strength = 0.0
+		_camera.offset = Vector2.ZERO
+
+
+func _on_zone_transition_requested(target_zone_id: String, spawn_tag: String) -> void:
+	if _transition_queued:
+		return
+	_transition_queued = true
+	call_deferred("_perform_zone_transition", target_zone_id, spawn_tag)
+
+
+func _perform_zone_transition(target_zone_id: String, spawn_tag: String) -> void:
+	_transition_queued = false
+	load_zone(target_zone_id, spawn_tag)
+
+
+func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
+	if GameState.run_seed != _cached_run_seed:
+		zone_cache.clear()
+		_opened_chests.clear()
+		_defeated_bosses.clear()
+		_cached_run_seed = GameState.run_seed
+
+	if zone_cache.has(zone_id):
+		current_zone = zone_cache[zone_id] as ZoneData
+	else:
+		var hash_offset: int = absi(zone_id.hash()) % 9973
+		current_zone = ZoneGenerator.generate_zone(zone_id, GameState.run_seed + hash_offset)
+		zone_cache[zone_id] = current_zone
+
+	GameState.discover_zone(current_zone.id)
+	GameState.current_zone_id = current_zone.id
+
+	_clear_dynamic_entities()
+	_zone_renderer.build_zone(current_zone, _y_sort_world)
+
+	var spawn_tile: Vector2i = _resolve_spawn_tile(current_zone, spawn_tag)
+	var spawn_world: Vector2 = current_zone.tile_to_world(spawn_tile)
+	if _player != null:
+		_player.global_position = spawn_world
+		_player.velocity = Vector2.ZERO
+	if _camera != null:
+		_camera.global_position = _compute_camera_target()
+		_camera.offset = Vector2.ZERO
+	if _ambient_particles != null:
+		var view_center: Vector2 = _camera.global_position if _camera != null else spawn_world
+		_ambient_particles.configure(current_zone.zone_type, view_center, get_viewport_rect().size)
+
+	_spawn_interactables(current_zone)
+	var zone_level: int = _compute_zone_level(current_zone.id)
+	_spawn_enemy_packs(current_zone, zone_level)
+	_spawn_boss_if_needed(current_zone, zone_level)
+
+	_last_reveal_tile = spawn_tile
+	current_zone.reveal_around(spawn_tile, 7)
+
+	if _hud != null and _hud.has_method("bind_world"):
+		_hud.call("bind_world", current_zone, _player)
+
+	EventBus.zone_changed.emit(current_zone.id, current_zone.display_name)
+
+
+func _resolve_spawn_tile(zone: ZoneData, spawn_tag: String) -> Vector2i:
+	if zone.spawns.has(spawn_tag):
+		return zone.spawns[spawn_tag] as Vector2i
+	if zone.spawns.has("default"):
+		return zone.spawns["default"] as Vector2i
+	return Vector2i(zone.width / 2, zone.height / 2)
+
+
+func _compute_zone_level(zone_id: String) -> int:
+	match zone_id:
+		"hub":
+			return 1
+		"overworld":
+			return maxi(1, GameState.level)
+		"ashen_foundry":
+			return maxi(3, GameState.level + 1)
+		"crystal_glacier":
+			return maxi(5, GameState.level + 2)
+		"dungeon_boss":
+			return maxi(7, GameState.level + 3)
+		_:
+			return maxi(1, GameState.level)
+
+
+func _clear_dynamic_entities() -> void:
+	for node: Node in _dynamic_entities:
+		if node != null and is_instance_valid(node):
+			node.queue_free()
+	_dynamic_entities.clear()
+
+	if _effects_layer != null:
+		for child: Node in _effects_layer.get_children():
+			child.queue_free()
+	if _death_fx != null:
+		_death_fx.clear()
+
+
+func _spawn_interactables(zone: ZoneData) -> void:
+	if zone.merchant_tile.x >= 0:
+		GameState.merchant.refresh_if_needed()
+		_add_interactable(WorldInteractable.Kind.MERCHANT, "Comerciar", "npc_merchant", zone.tile_to_world(zone.merchant_tile))
+	if zone.trainer_tile.x >= 0:
+		_add_interactable(WorldInteractable.Kind.TRAINER, "Entrenar", "npc_trainer", zone.tile_to_world(zone.trainer_tile))
+
+	if zone.waypoint_tile.x >= 0 and zone.waypoint_tile.y >= 0:
+		_add_interactable(
+			WorldInteractable.Kind.WAYPOINT,
+			"Punto de Control",
+			"waypoint",
+			zone.tile_to_world(zone.waypoint_tile)
+		)
+
+	if zone.fountain_tile.x >= 0 and zone.fountain_tile.y >= 0:
+		_add_interactable(
+			WorldInteractable.Kind.FOUNTAIN,
+			"Fuente de Vida",
+			"fountain",
+			zone.tile_to_world(zone.fountain_tile)
+		)
+
+	if zone.dispenser_tile.x >= 0 and zone.dispenser_tile.y >= 0:
+		_add_interactable(
+			WorldInteractable.Kind.DISPENSER,
+			"Dispensador Bizarro (20 Esq.)",
+			"dispenser",
+			zone.tile_to_world(zone.dispenser_tile)
+		)
+
+	for p_dict: Dictionary in zone.portals:
+		var ptile: Vector2i = p_dict.get("tile", Vector2i.ZERO) as Vector2i
+		var target_z: String = str(p_dict.get("target_zone", "hub"))
+		var target_sp: String = str(p_dict.get("target_spawn", "default"))
+		var lbl: String = str(p_dict.get("label", "Portal"))
+		_add_interactable(
+			WorldInteractable.Kind.PORTAL,
+			lbl,
+			"portal",
+			zone.tile_to_world(ptile),
+			target_z,
+			target_sp
+		)
+
+	for ch_tile: Vector2i in zone.chests:
+		var chest_key: String = "%s:%d,%d" % [zone.id, ch_tile.x, ch_tile.y]
+		var already_open: bool = _opened_chests.has(chest_key)
+		var inter: WorldInteractable = _add_interactable(
+			WorldInteractable.Kind.CHEST,
+			"Cofre Ancestral",
+			"chest_open" if already_open else "chest_closed",
+			zone.tile_to_world(ch_tile)
+		)
+		inter.set_meta("chest_key", chest_key)
+		if already_open:
+			inter.opened = true
+		else:
+			inter.interacted.connect(_on_chest_opened)
+
+
+func _add_interactable(
+	kind: int,
+	label_txt: String,
+	sprite_id: String,
+	world_pos: Vector2,
+	target_z: String = "",
+	target_sp: String = "default"
+) -> WorldInteractable:
+	var inter: WorldInteractable = WorldInteractable.new()
+	inter.global_position = world_pos
+	_y_sort_world.add_child(inter)
+	inter.setup(kind, label_txt, sprite_id, target_z, target_sp)
+	_dynamic_entities.append(inter)
+	return inter
+
+
+func _spawn_enemy_packs(zone: ZoneData, zone_level: int) -> void:
+	for pack: Dictionary in zone.enemy_packs:
+		var center_tile: Vector2i = pack.get("tile", Vector2i.ZERO) as Vector2i
+		var is_champ_pack: bool = bool(pack.get("champion", false))
+		var raw_types: Variant = pack.get("enemy_types", [])
+		var center_world: Vector2 = zone.tile_to_world(center_tile)
+
+		if raw_types is Array:
+			var arr: Array = raw_types as Array
+			for i: int in range(arr.size()):
+				var etype: String = str(arr[i])
+				var ang: float = (TAU / maxf(1.0, float(arr.size()))) * float(i) + randf_range(-0.3, 0.3)
+				var dist: float = 0.0 if i == 0 else randf_range(12.0, 26.0)
+				var pos: Vector2 = center_world + Vector2(cos(ang), sin(ang)) * dist
+				var tile_check: Vector2i = zone.world_to_tile(pos)
+				if not zone.is_walkable(tile_check.x, tile_check.y):
+					pos = center_world
+				var make_champ: bool = is_champ_pack and i == 0
+				spawn_enemy(etype, pos, zone_level, make_champ)
+
+
+func spawn_enemy(
+	enemy_type: String,
+	world_pos: Vector2,
+	level: int,
+	is_champion: bool = false
+) -> Enemy:
+	var enemy: Enemy = ENEMY_SCENE.instantiate() as Enemy
+	if enemy == null:
+		return null
+	enemy.global_position = world_pos
+	_y_sort_world.add_child(enemy)
+	enemy.setup(enemy_type, level, is_champion)
+	enemy.died.connect(_on_enemy_died)
+	_dynamic_entities.append(enemy)
+	return enemy
+
+
+func _spawn_boss_if_needed(zone: ZoneData, zone_level: int) -> void:
+	if zone.boss_spawn.x < 0 or zone.boss_spawn.y < 0:
+		return
+	var b_pos: Vector2 = zone.tile_to_world(zone.boss_spawn)
+	if _defeated_bosses.has(zone.id):
+		if zone.id == "dungeon_boss":
+			_add_interactable(
+				WorldInteractable.Kind.PORTAL,
+				"Volver a Petrichor",
+				"portal",
+				b_pos,
+				"hub",
+				"default"
+			)
+		return
+
+	var b_type: String = zone.boss_type if zone.boss_type != "" else "boss_archon"
+	var boss: BossEntity = BOSS_SCENE.instantiate() as BossEntity
+	if boss == null:
+		return
+	boss.global_position = b_pos
+	_y_sort_world.add_child(boss)
+	boss.setup(maxi(2, zone_level), b_type)
+	boss.boss_killed.connect(_on_boss_killed)
+	_dynamic_entities.append(boss)
+
+
+func _get_loot_tree_points() -> Dictionary:
+	if GameState.skill_tree == null:
+		return {}
+	return GameState.skill_tree.get_all_tree_points()
+
+
+func _on_enemy_died(enemy: Enemy, world_pos: Vector2) -> void:
+	var tier: String = "champion" if enemy.is_champion else "normal"
+	var tree_pts: Dictionary = _get_loot_tree_points()
+	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops(tier, enemy.enemy_level, null, tree_pts)
+	_spawn_loot_items(drops, world_pos)
+
+	var has_shard: bool = false
+	for it: ItemInstance in drops:
+		if it != null and it.base_data != null and it.base_data.id == "glorp_shard":
+			has_shard = true
+			break
+	if not has_shard and (enemy.is_champion or randf() < 0.42):
+		var amt: int = randi_range(3, 6) if enemy.is_champion else randi_range(1, 3)
+		_spawn_shards_drop(amt, world_pos)
+
+
+func _on_boss_killed(boss_pos: Vector2) -> void:
+	var zone_id: String = current_zone.id if current_zone != null else "dungeon_boss"
+	_defeated_bosses[zone_id] = true
+	GameState.merchant.notify_boss_defeated()
+	var boss_type: String = current_zone.boss_type if current_zone != null else "boss_archon"
+	spawn_boss_death_fx(boss_pos + Vector2(0.0, -10.0), boss_type, Color("#FFD94A"))
+	var tree_pts: Dictionary = _get_loot_tree_points()
+	var loot_level: int = maxi(_compute_zone_level(zone_id), GameState.level + 1)
+	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("boss", loot_level, null, tree_pts)
+	_spawn_loot_items(drops, boss_pos)
+
+	if zone_id == "dungeon_boss":
+		var portal_pos: Vector2 = boss_pos + Vector2(0.0, -26.0)
+		if current_zone != null:
+			var pt: Vector2i = current_zone.world_to_tile(portal_pos)
+			if not current_zone.is_walkable(pt.x, pt.y):
+				portal_pos = boss_pos
+		_add_interactable(
+			WorldInteractable.Kind.PORTAL,
+			"Volver a Petrichor",
+			"portal",
+			portal_pos,
+			"hub",
+			"default"
+		)
+		EventBus.toast_message.emit("¡Victoria! Portal abierto hacia Petrichor", Color("#FFD94A"))
+	else:
+		_spawn_shards_drop(randi_range(6, 12), boss_pos)
+		_spawn_shards_drop(randi_range(4, 8), boss_pos)
+		EventBus.toast_message.emit("¡Jefe derrotado! Avanza al siguiente portal", Color("#FFD94A"))
+
+
+func _on_chest_opened(inter: WorldInteractable) -> void:
+	if inter.has_meta("chest_key"):
+		var key: String = str(inter.get_meta("chest_key"))
+		_opened_chests[key] = true
+	var lvl: int = maxi(1, GameState.level)
+	var tree_pts: Dictionary = _get_loot_tree_points()
+	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("chest", lvl, null, tree_pts)
+	_spawn_loot_items(drops, inter.global_position)
+	_spawn_shards_drop(randi_range(4, 8), inter.global_position)
+	spawn_burst(inter.global_position + Vector2(0.0, -6.0), Color("#FFD94A"), 20.0)
+
+
+func _spawn_loot_items(items: Array[ItemInstance], world_pos: Vector2) -> void:
+	for it: ItemInstance in items:
+		if it == null:
+			continue
+		if it.base_data != null and it.base_data.id == "glorp_shard":
+			_spawn_shards_drop(it.quantity, world_pos)
+			continue
+		var drop: LootDrop = LOOT_DROP_SCENE.instantiate() as LootDrop
+		if drop == null:
+			continue
+		_y_sort_world.add_child(drop)
+		drop.setup_item(it, world_pos)
+		_dynamic_entities.append(drop)
+
+
+func _spawn_shards_drop(amount: int, world_pos: Vector2) -> void:
+	var drop: LootDrop = LOOT_DROP_SCENE.instantiate() as LootDrop
+	if drop == null:
+		return
+	_y_sort_world.add_child(drop)
+	drop.setup_shards(amount, world_pos)
+	_dynamic_entities.append(drop)
+
+
+func _on_floating_text_requested(world_pos: Vector2, text_value: String, color: Color) -> void:
+	spawn_floating_text(world_pos, text_value, color, false)
+
+
+func spawn_floating_text(world_pos: Vector2, text_value: String, color: Color, is_crit: bool = false) -> void:
+	if _effects_layer == null:
+		return
+	var ft: FloatingText = FloatingText.new()
+	ft.global_position = world_pos
+	_effects_layer.add_child(ft)
+	ft.setup(text_value, color, is_crit)
+
+
+func spawn_chain_lightning(points: Array[Vector2]) -> void:
+	if _effects_layer == null or points.size() < 2:
+		return
+	var jagged: PackedVector2Array = PackedVector2Array()
+	jagged.append(points[0])
+	for i: int in range(points.size() - 1):
+		var a: Vector2 = points[i]
+		var b: Vector2 = points[i + 1]
+		var segs: int = 4
+		var perp: Vector2 = (b - a).orthogonal().normalized()
+		for s: int in range(1, segs):
+			var t: float = float(s) / float(segs)
+			var jitter: float = randf_range(-7.0, 7.0)
+			jagged.append(a.lerp(b, t) + perp * jitter)
+		jagged.append(b)
+
+	var glow_line: Line2D = Line2D.new()
+	glow_line.points = jagged
+	glow_line.width = 4.0
+	glow_line.default_color = Color(0.20, 0.96, 0.92, 0.55)
+	_effects_layer.add_child(glow_line)
+
+	var core_line: Line2D = Line2D.new()
+	core_line.points = jagged
+	core_line.width = 1.4
+	core_line.default_color = Color(0.88, 1.0, 1.0, 1.0)
+	_effects_layer.add_child(core_line)
+
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(glow_line, "modulate:a", 0.0, 0.18)
+	tw.tween_property(core_line, "modulate:a", 0.0, 0.16)
+	tw.chain().tween_callback(glow_line.queue_free)
+	tw.tween_callback(core_line.queue_free)
+
+
+func spawn_slash_arc(origin: Vector2, dir: Vector2, radius: float, color: Color) -> void:
+	if _effects_layer == null:
+		return
+	var base_ang: float = dir.angle()
+	var pts: PackedVector2Array = PackedVector2Array()
+	var steps: int = 10
+	for i: int in range(steps + 1):
+		var t: float = float(i) / float(steps)
+		var ang: float = base_ang + lerpf(-1.05, 1.05, t)
+		pts.append(Vector2(cos(ang), sin(ang)) * radius)
+
+	var arc: Line2D = Line2D.new()
+	arc.global_position = origin
+	arc.points = pts
+	arc.width = 4.5
+	arc.default_color = color
+	arc.joint_mode = Line2D.LINE_JOINT_ROUND
+	arc.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	arc.end_cap_mode = Line2D.LINE_CAP_ROUND
+	_effects_layer.add_child(arc)
+
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(arc, "scale", Vector2(1.16, 1.16), 0.15)
+	tw.tween_property(arc, "modulate:a", 0.0, 0.15)
+	tw.chain().tween_callback(arc.queue_free)
+
+
+func spawn_burst(world_pos: Vector2, color: Color, radius: float) -> void:
+	if _effects_layer == null:
+		return
+	var pts: PackedVector2Array = PackedVector2Array()
+	var segs: int = 18
+	for i: int in range(segs + 1):
+		var ang: float = (TAU / float(segs)) * float(i)
+		pts.append(Vector2(cos(ang), sin(ang)) * maxf(6.0, radius * 0.4))
+
+	var ring: Line2D = Line2D.new()
+	ring.global_position = world_pos
+	ring.points = pts
+	ring.width = 2.6
+	ring.default_color = color
+	_effects_layer.add_child(ring)
+
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2(2.4, 2.4), 0.25)
+	tw.tween_property(ring, "modulate:a", 0.0, 0.25)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+func spawn_death_fx(enemy_type: String, pos: Vector2, color: Color, push_dir: Vector2, is_champion: bool) -> void:
+	if _death_fx != null:
+		_death_fx.spawn_enemy(enemy_type, pos, color, push_dir, is_champion)
+
+
+func spawn_boss_death_fx(pos: Vector2, boss_type: String, color: Color) -> void:
+	if _death_fx != null:
+		_death_fx.spawn_boss(pos, boss_type, color)
+
+
+func spawn_tri_ring(world_pos: Vector2, radius: float) -> void:
+	if _effects_layer == null:
+		return
+	var colors: Array[Color] = [
+		Color("#FFF3A8"), # White Magic
+		Color("#B46BFF"), # Dark Magic
+		Color("#42F5E6"), # Bizarre Tech
+	]
+	for idx: int in range(colors.size()):
+		var pts: PackedVector2Array = PackedVector2Array()
+		var segs: int = 24
+		var base_r: float = maxf(10.0, radius * (0.28 + float(idx) * 0.08))
+		for i: int in range(segs + 1):
+			var ang: float = (TAU / float(segs)) * float(i)
+			pts.append(Vector2(cos(ang), sin(ang)) * base_r)
+		var ring: Line2D = Line2D.new()
+		ring.global_position = world_pos
+		ring.points = pts
+		ring.width = 2.8 - float(idx) * 0.4
+		ring.default_color = colors[idx]
+		_effects_layer.add_child(ring)
+
+		var target_scale: float = radius / base_r
+		var tw: Tween = create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(ring, "scale", Vector2(target_scale, target_scale), 0.34 + float(idx) * 0.04)
+		tw.tween_property(ring, "modulate:a", 0.0, 0.36 + float(idx) * 0.04)
+		tw.chain().tween_callback(ring.queue_free)
+
+
+func _find_walkable_pos(world_pos: Vector2) -> Vector2:
+	if current_zone == null:
+		return world_pos
+	var base_tile: Vector2i = current_zone.world_to_tile(world_pos)
+	if current_zone.is_walkable(base_tile.x, base_tile.y):
+		return world_pos
+	for r: int in range(1, 4):
+		for dy: int in range(-r, r + 1):
+			for dx: int in range(-r, r + 1):
+				if absi(dx) != r and absi(dy) != r:
+					continue
+				var cx: int = base_tile.x + dx
+				var cy: int = base_tile.y + dy
+				if current_zone.is_walkable(cx, cy):
+					return current_zone.tile_to_world(Vector2i(cx, cy))
+	if _player != null and is_instance_valid(_player):
+		return _player.global_position
+	return world_pos
+
+
+func spawn_turret(world_pos: Vector2, damage: float, duration: float = 9.0, chain_jumps: int = 0) -> Node2D:
+	var turret: Node2D = TURRET_SCENE.instantiate() as Node2D
+	if turret == null or _y_sort_world == null:
+		return null
+	var spawn_pos: Vector2 = _find_walkable_pos(world_pos)
+	turret.global_position = spawn_pos
+	_y_sort_world.add_child(turret)
+	if turret.has_method("setup"):
+		turret.call("setup", damage, duration, chain_jumps)
+	_dynamic_entities.append(turret)
+	return turret
+
+
+func spawn_shadow_clone(world_pos: Vector2, damage: float, duration: float = 10.0) -> Node2D:
+	var clone: Node2D = SHADOW_CLONE_SCENE.instantiate() as Node2D
+	if clone == null or _y_sort_world == null:
+		return null
+	var spawn_pos: Vector2 = _find_walkable_pos(world_pos)
+	clone.global_position = spawn_pos
+	_y_sort_world.add_child(clone)
+	if clone.has_method("setup"):
+		clone.call("setup", damage, duration)
+	_dynamic_entities.append(clone)
+	return clone
+
+
+func spawn_beam_effect(from_pos: Vector2, to_pos: Vector2, color: Color) -> void:
+	if _effects_layer == null:
+		return
+	var pts: PackedVector2Array = PackedVector2Array([from_pos, to_pos])
+
+	var outer: Line2D = Line2D.new()
+	outer.points = pts
+	outer.width = 11.0
+	outer.default_color = Color(color.r, color.g, color.b, 0.42)
+	outer.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	outer.end_cap_mode = Line2D.LINE_CAP_ROUND
+	_effects_layer.add_child(outer)
+
+	var mid: Line2D = Line2D.new()
+	mid.points = pts
+	mid.width = 5.0
+	mid.default_color = Color(color.r, color.g, color.b, 0.85)
+	mid.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	mid.end_cap_mode = Line2D.LINE_CAP_ROUND
+	_effects_layer.add_child(mid)
+
+	var core: Line2D = Line2D.new()
+	core.points = pts
+	core.width = 2.0
+	core.default_color = Color(0.96, 0.99, 1.0, 1.0)
+	core.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	core.end_cap_mode = Line2D.LINE_CAP_ROUND
+	_effects_layer.add_child(core)
+
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(outer, "modulate:a", 0.0, 0.16)
+	tw.tween_property(outer, "width", 1.5, 0.16)
+	tw.tween_property(mid, "modulate:a", 0.0, 0.15)
+	tw.tween_property(core, "modulate:a", 0.0, 0.14)
+	tw.chain().tween_callback(outer.queue_free)
+	tw.tween_callback(mid.queue_free)
+	tw.tween_callback(core.queue_free)
+
+
+func spawn_aoe_blast(
+	world_pos: Vector2,
+	radius: float,
+	color: Color,
+	damage: float,
+	dmg_type: int,
+	heal_ratio: float = 0.0
+) -> void:
+	if _effects_layer != null:
+		var blast: _BlastVisual = _BlastVisual.new()
+		blast.global_position = world_pos
+		blast.radius = radius
+		blast.color = color
+		blast.duration = 0.34
+		blast.is_arcane = false
+		_effects_layer.add_child(blast)
+
+	spawn_burst(world_pos, color, radius)
+	add_shake(2.6)
+
+	var stats: ComputedStats = GameState.computed_stats
+	var total_dealt: float = 0.0
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		var enemy: Node2D = node as Node2D
+		if enemy == null or not is_instance_valid(enemy) or not enemy.has_method("take_damage"):
+			continue
+		if enemy.global_position.distance_to(world_pos) <= radius:
+			var is_crit: bool = stats != null and randf() < stats.crit_chance
+			var final_dmg: float = damage * (stats.crit_multiplier if is_crit and stats != null else 1.0)
+			var dealt: float = float(enemy.call("take_damage", final_dmg, dmg_type, is_crit))
+			total_dealt += dealt
+
+	if heal_ratio > 0.0 and total_dealt > 0.0 and _player != null and is_instance_valid(_player):
+		_player.apply_leech(total_dealt * heal_ratio)
+
+
+func spawn_arcane_nova(world_pos: Vector2, radius: float, color: Color) -> void:
+	if _effects_layer != null:
+		var nova: _BlastVisual = _BlastVisual.new()
+		nova.global_position = world_pos
+		nova.radius = radius
+		nova.color = color
+		nova.duration = 0.38
+		nova.is_arcane = true
+		_effects_layer.add_child(nova)
+	spawn_burst(world_pos, Color("#C4EAFF"), radius)
+	add_shake(2.5)

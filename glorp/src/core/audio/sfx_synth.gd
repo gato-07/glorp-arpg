@@ -1,0 +1,548 @@
+extends RefCounted
+# Sintetizador de efectos. Cada instancia tiene su propio RNG: usar una por hilo.
+
+const MIX_RATE: int = 22050
+const IDS: Array[String] = [
+	"swing",
+	"thrust",
+	"shoot",
+	"shotgun",
+	"beam",
+	"boomerang",
+	"slam",
+	"cleric_heal",
+	"mage_cast",
+	"warlock_curse",
+	"tesla_zap",
+	"turret_deploy",
+	"ninja_clone",
+	"shuriken",
+	"orc_whirlwind",
+	"orc_warcry",
+	"dash",
+	"hit",
+	"crit",
+	"player_hurt",
+	"boss_roar",
+	"loot_drop",
+	"loot_rare",
+	"loot_pickup",
+	"equip",
+	"potion",
+	"level_up",
+	"skill_unlock",
+	"portal",
+	"ui_click",
+	"enemy_die",
+	"boss_die",
+	"die_spore_crawler",
+	"die_void_acolyte",
+	"die_coil_drone",
+	"die_champion",
+	"shop_buy",
+	"shop_deny",
+	"trainer_train",
+	"holy_smite",
+	"frost",
+	"fire_blast",
+	"void_summon",
+	"mine_beep",
+	"explosion",
+	"smoke_bomb",
+	"blade_flurry",
+	"totem",
+	"heavy_slam",
+]
+
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+
+func build(sfx_id: String) -> AudioStreamWAV:
+	_rng.seed = 90421 + sfx_id.hash()
+	return _finish_wav(_samples_for(sfx_id))
+
+
+func _samples_for(sfx_id: String) -> PackedFloat32Array:
+	match sfx_id:
+		"swing":
+			return _make_sweep(0.11, 420.0, 140.0, 0.35, 0.38, "noise_mix")
+		"thrust":
+			return _make_sweep(0.10, 680.0, 210.0, 0.38, 0.28, "triangle")
+		"shoot":
+			return _make_sweep(0.11, 560.0, 180.0, 0.32, 0.14, "square")
+		"shotgun":
+			return _make_noise_burst(0.16, 0.45, 220.0, 68.0)
+		"beam":
+			return _make_sweep(0.20, 920.0, 520.0, 0.26, 0.08, "saw")
+		"boomerang":
+			return _make_whoosh(0.22, 240.0, 480.0, 0.28)
+		"slam":
+			return _make_impact(0.26, 150.0, 38.0, 0.55)
+		"cleric_heal":
+			return _make_chord(0.30, [523.25, 659.25, 783.99], 0.22, "sine")
+		"mage_cast":
+			return _make_sweep(0.20, 480.0, 980.0, 0.26, 0.08, "triangle")
+		"warlock_curse":
+			return _make_sweep(0.26, 260.0, 110.0, 0.30, 0.22, "saw")
+		"tesla_zap":
+			return _make_zap(0.15, 780.0, 1850.0, 0.32)
+		"turret_deploy":
+			return _make_arpeggio([240.0, 340.0, 520.0], 0.055, 0.28, "square")
+		"ninja_clone":
+			return _make_whoosh(0.24, 580.0, 200.0, 0.32)
+		"shuriken":
+			return _make_sweep(0.08, 1200.0, 520.0, 0.26, 0.16, "triangle")
+		"orc_whirlwind":
+			return _make_whoosh(0.28, 170.0, 340.0, 0.36)
+		"orc_warcry":
+			return _make_roar(0.34, 155.0, 95.0, 0.42)
+		"dash":
+			return _make_whoosh(0.12, 320.0, 740.0, 0.28)
+		"hit":
+			return _make_impact(0.09, 260.0, 92.0, 0.34)
+		"crit":
+			return _make_chord_sweep(0.14, 520.0, 1080.0, 0.36)
+		"player_hurt":
+			return _make_impact(0.16, 210.0, 72.0, 0.42)
+		"boss_roar":
+			return _make_roar(0.48, 118.0, 48.0, 0.48)
+		"loot_drop":
+			return _make_arpeggio([440.0, 587.33], 0.045, 0.20, "triangle")
+		"loot_rare":
+			return _make_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.06, 0.26, "triangle")
+		"loot_pickup":
+			return _make_arpeggio([587.33, 880.0], 0.04, 0.22, "sine")
+		"equip":
+			return _make_impact(0.08, 420.0, 220.0, 0.26)
+		"potion":
+			return _make_sweep(0.19, 340.0, 760.0, 0.24, 0.06, "sine")
+		"level_up":
+			return _make_arpeggio([392.0, 493.88, 587.33, 783.99, 987.77], 0.075, 0.28, "triangle")
+		"skill_unlock":
+			return _make_arpeggio([440.0, 659.25, 880.0], 0.055, 0.24, "sine")
+		"portal":
+			return _make_chord(0.32, [220.0, 330.0, 440.0, 660.0], 0.22, "triangle")
+		"ui_click":
+			return _make_sweep(0.04, 720.0, 480.0, 0.16, 0.0, "sine")
+		"enemy_die":
+			return _layer([[_make_sweep(0.18, 280.0, 78.0, 0.30, 0.28, "saw"), 0.0, 1.0], [_noise(0.14, 0.4, 2600.0, 300.0, 2.0), 0.0, 0.7]])
+		"boss_die":
+			return _layer([
+				[_make_roar(1.10, 190.0, 34.0, 0.50), 0.0, 0.9],
+				[_boom(0.90, 120.0, 30.0, 0.9), 0.0, 0.8],
+				[_noise(0.70, 0.5, 5200.0, 180.0, 1.6), 0.02, 0.6],
+				[_boom(1.00, 90.0, 26.0, 0.9), 0.52, 0.9],
+				[_noise(0.90, 0.5, 6500.0, 140.0, 1.5), 0.52, 0.7],
+				[_metal(0.90, [311.0, 466.2, 622.3, 932.0], 0.25, 2.2), 0.55, 0.6],
+			])
+		"die_spore_crawler":
+			return _layer([
+				[_squelch(0.30, 210.0, 62.0, 0.75), 0.0, 1.0],
+				[_noise(0.20, 0.7, 1500.0, 260.0, 1.4), 0.0, 0.9],
+				[_pop(0.07, 320.0, 980.0, 0.7), 0.05, 0.8],
+				[_pop(0.05, 520.0, 1350.0, 0.5), 0.13, 0.6],
+				[_pop(0.05, 410.0, 1120.0, 0.5), 0.20, 0.45],
+				[_boom(0.16, 150.0, 55.0, 0.7), 0.04, 0.7],
+			])
+		"die_void_acolyte":
+			return _layer([
+				[_swell(0.24, 180.0, 940.0, 0.55), 0.0, 0.9],
+				[_boom(0.34, 240.0, 38.0, 0.9), 0.23, 0.9],
+				[_ghost(0.50, 620.0, 170.0, 0.45), 0.18, 0.9],
+				[_noise(0.32, 0.5, 4200.0, 240.0, 1.8), 0.23, 0.5],
+			])
+		"die_coil_drone":
+			return _layer([
+				[_make_zap(0.20, 420.0, 2600.0, 0.55), 0.0, 0.9],
+				[_make_zap(0.07, 900.0, 3200.0, 0.5), 0.23, 0.6],
+				[_metal(0.26, [523.0, 1387.0, 2210.0, 3170.0], 0.55, 2.4), 0.05, 0.9],
+				[_metal(0.18, [694.0, 1730.0, 2890.0], 0.5, 3.0), 0.17, 0.7],
+				[_metal(0.14, [881.0, 2040.0, 3510.0], 0.45, 3.4), 0.27, 0.5],
+				[_boom(0.14, 190.0, 60.0, 0.7), 0.0, 0.7],
+			])
+		"die_champion":
+			return _layer([
+				[_boom(0.62, 130.0, 30.0, 1.0), 0.0, 1.0],
+				[_noise(0.48, 0.6, 5200.0, 150.0, 1.7), 0.0, 0.7],
+				[_metal(0.60, [261.6, 392.0, 523.3, 784.0], 0.35, 1.8), 0.05, 0.7],
+			])
+		"shop_buy":
+			return _layer([
+				[_metal(0.16, [1568.0, 2637.0, 3951.0], 0.4, 3.0), 0.0, 0.8],
+				[_metal(0.30, [2093.0, 3136.0, 4699.0], 0.4, 2.4), 0.08, 0.9],
+				[_noise(0.05, 0.3, 5000.0, 2500.0, 2.0), 0.0, 0.5],
+			])
+		"shop_deny":
+			return _layer([[_make_sweep(0.10, 196.0, 185.0, 0.34, 0.0, "square"), 0.0, 0.8], [_make_sweep(0.16, 147.0, 138.0, 0.36, 0.0, "square"), 0.11, 0.8]])
+		"trainer_train":
+			return _layer([
+				[_boom(0.20, 170.0, 60.0, 0.7), 0.0, 0.8],
+				[_make_arpeggio([293.66, 440.0, 587.33], 0.07, 0.30, "triangle"), 0.03, 0.9],
+				[_metal(0.40, [587.3, 1174.7, 1760.0], 0.25, 2.0), 0.16, 0.7],
+			])
+		"holy_smite":
+			return _layer([
+				[_swell(0.10, 700.0, 1800.0, 0.35), 0.0, 0.6],
+				[_boom(0.36, 210.0, 48.0, 0.9), 0.09, 0.9],
+				[_make_chord(0.55, [523.25, 783.99, 1046.5, 1318.5], 0.5, "triangle"), 0.09, 0.8],
+				[_noise(0.26, 0.5, 7000.0, 900.0, 1.8), 0.09, 0.5],
+			])
+		"frost":
+			return _layer([
+				[_noise(0.34, 0.5, 8000.0, 2400.0, 1.4), 0.0, 0.6],
+				[_metal(0.40, [1864.0, 2794.0, 4186.0, 5588.0], 0.35, 2.4), 0.0, 0.8],
+				[_metal(0.24, [2349.0, 3520.0, 4978.0], 0.35, 2.8), 0.10, 0.6],
+			])
+		"fire_blast":
+			return _layer([
+				[_noise(0.50, 0.8, 3400.0, 220.0, 1.3), 0.0, 1.0],
+				[_boom(0.40, 160.0, 42.0, 0.9), 0.0, 0.9],
+				[_make_whoosh(0.30, 160.0, 90.0, 0.5), 0.05, 0.7],
+			])
+		"void_summon":
+			return _layer([
+				[_ghost(0.60, 130.0, 260.0, 0.5), 0.0, 1.0],
+				[_swell(0.40, 90.0, 420.0, 0.45), 0.0, 0.7],
+				[_boom(0.40, 150.0, 40.0, 0.8), 0.36, 0.8],
+			])
+		"mine_beep":
+			return _layer([[_make_sweep(0.06, 1480.0, 1480.0, 0.34, 0.0, "square"), 0.0, 0.7], [_make_sweep(0.08, 1976.0, 1976.0, 0.34, 0.0, "square"), 0.09, 0.7]])
+		"explosion":
+			return _layer([
+				[_boom(0.60, 170.0, 30.0, 1.0), 0.0, 1.0],
+				[_noise(0.65, 0.9, 6000.0, 160.0, 1.6), 0.0, 0.9],
+				[_noise(0.05, 0.8, 9000.0, 5000.0, 1.0), 0.0, 0.7],
+			])
+		"smoke_bomb":
+			return _layer([
+				[_pop(0.06, 240.0, 90.0, 0.8), 0.0, 0.9],
+				[_noise(0.55, 0.6, 2400.0, 500.0, 1.2), 0.02, 0.8],
+			])
+		"blade_flurry":
+			return _layer([
+				[_make_whoosh(0.09, 700.0, 1500.0, 0.5), 0.0, 0.9],
+				[_metal(0.10, [2489.0, 3729.0], 0.3, 3.0), 0.04, 0.6],
+				[_make_whoosh(0.09, 1500.0, 640.0, 0.5), 0.08, 0.9],
+				[_metal(0.10, [2793.0, 4186.0], 0.3, 3.0), 0.12, 0.6],
+				[_make_whoosh(0.12, 800.0, 1900.0, 0.5), 0.16, 0.9],
+			])
+		"totem":
+			return _layer([
+				[_boom(0.24, 200.0, 80.0, 0.9), 0.0, 0.9],
+				[_boom(0.28, 150.0, 60.0, 0.9), 0.15, 0.9],
+				[_make_roar(0.34, 120.0, 150.0, 0.3), 0.12, 0.6],
+				[_noise(0.10, 0.4, 1800.0, 500.0, 2.0), 0.0, 0.6],
+			])
+		"heavy_slam":
+			return _layer([
+				[_boom(0.46, 140.0, 30.0, 1.0), 0.0, 1.0],
+				[_noise(0.30, 0.8, 2600.0, 160.0, 1.8), 0.0, 0.9],
+				[_noise(0.32, 0.4, 1400.0, 300.0, 1.2), 0.10, 0.5],
+			])
+		_:
+			return PackedFloat32Array([0.0])
+
+
+func _finish_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var count: int = samples.size()
+	var pcm: PackedByteArray = PackedByteArray()
+	pcm.resize(count * 2)
+	for i: int in range(count):
+		var v: int = clampi(int(round(clampf(samples[i], -1.0, 1.0) * 32767.0)), -32767, 32767)
+		pcm.encode_s16(i * 2, v)
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = MIX_RATE
+	wav.stereo = false
+	wav.data = pcm
+	return wav
+
+
+func _wave_sample(wave_kind: String, phase: float) -> float:
+	var s: float = sin(phase * TAU)
+	match wave_kind:
+		"square":
+			return 0.72 if s >= 0.0 else -0.72
+		"triangle":
+			var frac: float = fposmod(phase, 1.0)
+			return (frac * 4.0 - 1.0) if frac < 0.5 else (3.0 - frac * 4.0)
+		"saw":
+			return fposmod(phase, 1.0) * 2.0 - 1.0
+		"noise_mix":
+			return s * 0.55 + _rng.randf_range(-1.0, 1.0) * 0.45
+		_:
+			return s
+
+
+func _make_sweep(duration: float, f0: float, f1: float, amp: float, noise_mix: float, wave_kind: String) -> PackedFloat32Array:
+	var count: int = maxi(64, int(round(duration * float(MIX_RATE))))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+	var phase: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var env: float = (1.0 - t) * (1.0 - t) * minf(1.0, t * 24.0)
+		var freq: float = lerpf(f0, f1, t)
+		phase += freq / float(MIX_RATE)
+		var w: float = _wave_sample(wave_kind, phase)
+		var n: float = _rng.randf_range(-1.0, 1.0)
+		samples[i] = (w * (1.0 - noise_mix) + n * noise_mix) * env * amp
+	return samples
+
+
+func _make_noise_burst(duration: float, amp: float, f0: float, f1: float) -> PackedFloat32Array:
+	var count: int = maxi(64, int(round(duration * float(MIX_RATE))))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+	var phase: float = 0.0
+	var prev: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var env: float = pow(1.0 - t, 1.55) * minf(1.0, t * 40.0)
+		phase += lerpf(f0, f1, t) / float(MIX_RATE)
+		var raw_n: float = _rng.randf_range(-1.0, 1.0)
+		prev = lerpf(prev, raw_n, 0.52)
+		samples[i] = (prev * 0.65 + sin(phase * TAU) * 0.35) * env * amp
+	return samples
+
+
+func _make_impact(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32Array:
+	var count: int = maxi(64, int(round(duration * float(MIX_RATE))))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+	var phase: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var env: float = pow(1.0 - t, 2.2) * minf(1.0, t * 50.0)
+		phase += lerpf(f0, f1, pow(t, 0.6)) / float(MIX_RATE)
+		var punch: float = sin(phase * TAU)
+		var grit: float = _rng.randf_range(-1.0, 1.0) * (1.0 - t) * 0.35
+		samples[i] = (punch * 0.8 + grit) * env * amp
+	return samples
+
+
+func _make_whoosh(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32Array:
+	var count: int = maxi(64, int(round(duration * float(MIX_RATE))))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+	var lp: float = 0.0
+	var phase: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var env: float = sin(t * PI)
+		phase += lerpf(f0, f1, t) / float(MIX_RATE)
+		var n: float = _rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, n, 0.14 + 0.32 * env)
+		samples[i] = (lp * 0.72 + sin(phase * TAU) * 0.28) * env * amp
+	return samples
+
+
+func _make_zap(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32Array:
+	var count: int = maxi(64, int(round(duration * float(MIX_RATE))))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+	var phase: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var env: float = pow(1.0 - t, 1.2) * (0.65 + 0.35 * sin(t * 95.0))
+		var freq: float = lerpf(f0, f1, fposmod(t * 5.0, 1.0))
+		phase += freq / float(MIX_RATE)
+		samples[i] = (_wave_sample("saw", phase) * 0.55 + _rng.randf_range(-1.0, 1.0) * 0.45) * env * amp
+	return samples
+
+
+func _make_roar(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32Array:
+	var count: int = maxi(64, int(round(duration * float(MIX_RATE))))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+	var phase_a: float = 0.0
+	var phase_b: float = 0.0
+	var lp: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var env: float = minf(1.0, t * 14.0) * pow(1.0 - t, 1.1)
+		var f: float = lerpf(f0, f1, t) + sin(t * 36.0) * 14.0
+		phase_a += f / float(MIX_RATE)
+		phase_b += (f * 1.49) / float(MIX_RATE)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.22)
+		samples[i] = (_wave_sample("saw", phase_a) * 0.45 + sin(phase_b * TAU) * 0.25 + lp * 0.35) * env * amp
+	return samples
+
+
+func _make_chord(duration: float, freqs: Array, amp: float, wave_kind: String) -> PackedFloat32Array:
+	var count: int = maxi(64, int(round(duration * float(MIX_RATE))))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+	var phases: Array[float] = []
+	for _f in freqs:
+		phases.append(0.0)
+	var inv_n: float = 1.0 / maxf(1.0, float(freqs.size()))
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var env: float = minf(1.0, t * 18.0) * pow(1.0 - t, 1.35)
+		var acc: float = 0.0
+		for k: int in range(freqs.size()):
+			phases[k] += float(freqs[k]) / float(MIX_RATE)
+			acc += _wave_sample(wave_kind, phases[k])
+		samples[i] = acc * inv_n * env * amp
+	return samples
+
+
+func _make_chord_sweep(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32Array:
+	var count: int = maxi(64, int(round(duration * float(MIX_RATE))))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+	var pa: float = 0.0
+	var pb: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var env: float = minf(1.0, t * 32.0) * pow(1.0 - t, 1.45)
+		var f: float = lerpf(f0, f1, t)
+		pa += f / float(MIX_RATE)
+		pb += (f * 1.5) / float(MIX_RATE)
+		samples[i] = (_wave_sample("triangle", pa) * 0.6 + sin(pb * TAU) * 0.4) * env * amp
+	return samples
+
+
+func _make_arpeggio(freqs: Array, note_len: float, amp: float, wave_kind: String) -> PackedFloat32Array:
+	var note_samples: int = maxi(32, int(round(note_len * float(MIX_RATE))))
+	var tail_samples: int = int(round(0.06 * float(MIX_RATE)))
+	var total: int = freqs.size() * note_samples + tail_samples
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(total)
+	var phase: float = 0.0
+	for i: int in range(total):
+		var note_idx: int = mini(freqs.size() - 1, i / note_samples)
+		var local_i: int = i - note_idx * note_samples
+		var local_t: float = float(local_i) / float(maxi(1, note_samples))
+		var freq: float = float(freqs[note_idx])
+		phase += freq / float(MIX_RATE)
+		var env: float = minf(1.0, local_t * 16.0) * pow(maxf(0.0, 1.0 - float(i) / float(total)), 0.9)
+		if i < freqs.size() * note_samples:
+			env *= (1.0 - local_t * 0.35)
+		samples[i] = _wave_sample(wave_kind, phase) * env * amp
+	return samples
+
+
+# --- Capas y materiales -------------------------------------------------
+
+# layers: [[muestras, retardo_s, ganancia], ...]; satura suavemente la suma.
+func _layer(layers: Array) -> PackedFloat32Array:
+	var total: int = 0
+	for l: Array in layers:
+		total = maxi(total, int(float(l[1]) * MIX_RATE) + (l[0] as PackedFloat32Array).size())
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(total)
+	for l: Array in layers:
+		var src: PackedFloat32Array = l[0]
+		var off: int = int(float(l[1]) * MIX_RATE)
+		var g: float = float(l[2])
+		for i: int in range(src.size()):
+			out[off + i] += src[i] * g
+	for i: int in range(total):
+		out[i] = tanh(out[i] * 1.2) * 0.52
+	return out
+
+
+# Golpe grave con caida exponencial de tono y distorsion ligera.
+func _boom(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32Array:
+	var count: int = int(duration * MIX_RATE)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var phase: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		phase += (f1 + (f0 - f1) * exp(-t * 7.0)) / float(MIX_RATE)
+		out[i] = tanh(sin(phase * TAU) * 1.8) * pow(1.0 - t, 1.8) * minf(1.0, float(i) / 40.0) * amp
+	return out
+
+
+# Ruido con filtro paso bajo que barre de c0 a c1 (Hz).
+func _noise(duration: float, amp: float, c0: float, c1: float, curve: float) -> PackedFloat32Array:
+	var count: int = int(duration * MIX_RATE)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var y1: float = 0.0
+	var y2: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var k: float = 1.0 - exp(-TAU * (c0 * pow(c1 / c0, t)) / float(MIX_RATE))
+		y1 += k * (_rng.randf_range(-1.0, 1.0) - y1)
+		y2 += k * (y1 - y2)
+		# compensa la energia que se pierde al cerrar el filtro
+		out[i] = y2 * (0.75 / sqrt(k)) * pow(1.0 - t, curve) * minf(1.0, float(i) / 30.0) * amp
+	return out
+
+
+# Chapoteo: tono grave con vibrato rapido irregular y ruido humedo modulado.
+func _squelch(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32Array:
+	var count: int = int(duration * MIX_RATE)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var gurgle: float = sin(t * 70.0 + sin(t * 23.0) * 3.0)
+		phase += lerpf(f0, f1, t) * (1.0 + 0.45 * gurgle) / float(MIX_RATE)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.18 + 0.14 * gurgle)
+		out[i] = (sin(phase * TAU) * 0.6 + lp * (0.9 + 0.6 * gurgle)) * pow(1.0 - t, 1.3) * minf(1.0, t * 40.0) * amp
+	return out
+
+
+# Burbuja que revienta: seno corto con subida de tono.
+func _pop(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32Array:
+	var count: int = int(duration * MIX_RATE)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var phase: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		phase += lerpf(f0, f1, t * t) / float(MIX_RATE)
+		out[i] = sin(phase * TAU) * pow(1.0 - t, 1.6) * minf(1.0, float(i) / 24.0) * amp
+	return out
+
+
+# Succion: volumen y tono crecen hasta cortar en seco.
+func _swell(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32Array:
+	var count: int = int(duration * MIX_RATE)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		phase += f0 * pow(f1 / f0, t) / float(MIX_RATE)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.08 + 0.5 * t)
+		out[i] = (sin(phase * TAU) * 0.6 + lp * 0.6) * t * t * minf(1.0, float(count - i) / 60.0) * amp
+	return out
+
+
+# Lamento espectral: triada desafinada con tremolo.
+func _ghost(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32Array:
+	var count: int = int(duration * MIX_RATE)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var phase: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		phase += lerpf(f0, f1, t) * (1.0 + 0.03 * sin(t * 48.0)) / float(MIX_RATE)
+		var w: float = sin(phase * TAU) + 0.6 * sin(phase * TAU * 1.189) + 0.45 * sin(phase * TAU * 2.013)
+		out[i] = w * 0.5 * sin(PI * pow(t, 0.6)) * (0.75 + 0.25 * sin(t * 90.0)) * amp
+	return out
+
+
+# Parciales inarmonicos: metal, campanas, cristal, monedas.
+func _metal(duration: float, partials: Array, amp: float, curve: float) -> PackedFloat32Array:
+	var count: int = int(duration * MIX_RATE)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	for k: int in range(partials.size()):
+		var step: float = float(partials[k]) * TAU / float(MIX_RATE)
+		var g: float = amp / (1.0 + 0.5 * float(k))
+		for i: int in range(count):
+			var t: float = float(i) / float(count)
+			out[i] += sin(step * float(i)) * pow(1.0 - t, curve + float(k) * 0.8) * g
+	for i: int in range(mini(30, count)):
+		out[i] *= float(i) / 30.0
+	return out

@@ -1,0 +1,269 @@
+class_name Equipment
+extends RefCounted
+
+var slots: Dictionary = {}
+
+
+func _init() -> void:
+	slots = {
+		GameEnums.EquipSlot.HEAD: null,
+		GameEnums.EquipSlot.CHEST: null,
+		GameEnums.EquipSlot.HANDS: null,
+		GameEnums.EquipSlot.FEET: null,
+		GameEnums.EquipSlot.AMULET: null,
+		GameEnums.EquipSlot.RING_1: null,
+		GameEnums.EquipSlot.RING_2: null,
+		GameEnums.EquipSlot.RELIC: null,
+		GameEnums.EquipSlot.MAIN_HAND: null,
+		GameEnums.EquipSlot.OFF_HAND: null,
+	}
+
+
+func get_item(slot: int) -> ItemInstance:
+	var val: Variant = slots.get(slot, null)
+	if val == null:
+		return null
+	return val as ItemInstance
+
+
+func is_offhand_blocked_by_two_hand() -> bool:
+	var main_item: ItemInstance = get_item(GameEnums.EquipSlot.MAIN_HAND)
+	return (
+		main_item != null
+		and main_item.base_data != null
+		and main_item.base_data.handedness == GameEnums.WeaponHandedness.TWO_HAND
+	)
+
+
+func get_default_slot_for(item: ItemInstance) -> int:
+	if item == null or item.base_data == null or not item.is_equippable():
+		return -1
+
+	if item.base_data.category == GameEnums.ItemCategory.WEAPON:
+		match item.base_data.handedness:
+			GameEnums.WeaponHandedness.TWO_HAND:
+				return GameEnums.EquipSlot.MAIN_HAND
+			GameEnums.WeaponHandedness.OFFHAND_ONLY:
+				return GameEnums.EquipSlot.OFF_HAND
+			GameEnums.WeaponHandedness.ONE_HAND:
+				var main_item: ItemInstance = get_item(GameEnums.EquipSlot.MAIN_HAND)
+				var off_item: ItemInstance = get_item(GameEnums.EquipSlot.OFF_HAND)
+				if (
+					main_item != null
+					and not is_offhand_blocked_by_two_hand()
+					and off_item == null
+				):
+					return GameEnums.EquipSlot.OFF_HAND
+				return GameEnums.EquipSlot.MAIN_HAND
+			_:
+				return item.base_data.equip_slot
+
+	if (
+		item.base_data.equip_slot == GameEnums.EquipSlot.RING_1
+		or item.base_data.equip_slot == GameEnums.EquipSlot.RING_2
+	):
+		if (
+			get_item(GameEnums.EquipSlot.RING_1) != null
+			and get_item(GameEnums.EquipSlot.RING_2) == null
+		):
+			return GameEnums.EquipSlot.RING_2
+		return GameEnums.EquipSlot.RING_1
+
+	return item.base_data.equip_slot
+
+
+func can_equip_in_slot(item: ItemInstance, slot: int) -> bool:
+	if item == null or item.base_data == null or not item.is_equippable():
+		return false
+	if not slots.has(slot):
+		return false
+
+	if item.base_data.category == GameEnums.ItemCategory.WEAPON:
+		match item.base_data.handedness:
+			GameEnums.WeaponHandedness.TWO_HAND:
+				return slot == GameEnums.EquipSlot.MAIN_HAND
+			GameEnums.WeaponHandedness.OFFHAND_ONLY:
+				return slot == GameEnums.EquipSlot.OFF_HAND
+			GameEnums.WeaponHandedness.ONE_HAND:
+				return (
+					slot == GameEnums.EquipSlot.MAIN_HAND
+					or slot == GameEnums.EquipSlot.OFF_HAND
+				)
+			_:
+				return false
+
+	if (
+		item.base_data.equip_slot == GameEnums.EquipSlot.RING_1
+		or item.base_data.equip_slot == GameEnums.EquipSlot.RING_2
+	):
+		return (
+			slot == GameEnums.EquipSlot.RING_1
+			or slot == GameEnums.EquipSlot.RING_2
+		)
+
+	return item.base_data.equip_slot == slot
+
+
+func equip_from_inventory(inv: Inventory, inv_index: int, target_slot: int = -1) -> Dictionary:
+	if inv == null:
+		return {"ok": false, "message": "Inventario inválido"}
+
+	var item: ItemInstance = inv.get_item(inv_index)
+	if item == null:
+		return {"ok": false, "message": "Ranura vacía"}
+	if not item.is_equippable():
+		return {"ok": false, "message": "Este objeto no se puede equipar"}
+
+	var slot: int = target_slot if target_slot >= 0 else get_default_slot_for(item)
+	if not can_equip_in_slot(item, slot):
+		return {"ok": false, "message": "No se puede equipar en esta ranura"}
+
+	var old_main: ItemInstance = get_item(GameEnums.EquipSlot.MAIN_HAND)
+	var old_off: ItemInstance = get_item(GameEnums.EquipSlot.OFF_HAND)
+
+	# Liberamos temporalmente inv_index para calcular con exactitud el espacio disponible.
+	inv.set_item(inv_index, null)
+
+	# Caso A: Equipar arma de 2 manos en MAIN_HAND
+	if (
+		slot == GameEnums.EquipSlot.MAIN_HAND
+		and item.base_data.category == GameEnums.ItemCategory.WEAPON
+		and item.base_data.handedness == GameEnums.WeaponHandedness.TWO_HAND
+	):
+		if old_main != null and old_off != null:
+			# Necesitamos inv_index + 1 ranura libre adicional (2 en total con inv_index vacío).
+			if inv.count_free_slots() < 2:
+				inv.set_item(inv_index, item)
+				return {
+					"ok": false,
+					"message": "Espacio insuficiente para desequipar ambas manos",
+				}
+			inv.set_item(inv_index, old_main)
+			var extra_slot: int = inv.find_free_slot()
+			inv.set_item(extra_slot, old_off)
+		elif old_main != null:
+			inv.set_item(inv_index, old_main)
+		elif old_off != null:
+			inv.set_item(inv_index, old_off)
+
+		slots[GameEnums.EquipSlot.MAIN_HAND] = item
+		slots[GameEnums.EquipSlot.OFF_HAND] = null
+		return {"ok": true, "message": "Equipado: %s" % item.display_name}
+
+	# Caso B: Equipar en OFF_HAND cuando MAIN_HAND tiene arma de 2 manos
+	if slot == GameEnums.EquipSlot.OFF_HAND and is_offhand_blocked_by_two_hand():
+		inv.set_item(inv_index, old_main)
+		slots[GameEnums.EquipSlot.MAIN_HAND] = null
+		slots[GameEnums.EquipSlot.OFF_HAND] = item
+		return {"ok": true, "message": "Equipado: %s" % item.display_name}
+
+	# Caso C: Intercambio estándar 1 a 1
+	var prev: ItemInstance = get_item(slot)
+	inv.set_item(inv_index, prev)
+	slots[slot] = item
+	return {"ok": true, "message": "Equipado: %s" % item.display_name}
+
+
+func unequip_to_inventory(inv: Inventory, slot: int) -> bool:
+	if inv == null or not slots.has(slot):
+		return false
+	var item: ItemInstance = get_item(slot)
+	if item == null:
+		return false
+	var free_idx: int = inv.find_free_slot()
+	if free_idx == -1:
+		return false
+	inv.set_item(free_idx, item)
+	slots[slot] = null
+	return true
+
+
+func get_total_stat_bonuses() -> StatBlock:
+	var total: StatBlock = StatBlock.new()
+	for slot_key: Variant in slots.keys():
+		var item: ItemInstance = slots.get(slot_key, null) as ItemInstance
+		if item != null:
+			total.add_inplace(item.get_total_bonuses())
+	return total
+
+
+func _is_attack_weapon(item: ItemInstance) -> bool:
+	return (
+		item != null
+		and item.base_data != null
+		and item.base_data.category == GameEnums.ItemCategory.WEAPON
+		and item.base_data.handedness != GameEnums.WeaponHandedness.OFFHAND_ONLY
+		and item.base_data.base_max_damage > 0.0
+	)
+
+
+func get_weapon_summary() -> Dictionary:
+	var total_armor: float = 0.0
+	for slot_key: Variant in slots.keys():
+		var equipped: ItemInstance = slots.get(slot_key, null) as ItemInstance
+		if equipped != null and equipped.base_data != null:
+			total_armor += equipped.base_data.base_armor
+
+	var main_item: ItemInstance = get_item(GameEnums.EquipSlot.MAIN_HAND)
+	var off_item: ItemInstance = get_item(GameEnums.EquipSlot.OFF_HAND)
+	var main_weapon: ItemInstance = main_item if _is_attack_weapon(main_item) else null
+	var off_weapon: ItemInstance = off_item if _is_attack_weapon(off_item) else null
+
+	if main_weapon == null and off_weapon == null:
+		return {
+			"min_damage": 4.0,
+			"max_damage": 7.0,
+			"attack_speed": 1.15,
+			"armor": total_armor,
+			"dual_wield": false,
+			"two_hand": false,
+			"damage_type": GameEnums.DamageType.PHYSICAL,
+			"attack_style": GameEnums.WeaponAttackStyle.SWING,
+			"affinity_tree": "",
+		}
+
+	if (
+		main_weapon != null
+		and main_weapon.base_data.handedness == GameEnums.WeaponHandedness.TWO_HAND
+	):
+		var m_two: ItemData = main_weapon.base_data
+		return {
+			"min_damage": m_two.base_min_damage,
+			"max_damage": m_two.base_max_damage,
+			"attack_speed": m_two.base_attack_speed,
+			"armor": total_armor,
+			"dual_wield": false,
+			"two_hand": true,
+			"damage_type": m_two.damage_type,
+			"attack_style": m_two.attack_style,
+			"affinity_tree": m_two.affinity_tree,
+		}
+
+	if main_weapon != null and off_weapon != null:
+		var m_data: ItemData = main_weapon.base_data
+		var o_data: ItemData = off_weapon.base_data
+		return {
+			"min_damage": m_data.base_min_damage + o_data.base_min_damage * 0.65,
+			"max_damage": m_data.base_max_damage + o_data.base_max_damage * 0.65,
+			"attack_speed": (m_data.base_attack_speed + o_data.base_attack_speed) * 0.5,
+			"armor": total_armor,
+			"dual_wield": true,
+			"two_hand": false,
+			"damage_type": m_data.damage_type,
+			"attack_style": m_data.attack_style,
+			"affinity_tree": m_data.affinity_tree,
+		}
+
+	var active_weapon: ItemInstance = main_weapon if main_weapon != null else off_weapon
+	var a_data: ItemData = active_weapon.base_data
+	return {
+		"min_damage": a_data.base_min_damage,
+		"max_damage": a_data.base_max_damage,
+		"attack_speed": a_data.base_attack_speed,
+		"armor": total_armor,
+		"dual_wield": false,
+		"two_hand": false,
+		"damage_type": a_data.damage_type,
+		"attack_style": a_data.attack_style,
+		"affinity_tree": a_data.affinity_tree,
+	}
