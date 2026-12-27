@@ -16,6 +16,56 @@ env:
   TEMPLATES_SHA256: b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78
 
 jobs:
+  # Dos equipos en redes distintas se encuentran con el código y juegan por internet.
+  internet:
+    if: startsWith(github.ref, 'refs/heads/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        lado: [host, guest]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Descargar Godot
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip"
+          echo "$ENGINE_SHA256  $RUNNER_TEMP/engine.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/engine.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v${GODOT}_linux.x86_64" "$RUNNER_TEMP/godot"
+          "$RUNNER_TEMP/godot" --headless --path glorp --import > /dev/null 2>&1
+      - name: Jugar por internet
+        run: |
+          secreto=$(echo "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" | sha256sum | cut -c1-12)
+          timeout 200 "$RUNNER_TEMP/godot" --headless --path glorp --script res://tests/tools/nat_peer.gd -- ${{ matrix.lado }} $secreto 2>&1 | tee juego.log || true
+          echo "::notice::${{ matrix.lado }}: $(grep -hE "SALA|PING|RESULTADO" juego.log | tr '\n' ' ')"
+          grep -q "RESULTADO ${{ matrix.lado }}: OK" juego.log
+
+  # Dos casas simuladas, con routers normales y estrictos.
+  routers:
+    if: startsWith(github.ref, 'refs/heads/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - name: Preparar
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip"
+          echo "$ENGINE_SHA256  $RUNNER_TEMP/engine.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/engine.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v${GODOT}_linux.x86_64" "$RUNNER_TEMP/godot"
+          "$RUNNER_TEMP/godot" --headless --path glorp --import > /dev/null 2>&1
+          sudo apt-get update -qq
+          sudo apt-get install -yqq mosquitto conntrack iproute2 iptables > /dev/null
+          sudo systemctl stop mosquitto || true
+      - name: Probar
+        run: |
+          sudo bash glorp/tests/tools/nat_test.sh "$RUNNER_TEMP/godot" "$PWD/glorp" 2>&1 | tee routers.log
+          r=${PIPESTATUS[0]}
+          grep -E "^\[(OK|FAIL)\]" routers.log | while read -r l; do echo "::notice::$l"; done
+          if [ "$r" != 0 ]; then tail -n 60 routers.log | sed 's/$/%0A/' | tr -d '\n' | sed 's/^/::error::/'; echo; fi
+          exit $r
+
   export:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -39,6 +89,12 @@ jobs:
       - name: Exportar
         run: |
           mkdir -p build/windows/GLORP build/linux/GLORP
+          # La versión del juego es la de la etiqueta: con ella decide si hay actualización.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::La etiqueta debe ser vN.N.N"; exit 1; }
+            sed -i "s|^config/version=.*|config/version=\"${GITHUB_REF_NAME#v}\"|" glorp/project.godot
+            grep -q "^config/version=\"${GITHUB_REF_NAME#v}\"" glorp/project.godot
+          fi
           "$RUNNER_TEMP/godot" --headless --path glorp --import
           "$RUNNER_TEMP/godot" --headless --path glorp --export-release Windows "$PWD/build/windows/GLORP/GLORP.exe" 2>&1 | tee export.log
           "$RUNNER_TEMP/godot" --headless --path glorp --export-release Linux "$PWD/build/linux/GLORP/GLORP.x86_64" 2>&1 | tee -a export.log
@@ -71,6 +127,10 @@ jobs:
           colores=$(identify -format %k ../m00000038.png)
           echo "::notice::Título dibujado con $colores colores. $(grep -m1 "Using Device" ../run.log)"
           test "$colores" -gt 200
+
+      - name: Probar la actualización
+        timeout-minutes: 5
+        run: xvfb-run -a -s "-screen 0 1280x720x24" bash glorp/tests/tools/update_e2e.sh "$RUNNER_TEMP/godot" "$PWD/glorp" Linux "$RUNNER_TEMP/act"
 
       - name: Publicar
         if: startsWith(github.ref, 'refs/tags/')

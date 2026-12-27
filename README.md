@@ -22,6 +22,8 @@ tar -xzf GLORP-linux.tar.gz
 ./GLORP/GLORP.x86_64
 ```
 
+**Actualizar:** el juego avisa en la pantalla de título cuando sale una versión nueva y se actualiza solo desde ahí, sin perder tus personajes. Si tienes la 0.1.1 o anterior, descarga la nueva a mano esta última vez.
+
 Es un prototipo en desarrollo: puede haber errores y cambios de equilibrio entre versiones.
 
 ## Qué hay en el juego
@@ -31,7 +33,7 @@ Es un prototipo en desarrollo: puede haber errores y cambios de equilibrio entre
 - **Botín:** más de 100 objetos base, afijos aleatorios, legendarios y 7 estilos de ataque.
 - **El Bastión:** el lobby, con tienda, maestra de atributos, códice, sala cooperativa y cocina.
 - **La cocina de Moraga:** un gato mágico y serio que cocina. Siéntate a la mesa redonda, combina hasta 3 ingredientes y sal con una mejora de 15 minutos. Se desbloquean más al subir de nivel.
-- **Cooperativo** de hasta 4 jugadores, sin servidores de por medio.
+- **Cooperativo** de hasta 4 jugadores, por internet o en red local. El ordenador del anfitrión hace de servidor.
 
 | El Bastión y la cocina | La carta de Moraga |
 | --- | --- |
@@ -58,11 +60,15 @@ Es un prototipo en desarrollo: puede haber errores y cambios de equilibrio entre
 ## Jugar en cooperativo
 
 1. En el Bastión, ve a la **Sala cooperativa** (al noreste) y crea una sala.
-2. Tus amigos entran desde el mismo sitio: buscándola en la red local o con el código de sala.
+2. Copia el código y pásaselo a tus amigos.
+3. Ellos van al mismo sitio, pegan el código y pulsan **Unirse**. En la misma red también verán la sala en la lista.
 
+- Funciona por internet **sin abrir puertos ni instalar nada más**.
 - Todos deben tener la **misma versión** del juego.
-- El código contiene la dirección IP del anfitrión: compártelo solo con gente de confianza.
-- Por internet, el juego intenta abrir el puerto del router solo (UPnP). Si no lo consigue, el anfitrión debe abrir el puerto UDP 24847.
+- El ordenador del anfitrión lleva la partida: si cierra la sala, se acaba para todos.
+- Los jugadores se conectan directamente entre sí, así que pueden ver la dirección IP de los demás. Comparte el código solo con gente de confianza.
+- Para encontrarse, el juego usa servicios públicos gratuitos (MQTT y STUN). Por ahí solo pasa el saludo inicial, cifrado; la partida va directa.
+- Si dos jugadores tienen redes muy cerradas (por ejemplo, ambos con datos móviles), puede que no logren conectarse. Prueben a que otra persona cree la sala.
 
 ## Para desarrolladores
 

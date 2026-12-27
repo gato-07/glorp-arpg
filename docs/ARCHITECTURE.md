@@ -27,7 +27,7 @@ glorp-arpg/
     │   ├── render/
     │   │   └── pixel_art_factory.gd  # Sprites, animaciones multi-frame, biomas, 6 bosses, shadow_clone e iconos
     │   ├── entities/          # Player (7 estilos de arma + 12 skills), ShadowCloneEntity, TurretEntity, BossEntity (6 bosses, un cerebro por jefe en bosses/), Enemy, Projectile (boomerang), LootDrop, WorldInteractable
-    │   ├── net/               # Cooperativo: Net (autoload), NetWorld, RemotePlayer, NetFx, SkillGhosts, RoomCode, LanDiscovery, PortMapper
+    │   ├── net/               # Cooperativo: Net (autoload), NetWorld, RemotePlayer, NetFx, SkillGhosts, RoomCode, LanDiscovery, PortMapper, NetBridge, RoomBeacon, NetTunnel
     │   ├── world/             # WorldRoot (partículas por bioma + VFX + bosses por zona), ZoneRenderer (props animados + halos aditivos), FloatingText
     │   └── ui/                # UiTheme, TitleScreen, HUD (toggle mute + estilo arma), SkillTreePanel (6 árboles), InventoryPanel, CharacterPanel, MinimapOverlay, WaypointModal (7 zonas), CodexPanel, ZoneTransition, ItemTooltip
     └── tests/
@@ -140,8 +140,12 @@ P2P con ENet: uno abre la sala (anfitrión) y los demás se conectan a él; los 
 - `skill_ghosts.gd`: entidades que perduran. **Una `SkillEntity` nueva necesita su fila en `SkillGhosts.TYPES`** con las variables que usa su dibujo; `net_fx_suite` lanza todas las activas y avisa si falta alguna. Su `_draw` debe usar `owner_node()`, no `player_node()`.
 - Todo lo que llega se valida por tipo, tamaño y rango. Nada de objetos ni rutas por la red.
 - Reglas: +60 % de vida por compañero (jefes +80 %), experiencia para todos, botín propio de cada uno, quien cae se levanta a los 6 s en la entrada y, si caen todos, vuelven al Bastión. En sala no hay pausa.
-- Conexión: puerto UDP 24847 (o 24849, 24851…), anuncio local por UDP 24848 y apertura del router por UPnP. El código de sala es la IPv4 y el puerto: no hay servidores de terceros.
-- Pruebas: `net_suite` y `net_boss_suite` lanzan invitados en procesos aparte (`tests/tools/net_probe.gd`); `net_link_suite` cubre código, red local y router falso.
+- Red local: puerto UDP 24847 (o 24849, 24851…) y anuncio por UDP 24848.
+- Internet (`net_bridge.gd`): el código de sala es un secreto al azar. De él salen un tema y unas claves; anfitrión e invitado se dejan ahí sus direcciones, cifradas, en brókeres MQTT públicos (`room_beacon.gd`). `net_tunnel.gd` averigua la dirección pública por STUN, abre camino desde los dos lados a la vez y lleva los paquetes de ENet por él. El bróker no ve la partida.
+- UPnP ayuda si el router lo permite, pero no hace falta. Con un router estricto en un solo lado, el túnel prueba muchos puertos a la vez; con los dos estrictos no hay camino directo y se avisa.
+- Si no se llega a los brókeres, el código vuelve a ser la IPv4 y el puerto (`RoomCode.encode`).
+- Los servicios están en `RoomBeacon.brokers` y `NetTunnel.stun_servers`. Son gratuitos y sin garantías: hay tres de cada para que baste con uno. Para no depender de ellos, pon ahí uno propio.
+- Pruebas: `net_suite` y `net_boss_suite` lanzan invitados en procesos aparte (`tests/tools/net_probe.gd`); `net_link_suite` cubre código, red local y router falso; `net_bridge_suite`, la entrada por internet con servicios de mentira. En una rama `ensayo/**`, GitHub prueba además routers simulados (`nat_test.sh`) y una partida entre dos máquinas por internet.
 
 ## Cocina
 
@@ -172,9 +176,17 @@ powershell -ExecutionPolicy Bypass -File E:\T3\arpg\glorp-arpg\glorp\tests\run_p
 & 'E:\T3\Godot_v4.8-stable_win64_console.exe' --headless --path 'E:\T3\arpg\glorp-arpg\glorp' --script res://tests/run_tests.gd
 ```
 
+## Actualización desde el juego
+
+- `Updater` (autoload, `src/core/update/updater.gd`) pregunta a GitHub por la última Release al arrancar (se puede apagar) o desde el botón de versión de la portada (`UpdatePanel`). Descarga el paquete de su sistema y comprueba tamaño y SHA-256 contra los que da la API.
+- `UpdateInstaller` lo desempaqueta en `user://actualizacion` y arranca esa copia con `--glorp-aplicar`. Ella espera a que el juego se cierre, copia los archivos junto a los viejos, los intercambia (y deshace todo si algo falla) y abre el juego ya actualizado. `UpdateApplyScreen` es su pantalla.
+- La versión es `application/config/version`; al publicar la pone la etiqueta. Desde el editor solo se avisa, no se instala.
+- **No cambies los nombres `GLORP-windows.zip`, `GLORP-linux.tar.gz` ni lo que llevan dentro** (`GLORP/` con el ejecutable, el `.pck` y `.txt`): los juegos ya instalados rechazarían el paquete. Si hace falta otro archivo, publica antes una versión que lo acepte.
+- `tests/tools/update_e2e.sh` exporta dos versiones de prueba y hace el recorrido entero; GitHub lo pasa en Linux antes de publicar.
+
 ## Publicar una versión
 
-Subir una etiqueta `v*` lanza `.github/workflows/release.yml`, que exporta el juego para Windows y Linux con los ajustes de `glorp/export_presets.cfg` (sin `tests/`), prueba el resultado en Linux (`tests/tools/smoke_tour.gd` y arranque con ventana) y, si todo va bien, crea la Release con `GLORP-windows.zip` y `GLORP-linux.tar.gz`. Las notas son el mensaje de la etiqueta. Para ensayarlo sin publicar, sube una rama `ensayo/<nombre>`.
+Subir una etiqueta `v*` lanza `.github/workflows/release.yml`, que exporta el juego para Windows y Linux con los ajustes de `glorp/export_presets.cfg` (sin `tests/`), prueba el resultado en Linux (`tests/tools/smoke_tour.gd` arranque con ventana y actualización completa) y, si todo va bien, crea la Release con `GLORP-windows.zip` y `GLORP-linux.tar.gz`. Las notas son el mensaje de la etiqueta. Para ensayarlo sin publicar, sube una rama `ensayo/<nombre>`.
 
 ```powershell
 git tag -a v0.2.0 -m "Notas de la versión"
