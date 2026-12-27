@@ -21,6 +21,8 @@ static func _player() -> Node2D:
 static func can_use(item: ItemInstance) -> String:
 	if item == null or item.base_data == null:
 		return "Nada que usar"
+	if item.base_data.shares_wait() and GameState.buffs.drink_wait > 0.0:
+		return "Aún no puedes tomar otra poción: faltan %d s" % ceili(GameState.buffs.drink_wait)
 	match item.base_data.use_effect:
 		"bomb":
 			if _player() == null:
@@ -36,6 +38,7 @@ static func can_use(item: ItemInstance) -> String:
 
 static func apply(item: ItemInstance) -> void:
 	var data: ItemData = item.base_data
+	GameState.buffs.consume(data)
 	var p: Dictionary = data.use_params
 	match data.use_effect:
 		"buff":

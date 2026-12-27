@@ -18,6 +18,9 @@ const SLEEP_CHECK: float = 0.2
 ## Con un jefe despierto más cerca que esto no se abre el portal al Bastión.
 const BOSS_BLOCK: float = 560.0
 
+## En lugar del índice de un lugar de interés: este enemigo es el guardián de la zona.
+const GUARDIAN: int = -2
+
 var current_zone: ZoneData = null
 ## Lo que se conserva entre zonas hasta la siguiente salida del Bastión.
 var expedition: Expedition = Expedition.new()
@@ -41,6 +44,7 @@ var _last_reveal_tile: Vector2i = Vector2i(-999, -999)
 var _transition_queued: bool = false
 var _transition: ZoneTransition = null
 var _hazards: ZoneHazards = null
+var _dark: CaveDark = null
 var _sleep_timer: float = 0.0
 var _spawn_point: Vector2 = Vector2.ZERO
 var _portal_cast: PortalCast = null
@@ -85,6 +89,10 @@ class _AmbientParticles:
 				palette = [Color("#C8F046"), Color("#8FBF3A"), Color("#5FD0B0"), Color("#F6FFD0")]
 			GameEnums.ZoneType.BONE_CLOCKWORK:
 				palette = [Color("#E8D9B0"), Color("#C9B78C"), Color("#FFB347"), Color("#A8987A")]
+			GameEnums.ZoneType.ASHFROST_PASS:
+				palette = [Color("#CFE6F5"), Color("#8EA8BC"), Color("#FF8844"), Color("#B8C4CE")]
+			GameEnums.ZoneType.DROWNED_RAILS:
+				palette = [Color("#6FC2A8"), Color("#A8D8C8"), Color("#E8B85A"), Color("#4B7C78")]
 			_:
 				palette = [Color("#42F5E6"), Color("#AFFFF8"), Color("#B46BFF"), Color("#E28EFF")]
 
@@ -127,6 +135,18 @@ class _AmbientParticles:
 					vel = Vector2(randf_range(-5.0, 5.0), randf_range(-26.0, -12.0) if is_spark else randf_range(5.0, 13.0))
 					sz = randf_range(0.8, 1.3) if is_spark else randf_range(0.9, 1.8)
 					base_a = randf_range(0.40, 0.75) if is_spark else randf_range(0.18, 0.42)
+				GameEnums.ZoneType.ASHFROST_PASS:
+					# Copos de ceniza helada que caen en diagonal y alguna brasa viva que sube
+					is_spark = (i % 5) == 2
+					vel = Vector2(randf_range(-16.0, -6.0), randf_range(-28.0, -14.0) if is_spark else randf_range(8.0, 18.0))
+					sz = randf_range(0.9, 1.4) if is_spark else randf_range(1.1, 2.0)
+					base_a = randf_range(0.45, 0.85) if is_spark else randf_range(0.26, 0.58)
+				GameEnums.ZoneType.DROWNED_RAILS:
+					# Niebla húmeda verdosa y destellos de semáforo sobre las vías
+					is_spark = (i % 6) == 3
+					vel = Vector2(randf_range(4.0, 12.0), randf_range(-6.0, 4.0))
+					sz = randf_range(0.9, 1.4) if is_spark else randf_range(1.2, 2.2)
+					base_a = randf_range(0.38, 0.78) if is_spark else randf_range(0.20, 0.44)
 				_:
 					is_spark = (i % 2) == 0
 					vel = Vector2(randf_range(-12.0, 12.0), randf_range(-34.0, -16.0) if is_spark else randf_range(-20.0, -9.0))
@@ -254,6 +274,10 @@ func _ready() -> void:
 	_ambient_particles = _AmbientParticles.new()
 	_ambient_particles.name = "AmbientParticles"
 	add_child(_ambient_particles)
+
+	_dark = CaveDark.new()
+	_dark.name = "CaveDark"
+	add_child(_dark)
 
 	_effects_layer = Node2D.new()
 	_effects_layer.name = "EffectsLayer"
@@ -439,6 +463,8 @@ func _on_zone_transition_requested(target_zone_id: String, spawn_tag: String) ->
 		return
 	if spawn_tag == Expedition.PORTAL_TAG and not expedition.portal_links(current_zone.id, target_zone_id):
 		return
+	if not Expedition.can_enter(current_zone.id, target_zone_id, spawn_tag):
+		return
 	if Net.world.handle_travel(target_zone_id, spawn_tag):
 		return
 	depart(target_zone_id, spawn_tag)
@@ -497,7 +523,7 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 		_player.velocity = Vector2.ZERO
 		if _player.is_down():
 			_player.revive(spawn_world)
-		elif returning and memory.has_boss():
+		elif returning and memory.is_wild():
 			_player.set("_invuln_timer", 1.5) # puede haber alguien esperando donde lo dejaste
 	_spawn_point = current_zone.tile_to_world(_resolve_spawn_tile(current_zone, "default" if spawn_tag == Expedition.PORTAL_TAG else spawn_tag))
 	if spawn_tag == Expedition.PORTAL_TAG and current_zone.id != "hub":
@@ -520,12 +546,15 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 			pois.resume()
 		else:
 			_spawn_enemy_packs(current_zone, memory.level)
+			if memory.has_guardian() and not memory.guardian_dead:
+				spawn_guardian(current_zone.tile_to_world(current_zone.guardian_tile), memory.level)
 			pois.populate()
 	memory.foes.clear()
 	memory.visited = true
 	_spawn_boss_if_needed(current_zone, memory.level)
 	_restore_loot(memory)
 	_hazards.build(current_zone, memory.level)
+	_dark.build(current_zone)
 	_update_enemy_sleep()
 
 	_last_reveal_tile = current_zone.world_to_tile(spawn_world)
@@ -548,7 +577,7 @@ func current_memory() -> ZoneMemory:
 ## y con él se van los esbirros que hubiera llamado.
 func _remember_zone() -> void:
 	var memory: ZoneMemory = current_memory()
-	if memory == null or memory.zone != current_zone or not memory.has_boss():
+	if memory == null or memory.zone != current_zone or not memory.is_wild():
 		return
 	var minions: Array = []
 	for b: Node in get_tree().get_nodes_in_group("boss"):
@@ -560,7 +589,7 @@ func _remember_zone() -> void:
 			continue
 		memory.foes.append({
 			"type": e.enemy_type, "level": e.enemy_level, "champion": e.is_champion, "health": e.hp / maxf(1.0, e.max_hp),
-			"pos": e.global_position, "poi": int(e.get_meta("poi", -1)),
+			"pos": e.global_position, "poi": GUARDIAN if e.is_guardian() else int(e.get_meta("poi", -1)),
 		})
 	var drops: Array[Dictionary] = []
 	for n: Node in get_tree().get_nodes_in_group("loot_drops"):
@@ -589,7 +618,7 @@ func net_zone_state() -> Dictionary:
 		if Net.world.opened_chests().has(current_zone.chest_key(current_zone.chests[i])):
 			opened.append(i)
 	var memory: ZoneMemory = current_memory()
-	return {"chests": opened, "pois": pois.net_state(), "boss_dead": memory.boss_dead, "cleared": memory.cleared, "portal": expedition.portal}
+	return {"chests": opened, "pois": pois.net_state(), "boss_dead": memory.boss_dead, "guardian_dead": memory.guardian_dead, "cave": memory.cave, "cleared": memory.cleared, "portal": expedition.portal}
 
 
 func net_apply_zone_state(d: Dictionary) -> void:
@@ -604,6 +633,9 @@ func net_apply_zone_state(d: Dictionary) -> void:
 	if d.get("pois") is Array:
 		pois.net_apply(d["pois"] as Array)
 	memory.cleared = d.get("cleared") is bool and d["cleared"]
+	memory.guardian_dead = d.get("guardian_dead") is bool and d["guardian_dead"]
+	if d.get("cave") is int and memory.cave != ZoneMemory.Cave.NONE:
+		memory.cave = clampi(d["cave"], ZoneMemory.Cave.UNSEEN, ZoneMemory.Cave.EXPLORED)
 	if d.get("boss_dead") is bool and d["boss_dead"] and not memory.boss_dead:
 		memory.boss_dead = true
 		_spawn_boss_if_needed(current_zone, memory.level)
@@ -794,7 +826,13 @@ func _spawn_interactables(zone: ZoneData) -> void:
 			zone.tile_to_world(zone.dispenser_tile)
 		)
 
+	if zone.cave_tile.x >= 0:
+		var below: String = ZoneRegistry.below(zone.id)
+		_spawn_mouth(zone.cave_tile, below, ZoneLinks.tag_from(zone.id))
 	for p_dict: Dictionary in zone.portals:
+		if zone.underground: # de una caverna se sale por donde se entró, no por un portal
+			_spawn_mouth(p_dict["tile"] as Vector2i, str(p_dict["target_zone"]), str(p_dict["target_spawn"]))
+			continue
 		var ptile: Vector2i = p_dict.get("tile", Vector2i.ZERO) as Vector2i
 		var target_z: String = str(p_dict.get("target_zone", "hub"))
 		var target_sp: String = str(p_dict.get("target_spawn", "default"))
@@ -823,6 +861,13 @@ func _spawn_interactables(zone: ZoneData) -> void:
 			inter.opened = true
 		else:
 			inter.interacted.connect(_on_chest_opened)
+
+
+func _spawn_mouth(tile: Vector2i, to: String, tag: String) -> void:
+	var mouth := CaveMouth.new()
+	mouth.setup(current_zone.id, to, tag)
+	mouth.position = current_zone.tile_to_world(tile)
+	add_zone_node(mouth)
 
 
 func _spawn_table(at: Vector2) -> void:
@@ -907,6 +952,8 @@ func spawn_enemy(
 		enemy.set_meta("poi", poi)
 	_y_sort_world.add_child(enemy)
 	enemy.setup(enemy_type, level, is_champion)
+	if poi == GUARDIAN:
+		enemy.make_guardian(ZoneRegistry.guardian_of(current_zone.id))
 	ZoneDifficulty.apply(enemy, _zone_tier())
 	Net.world.scale_foe(enemy, false)
 	enemy.died.connect(_on_enemy_died)
@@ -915,8 +962,13 @@ func spawn_enemy(
 	return enemy
 
 
+## El guardián de una zona sin jefe: un campeón con ficha propia en ZoneRegistry.
+func spawn_guardian(at: Vector2, level: int) -> Enemy:
+	return spawn_enemy(str(ZoneRegistry.guardian_of(current_zone.id)["type"]), at, level, true, GUARDIAN)
+
+
 ## Marioneta de un enemigo o jefe que simula el anfitrión.
-## d: [id, es jefe, tipo, nivel, campeón, vida máxima, vida, posición, lugar de interés o -1]
+## d: [id, es jefe, tipo, nivel, campeón, vida máxima, vida, posición, lugar de interés, -1 o GUARDIAN]
 func spawn_puppet(d: Array) -> Node2D:
 	var foe: Node2D = null
 	if bool(d[1]):
@@ -929,6 +981,8 @@ func spawn_puppet(d: Array) -> Node2D:
 		var enemy: Enemy = ENEMY_SCENE.instantiate() as Enemy
 		enemy.puppet = true
 		enemy.setup(str(d[2]), int(d[3]), bool(d[4]))
+		if int(d[8]) == GUARDIAN:
+			enemy.make_guardian(ZoneRegistry.guardian_of(current_zone.id))
 		enemy.died.connect(_on_enemy_died)
 		foe = enemy
 	foe.set("net_id", int(d[0]))
@@ -1016,6 +1070,9 @@ func _get_loot_tree_points() -> Dictionary:
 
 
 func _on_enemy_died(enemy: Enemy, world_pos: Vector2) -> void:
+	if enemy.is_guardian():
+		_on_guardian_died(enemy.enemy_level, world_pos)
+		return
 	var tier: String = "champion" if enemy.is_champion else "normal"
 	if enemy.has_meta("poi"): # el premio lo da el lugar que lo llamó, no cada enemigo
 		var few: int = LootGenerator.roll_world_shards(tier, false)
@@ -1036,6 +1093,24 @@ func _on_enemy_died(enemy: Enemy, world_pos: Vector2) -> void:
 		_spawn_shards_drop.call_deferred(amt, world_pos)
 
 
+## Premio seguro, uno por jugador: lo que da LootGenerator para "guardian" y un puñado de Esquirlas.
+func _on_guardian_died(level: int, at: Vector2) -> void:
+	var memory: ZoneMemory = current_memory()
+	if memory == null:
+		return
+	memory.guardian_dead = true
+	var mother: String = ZoneRegistry.parent_of(current_zone.id)
+	if mother != "" and expedition.memory(mother) != null and expedition.cave_explored(mother):
+		expedition.memory(mother).cave = ZoneMemory.Cave.EXPLORED
+	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("guardian", LootGenerator.drop_level(level, GameState.level, "guardian"), null, _get_loot_tree_points(), _zone_tier())
+	_spawn_loot_items.call_deferred(drops, at)
+	_spawn_shards_drop.call_deferred(LootGenerator.roll_world_shards("guardian", false), at)
+	SoundManager.play_sfx("loot_rare", 0.03, -5.0)
+	NetFx.local(func() -> void: spawn_tri_ring(at, 52.0))
+	add_shake(5.0)
+	EventBus.toast_message.emit("%s ha caído" % str(ZoneRegistry.guardian_of(current_zone.id).get("name", "El guardián")), Enemy.GUARDIAN_GOLD)
+
+
 func _on_boss_killed(boss_pos: Vector2) -> void:
 	var zone_id: String = current_zone.id if current_zone != null else "dungeon_boss"
 	GameState.defeated_bosses[zone_id] = true # alguna vez: progreso y diálogos
@@ -1045,7 +1120,7 @@ func _on_boss_killed(boss_pos: Vector2) -> void:
 	var boss_type: String = current_zone.boss_type if current_zone != null else "boss_archon"
 	spawn_boss_death_fx(boss_pos + Vector2(0.0, -10.0), boss_type, Color("#FFD94A"))
 	var tree_pts: Dictionary = _get_loot_tree_points()
-	var loot_level: int = LootGenerator.drop_level(maxi(_compute_zone_level(zone_id), GameState.level + 1), GameState.level, "boss")
+	var loot_level: int = LootGenerator.drop_level(_compute_zone_level(zone_id), GameState.level, "boss")
 	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("boss", loot_level, null, tree_pts, _zone_tier())
 	_spawn_loot_items(drops, boss_pos)
 	_drop_quest_item(boss_type, boss_pos)
@@ -1109,7 +1184,7 @@ func _on_chest_opened(inter: WorldInteractable) -> void:
 		Net.world.opened_chests()[key] = true
 		if not _chest_echo:
 			Net.world.share_chest(int(inter.get_meta("chest_idx", -1)))
-	var lvl: int = maxi(1, GameState.level)
+	var lvl: int = LootGenerator.drop_level(_compute_zone_level(current_zone.id), GameState.level, "chest")
 	var tree_pts: Dictionary = _get_loot_tree_points()
 	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("chest", lvl, null, tree_pts, _zone_tier())
 	_spawn_loot_items(drops, inter.global_position)

@@ -37,12 +37,26 @@ func open_zone(zone_id: String, level: int) -> ZoneMemory:
 	if not zones.has(zone_id):
 		var shift: int = 0 if zone_id == "hub" else _number
 		zones[zone_id] = ZoneMemory.new(ZoneGenerator.generate_zone(zone_id, _seed + shift + absi(zone_id.hash()) % 9973), level)
-	return zones[zone_id] as ZoneMemory
+	var m: ZoneMemory = zones[zone_id] as ZoneMemory
+	if not ZoneRegistry.is_cave(zone_id) and not ZoneRegistry.caves_of(zone_id).is_empty() and m.cave != ZoneMemory.Cave.EXPLORED:
+		m.cave = ZoneMemory.Cave.EXPLORED if cave_explored(zone_id) else ZoneMemory.Cave.UNSEEN
+	return m
+
+
+## ¿Cayeron en esta expedición los guardianes de todas las plantas de su caverna?
+func cave_explored(zone_id: String) -> bool:
+	return ZoneRegistry.caves_of(zone_id).all(func(c: String) -> bool: return memory(c) != null and memory(c).guardian_dead)
 
 
 ## Salir del Bastión hacia una zona de combate, salvo por el portal propio, es otra expedición.
 static func starts_with(from: String, to: String, tag: String) -> bool:
 	return from == "hub" and ZoneRegistry.tier_of(to) > 0 and tag != PORTAL_TAG
+
+
+## A una caverna solo se entra por su boca, desde la zona o la planta de al lado, o por un portal
+## abierto dentro. Las demás zonas no ponen condiciones aquí.
+static func can_enter(from: String, to: String, tag: String) -> bool:
+	return not ZoneRegistry.is_cave(to) or tag == PORTAL_TAG or ZoneRegistry.above(to) == from or ZoneRegistry.above(from) == to
 
 
 ## ¿Hay un portal abierto que lleve de una zona a la otra?

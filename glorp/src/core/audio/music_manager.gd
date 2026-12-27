@@ -17,12 +17,21 @@ const SILENT_DB: float = -60.0
 const NEXT_THEMES: Dictionary = {
 	"title": ["hub"],
 	"hub": ["overworld"],
-	"overworld": ["boss_matriarch", "ashen_foundry"],
-	"ashen_foundry": ["boss_colossus", "crystal_glacier"],
-	"crystal_glacier": ["boss_seraph", "volt_marsh"],
-	"volt_marsh": ["boss_eel", "bone_clockwork"],
-	"bone_clockwork": ["boss_bonewright", "dungeon_boss"],
-	"dungeon_boss": ["boss_archon", "hub"],
+	"overworld": ["boss_matriarch", "cave_overworld", "ashen_foundry"],
+	"ashen_foundry": ["boss_colossus", "cave_ashen_foundry", "ashfrost_pass"],
+	"ashfrost_pass": ["crystal_glacier"],
+	"crystal_glacier": ["boss_seraph", "cave_crystal_glacier", "volt_marsh"],
+	"volt_marsh": ["boss_eel", "cave_volt_marsh", "drowned_rails"],
+	"drowned_rails": ["bone_clockwork"],
+	"bone_clockwork": ["boss_bonewright", "cave_bone_clockwork", "dungeon_boss"],
+	"dungeon_boss": ["boss_archon", "cave_dungeon_boss", "hub"],
+	"cave": ["hub"],
+	"cave_overworld": ["overworld"],
+	"cave_ashen_foundry": ["ashen_foundry"],
+	"cave_crystal_glacier": ["crystal_glacier"],
+	"cave_volt_marsh": ["volt_marsh"],
+	"cave_bone_clockwork": ["bone_clockwork"],
+	"cave_dungeon_boss": ["dungeon_boss"],
 	"boss": [],
 }
 
@@ -189,8 +198,17 @@ func _start(id: String) -> void:
 	_fade.chain().tween_callback(from.stop)
 
 
+static func theme_for_zone(zone_id: String) -> String:
+	if Themes.THEMES.has(zone_id):
+		return zone_id
+	if ZoneRegistry.is_cave(zone_id):
+		var cid: String = "cave_" + ZoneRegistry.parent_of(zone_id)
+		return cid if Themes.THEMES.has(cid) else "cave"
+	return "overworld"
+
+
 func _on_zone_changed(zone_id: String, _zone_name: String) -> void:
-	_zone_theme = zone_id if Themes.THEMES.has(zone_id) else "overworld"
+	_zone_theme = theme_for_zone(zone_id)
 	play_theme(_zone_theme)
 
 

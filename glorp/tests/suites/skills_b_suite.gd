@@ -159,7 +159,7 @@ func _test_eng_passives() -> void:
 		for i: int in range(6):
 			_dummy(Vector2(50.0 + 12.0 * float(i), 0.0))
 		_cast("eng_tesla")
-		_ok(is_equal_approx(_gs.current_shield, 8.0 if on else 0.0), "Enjambre da escudo con el arco, tope 8 (rango %d, %.1f)" % [r, _gs.current_shield])
+		_ok(is_equal_approx(_gs.current_shield, 4.0 if on else 0.0), "Enjambre da escudo con el arco, tope 4 (rango %d, %.1f)" % [r, _gs.current_shield])
 
 		await _reset({"eng_overclock": r, "eng_turret": 1})
 		_cast("eng_turret")
@@ -414,7 +414,7 @@ func _test_orc_passives() -> void:
 		_gs.current_hp = 20.0
 		e.take_damage(100.0, PHYS, true)
 		e.take_damage(1000.0, PHYS)
-		_ok(is_equal_approx(_gs.current_hp - 20.0, _gs.computed_stats.max_hp * 0.04 if on else 0.0), "matar a quien sangra cura 4%% solo con maestría (rango %d)" % r)
+		_ok(is_equal_approx(_gs.current_hp - 20.0, _gs.computed_stats.max_hp * 0.02 if on else 0.0), "matar a quien sangra cura 2%% solo con maestría (rango %d)" % r)
 		_gs.current_hp = 20.0
 		_dummy(Vector2(40.0, 0.0), 10.0).take_damage(1000.0, PHYS)
 		_ok(_gs.current_hp == 20.0, "sin hemorragia no cura")
@@ -437,7 +437,7 @@ func _test_orc_passives() -> void:
 			_hurt(1.0)
 		_ok(_gs.current_shield == 0.0, "Rencor espera a la quinta carga")
 		_hurt(1.0)
-		_ok(is_equal_approx(_gs.current_shield, _gs.computed_stats.max_hp * 0.12 if on else 0.0), "Rencor da escudo a 5 cargas solo con maestría (rango %d)" % r)
+		_ok(is_equal_approx(_gs.current_shield, _gs.computed_stats.max_hp * 0.10 if on else 0.0), "Rencor da escudo a 5 cargas solo con maestría (rango %d)" % r)
 		await _secs(0.4)
 		_ok((e.global_position.distance_to(_base) > 50.0) == on, "Rencor empuja (%.0f px)" % e.global_position.distance_to(_base))
 
@@ -448,7 +448,7 @@ func _test_orc_passives() -> void:
 		for part: float in [0.5, 0.2]:
 			_gs.current_hp = top * part
 			e.take_damage(100.0, PHYS)
-			_ok(absf(_gs.current_hp - top * part - (6.0 if r == 2 and part < 0.35 else 0.0)) < 0.1, "Berserker cura 6%% bajo el 35%% solo con maestría (rango %d, %.0f%%)" % [r, part * 100.0])
+			_ok(absf(_gs.current_hp - top * part - (3.0 if r == 2 and part < 0.35 else 0.0)) < 0.1, "Berserker cura 3%% bajo el 35%% solo con maestría (rango %d, %.0f%%)" % [r, part * 100.0])
 
 
 # --- Rangos intermedios y limpieza -------------------------------------------------

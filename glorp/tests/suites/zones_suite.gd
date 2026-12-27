@@ -2,8 +2,24 @@ extends RefCounted
 ## Zonas grandes: trazado, enlaces, reparto de contenido, colisión, sueño de enemigos, peligros y mapas.
 
 const COMBAT: Array[String] = ["overworld", "ashen_foundry", "crystal_glacier", "volt_marsh", "bone_clockwork", "dungeon_boss"]
-const OLD_AREA: Dictionary = {"overworld": 3300, "ashen_foundry": 4032, "crystal_glacier": 4144, "dungeon_boss": 3200}
-const OLD_PACKS: Dictionary = {"overworld": 10, "ashen_foundry": 11, "crystal_glacier": 12, "dungeon_boss": 7}
+const PREV_AREA: Dictionary = {
+	"overworld": 13200, "ashen_foundry": 16128, "crystal_glacier": 16576,
+	"volt_marsh": 15120, "bone_clockwork": 15680, "dungeon_boss": 12800,
+}
+const PREV_PACKS: Dictionary = {
+	"overworld": 22, "ashen_foundry": 26, "crystal_glacier": 27,
+	"volt_marsh": 26, "bone_clockwork": 26, "dungeon_boss": 17,
+}
+const PREV_CHAMPS: Dictionary = {
+	"overworld": 7, "ashen_foundry": 7, "crystal_glacier": 7,
+	"volt_marsh": 6, "bone_clockwork": 8, "dungeon_boss": 6,
+}
+const PREV_PROPS: Dictionary = {
+	"overworld": 318, "ashen_foundry": 214, "crystal_glacier": 201,
+	"volt_marsh": 344, "bone_clockwork": 140, "dungeon_boss": 186,
+}
+const OUTDOOR: Array[String] = ["overworld", "crystal_glacier", "volt_marsh"]
+const SEEDS_PER_ZONE: int = 20
 
 var _tree: SceneTree
 var _check: Callable
@@ -28,60 +44,248 @@ func _layouts() -> void:
 		var ok_calm: bool = true
 		var ok_inside: bool = true
 		var ok_edges: bool = true
-		for s: int in range(12):
-			var z: ZoneData = ZoneGenerator.generate_zone(zid, 1000 + s * 7919)
-			var seen: PackedByteArray = ZoneGenerator.flood(z, z.spawns["default"] as Vector2i)
-			var targets: Array[Vector2i] = [z.waypoint_tile, z.boss_spawn]
+		var ok_walk: bool = true
+		var ok_width: bool = true
+		var ok_routes: bool = true
+		var ok_cave: bool = true
+		var ok_speed: bool = true
+		var ok_props: bool = true
+		var ok_packs: bool = true
+		var ok_chests: bool = true
+		var min_walk_pct: float = 1.0
+		var max_gen_ms: int = 0
+		var cave_spots: Dictionary = {}
+		var chest_sigs: Dictionary = {}
+		var min_walk_req: float = 0.55 if OUTDOOR.has(zid) else 0.45
+		var max_props_allowed: int = int(ceil(float(PREV_PROPS[zid]) * 1.40))
+
+		for s: int in range(SEEDS_PER_ZONE):
+			var seed_val: int = 1000 + s * 7919
+			var t0: int = Time.get_ticks_msec()
+			var z: ZoneData = ZoneGenerator.generate_zone(zid, seed_val)
+			var gen_ms: int = Time.get_ticks_msec() - t0
+			max_gen_ms = maxi(max_gen_ms, gen_ms)
+			if gen_ms >= 150:
+				ok_speed = false
+				print("      lenta: %s semilla %d (%d ms)" % [zid, seed_val, gen_ms])
+
+			var arrival: Vector2i = z.spawns["default"] as Vector2i
+			var seen: PackedByteArray = ZoneGenerator.flood(z, arrival)
+			var targets: Array[Vector2i] = [z.waypoint_tile, z.boss_spawn, z.cave_tile]
 			for v: Variant in z.spawns.values():
 				targets.append(v as Vector2i)
 			for p: Dictionary in z.portals:
 				targets.append(p["tile"] as Vector2i)
 			for ch: Vector2i in z.chests:
 				targets.append(ch)
+			var champs: int = 0
+			var enemies: int = 0
 			for p: Dictionary in z.enemy_packs:
 				targets.append(p["tile"] as Vector2i)
+				champs += 1 if bool(p["champion"]) else 0
+				enemies += (p["enemy_types"] as Array).size()
 				for tag: String in z.spawns:
-					# 170 px es el mayor alcance de detección: nadie ataca al recién llegado
-					if Vector2(z.spawns[tag] as Vector2i).distance_to(Vector2(p["tile"] as Vector2i)) * 16.0 < 186.0:
+					# Llegada segura: ningún pack a menos de 14 casillas (224 px) de cualquier spawn
+					if Vector2(z.spawns[tag] as Vector2i).distance_to(Vector2(p["tile"] as Vector2i)) < 14.0:
 						ok_calm = false
+						print("      cerca de spawn: %s semilla %d tag %s pack %s" % [zid, seed_val, tag, p["tile"]])
 			for h: Dictionary in z.hazards:
 				targets.append(h["tile"] as Vector2i)
 			for t: Vector2i in targets:
-				if seen[t.y * z.width + t.x] == 0:
+				if t.x < 0 or t.y < 0 or seen[t.y * z.width + t.x] == 0:
 					ok_reach = false
-					print("      sin camino: %s semilla %d casilla %s" % [zid, 1000 + s * 7919, t])
+					print("      sin camino: %s semilla %d casilla %s" % [zid, seed_val, t])
+
+			var walkable_tiles: int = 0
 			for i: int in range(z.tiles.size()):
-				var walk: bool = z.is_walkable(i % z.width, i / z.width)
-				if walk and seen[i] == 0:
-					ok_inside = false
-				if walk and (i % z.width < 2 or i / z.width < 2 or i % z.width > z.width - 3 or i / z.width > z.height - 3):
-					ok_edges = false
+				var x: int = i % z.width
+				var y: int = i / z.width
+				var walk: bool = z.is_walkable(x, y)
+				if walk:
+					walkable_tiles += 1
+					if seen[i] == 0:
+						ok_inside = false
+					if x < 2 or y < 2 or x > z.width - 3 or y > z.height - 3:
+						ok_edges = false
+			var walk_pct: float = float(walkable_tiles) / float(z.width * z.height)
+			min_walk_pct = minf(min_walk_pct, walk_pct)
+			if walk_pct < min_walk_req:
+				ok_walk = false
+				print("      poco abierta: %s semilla %d (%.1f%% < %.0f%%)" % [zid, seed_val, walk_pct * 100.0, min_walk_req * 100.0])
+
+			# Anchura mínima del camino llegada -> jefe (>= 5 casillas obligatorias, 7+ en principal) y >= 3 rutas
+			var clr: PackedInt32Array = _clearance_map(z)
+			var main_w: int = _bottleneck_width(z, clr, arrival, z.boss_spawn)
+			var cave_w: int = _bottleneck_width(z, clr, arrival, z.cave_tile)
+			var wp_w: int = _bottleneck_width(z, clr, arrival, z.waypoint_tile)
+			if main_w < 7 or cave_w < 5 or wp_w < 5:
+				ok_width = false
+				print("      estrecho: %s semilla %d (jefe=%d, boca=%d, wp=%d)" % [zid, seed_val, main_w, cave_w, wp_w])
+			var routes: int = _distinct_routes(z, clr, arrival, z.boss_spawn, 3)
+			if routes < 3:
+				ok_routes = false
+				print("      pocas rutas: %s semilla %d (%d rutas)" % [zid, seed_val, routes])
+
+			# Boca de caverna: presente, alcanzable, alejada de la llegada y fuera de la sala del jefe
+			if z.cave_tile.x < 0 or seen[z.cave_tile.y * z.width + z.cave_tile.x] == 0 or Vector2(z.cave_tile - arrival).length() < 24.0 or z.boss_room_rect.grow(2).has_point(z.cave_tile):
+				ok_cave = false
+				print("      boca mal colocada: %s semilla %d en %s" % [zid, seed_val, z.cave_tile])
+			cave_spots[z.cave_tile] = true
+			chest_sigs[str(z.chests)] = true
+
+			if z.props.size() > max_props_allowed:
+				ok_props = false
+				print("      demasiados props: %s semilla %d (%d > %d)" % [zid, seed_val, z.props.size(), max_props_allowed])
+			if z.chests.size() != 7:
+				ok_chests = false
+			var pack_ratio: float = float(z.enemy_packs.size()) / float(PREV_PACKS[zid])
+			if pack_ratio < 1.15 or pack_ratio > 1.35 or champs != int(PREV_CHAMPS[zid]) + 1:
+				ok_packs = false
+				print("      packs/campeones: %s semilla %d (%d packs x%.2f, %d campeones)" % [zid, seed_val, z.enemy_packs.size(), pack_ratio, champs])
+
 			if s == 0:
-				var champs: int = 0
-				var enemies: int = 0
-				for p: Dictionary in z.enemy_packs:
-					champs += 1 if bool(p["champion"]) else 0
-					enemies += (p["enemy_types"] as Array).size()
-				print("   %s %dx%d: %d packs (%d de campeón), %d enemigos, %d cofres, %d props, %d peligros" % [
-					zid, z.width, z.height, z.enemy_packs.size(), champs, enemies, z.chests.size(), z.props.size(), z.hazards.size()])
-				if OLD_AREA.has(zid):
-					var ratio: float = float(z.enemy_packs.size()) / float(OLD_PACKS[zid])
-					_check.call(z.width * z.height == int(OLD_AREA[zid]) * 4, "%s: área x4" % zid)
-					_check.call(ratio >= 2.2 and ratio <= 2.6, "%s: packs x%.1f" % [zid, ratio])
-				_check.call(z.chests.size() == 6, "%s: seis cofres" % zid)
-		_check.call(ok_reach, "%s: todo se alcanza andando en 12 semillas" % zid)
+				var area_ratio: float = float(z.width * z.height) / float(PREV_AREA[zid])
+				print("   %s %dx%d (%.1f%% transitable): %d packs (%d de campeón), %d enemigos, %d cofres, %d props, %d peligros, gen %d ms, boca %s" % [
+					zid, z.width, z.height, walk_pct * 100.0, z.enemy_packs.size(), champs, enemies, z.chests.size(), z.props.size(), z.hazards.size(), gen_ms, z.cave_tile])
+				_check.call(z.width % 2 == 0 and z.height % 2 == 0 and area_ratio >= 1.38 and area_ratio <= 1.43, "%s: área +40%% (x%.3f, %dx%d)" % [zid, area_ratio, z.width, z.height])
+				_check.call(z.chests.size() == 7, "%s: siete cofres (+1)" % zid)
+
+		_check.call(ok_reach, "%s: todo se alcanza andando en %d semillas" % [zid, SEEDS_PER_ZONE])
 		_check.call(ok_inside, "%s: sin suelo aislado" % zid)
 		_check.call(ok_edges, "%s: el borde del mapa está cerrado" % zid)
-		_check.call(ok_calm, "%s: ningún pack detecta al jugador al llegar" % zid)
+		_check.call(ok_calm, "%s: llegada segura (>= 14 casillas) en %d semillas" % [zid, SEEDS_PER_ZONE])
+		_check.call(ok_walk, "%s: superficie transitable >= %.0f%% (mín %.1f%%)" % [zid, min_walk_req * 100.0, min_walk_pct * 100.0])
+		_check.call(ok_width, "%s: caminos anchos (>= 7 principal, >= 5 secundarios) en %d semillas" % [zid, SEEDS_PER_ZONE])
+		_check.call(ok_routes, "%s: al menos 3 rutas distintas llegada-jefe en %d semillas" % [zid, SEEDS_PER_ZONE])
+		_check.call(ok_cave and cave_spots.size() >= 6, "%s: boca de caverna alcanzable y variable (%d sitios)" % [zid, cave_spots.size()])
+		_check.call(chest_sigs.size() >= 10, "%s: cofres varían entre semillas (%d trazados)" % [zid, chest_sigs.size()])
+		_check.call(ok_packs and ok_chests, "%s: packs x~1,25, campeones +1 y 7 cofres en %d semillas" % [zid, SEEDS_PER_ZONE])
+		_check.call(ok_props, "%s: props <= +40%% (tope %d)" % [zid, max_props_allowed])
+		_check.call(ok_speed, "%s: generación < 150 ms (máx %d ms)" % [zid, max_gen_ms])
 
 		var a: ZoneData = ZoneGenerator.generate_zone(zid, 42)
 		var b: ZoneData = ZoneGenerator.generate_zone(zid, 42)
-		_check.call(a.tiles == b.tiles and a.chests == b.chests and a.enemy_packs == b.enemy_packs and a.props == b.props, "%s: misma semilla, mismo mapa" % zid)
+		_check.call(a.tiles == b.tiles and a.chests == b.chests and a.enemy_packs == b.enemy_packs and a.props == b.props and a.cave_tile == b.cave_tile, "%s: misma semilla, mismo mapa" % zid)
 
 	var hub: ZoneData = ZoneGenerator.generate_zone("hub", 5)
 	_check.call(hub.width * hub.height <= 48 * 32, "El lobby no crece")
 	for t: Vector2i in [hub.codex_tile, hub.merchant_tile, hub.trainer_tile, hub.waypoint_tile, hub.dispenser_tile]:
 		_check.call(ZoneGenerator.is_reachable(hub, hub.spawns["default"] as Vector2i, t), "Lobby: se llega a %s" % t)
+
+
+## Distancia de Chebyshev a la casilla no transitable más cercana (clearance >= 3 => paso 5x5; >= 4 => 7x7).
+func _clearance_map(z: ZoneData) -> PackedInt32Array:
+	var w: int = z.width
+	var h: int = z.height
+	var n: int = w * h
+	var dist: PackedInt32Array = PackedInt32Array()
+	dist.resize(n)
+	dist.fill(999)
+	var queue: PackedInt32Array = PackedInt32Array()
+	for y: int in range(h):
+		for x: int in range(w):
+			var idx: int = y * w + x
+			if not z.is_walkable(x, y):
+				dist[idx] = 0
+				queue.append(idx)
+	var head: int = 0
+	var dirs: Array[Vector2i] = [
+		Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
+		Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1),
+	]
+	while head < queue.size():
+		var cur: int = queue[head]
+		head += 1
+		var cx: int = cur % w
+		var cy: int = cur / w
+		var nd: int = dist[cur] + 1
+		for d: Vector2i in dirs:
+			var nx: int = cx + d.x
+			var ny: int = cy + d.y
+			if nx < 0 or ny < 0 or nx >= w or ny >= h:
+				continue
+			var ni: int = ny * w + nx
+			if nd < dist[ni]:
+				dist[ni] = nd
+				queue.append(ni)
+	return dist
+
+
+## Mayor anchura garantizada (2*clr - 1) de un camino continuo entre `from` y `to`.
+func _bottleneck_width(z: ZoneData, clr: PackedInt32Array, from: Vector2i, to: Vector2i) -> int:
+	if to.x < 0 or to.y < 0:
+		return 0
+	for min_c: int in [5, 4, 3, 2, 1]:
+		if _path_with_clearance(z, clr, from, to, min_c, PackedByteArray()).size() > 0:
+			return min_c * 2 - 1
+	return 0
+
+
+## Cuenta rutas espacialmente separadas (al menos 5 casillas de ancho) entre llegada y jefe.
+func _distinct_routes(z: ZoneData, clr: PackedInt32Array, from: Vector2i, to: Vector2i, want: int) -> int:
+	var blocked: PackedByteArray = PackedByteArray()
+	blocked.resize(z.width * z.height)
+	var found: int = 0
+	var w: int = z.width
+	var h: int = z.height
+	for _k: int in range(want):
+		var path: PackedInt32Array = _path_with_clearance(z, clr, from, to, 3, blocked)
+		if path.is_empty():
+			break
+		found += 1
+		# Bloquea la banda central de esta ruta para obligar a la siguiente a tomar otro corredor
+		for idx: int in path:
+			var px: int = idx % w
+			var py: int = idx / w
+			var pt: Vector2i = Vector2i(px, py)
+			if Vector2(pt - from).length() < 16.0 or z.boss_room_rect.grow(3).has_point(pt):
+				continue
+			for dy: int in range(-4, 5):
+				var ny: int = py + dy
+				if ny < 0 or ny >= h:
+					continue
+				for dx: int in range(-4, 5):
+					var nx: int = px + dx
+					if nx >= 0 and nx < w:
+						blocked[ny * w + nx] = 1
+	return found
+
+
+func _path_with_clearance(z: ZoneData, clr: PackedInt32Array, from: Vector2i, to: Vector2i, min_c: int, blocked: PackedByteArray) -> PackedInt32Array:
+	var w: int = z.width
+	var h: int = z.height
+	var start: int = from.y * w + from.x
+	var goal: int = to.y * w + to.x
+	if clr[start] < min_c or clr[goal] < min_c:
+		return PackedInt32Array()
+	var prev: PackedInt32Array = PackedInt32Array()
+	prev.resize(w * h)
+	prev.fill(-1)
+	prev[start] = start
+	var queue: PackedInt32Array = PackedInt32Array([start])
+	var head: int = 0
+	var steps: PackedInt32Array = PackedInt32Array([1, -1, w, -w])
+	var has_block: bool = not blocked.is_empty()
+	while head < queue.size():
+		var cur: int = queue[head]
+		head += 1
+		if cur == goal:
+			var out: PackedInt32Array = PackedInt32Array()
+			var p: int = goal
+			while p != start:
+				out.append(p)
+				p = prev[p]
+			out.append(start)
+			return out
+		for d: int in steps:
+			var n: int = cur + d
+			if n < 0 or n >= prev.size() or prev[n] != -1:
+				continue
+			if clr[n] < min_c or (has_block and blocked[n] != 0):
+				continue
+			prev[n] = cur
+			queue.append(n)
+	return PackedInt32Array()
 
 
 ## Cada portal lleva a una zona cuyo punto de llegada existe, y hay camino de vuelta.
@@ -91,7 +295,7 @@ func _links() -> void:
 		made[e["id"]] = ZoneGenerator.generate_zone(str(e["id"]), 9)
 		_check.call((made[e["id"]] as ZoneData).id == str(e["id"]) and (made[e["id"]] as ZoneData).display_name == str(e["name"]), "%s se genera con su nombre" % e["id"])
 	var order: Array[String] = []
-	for e: Dictionary in ZoneRegistry.ZONES:
+	for e: Dictionary in ZoneRegistry.route(): # las cavernas, en caves_suite
 		order.append(str(e["id"]))
 	for i: int in range(order.size()):
 		var goes: Array[String] = []
@@ -116,7 +320,7 @@ func _floors() -> void:
 		var moves: bool = false
 		for f: Texture2D in frames:
 			moves = moves or f.get_image().get_data() != frames[0].get_image().get_data()
-		_check.call(moves, "%s se mueve" % id)
+		_check.call(moves or frames.size() == 1, "%s se mueve" % id) # las piezas inertes traen uno solo
 	for zid: String in ["volt_marsh", "bone_clockwork"]:
 		var used: Dictionary = {}
 		for p: Dictionary in ZoneGenerator.generate_zone(zid, 3).props:
@@ -304,7 +508,7 @@ func _menus() -> void:
 	modal.open_modal()
 	await _tree.process_frame
 	await _tree.process_frame
-	_check.call(modal.get_combined_minimum_size().y <= 273.0, "El menú de viaje con %d zonas mide %.0f px" % [ZoneRegistry.ZONES.size(), modal.get_combined_minimum_size().y])
+	_check.call(modal.get_combined_minimum_size().y <= 273.0, "El menú de viaje con %d zonas mide %.0f px" % [ZoneRegistry.route().size(), modal.get_combined_minimum_size().y])
 	for btn: Button in modal.get("_zone_buttons").values():
 		var row: Control = btn.get_child(0) as Control
 		_check.call(row.get_combined_minimum_size().x <= btn.size.x - 16.0 and row.get_combined_minimum_size().y <= btn.size.y, "La fila cabe en su botón")
@@ -320,7 +524,9 @@ func _menus() -> void:
 	_check.call(map.visible and not map.is_large(), "Tab abre el minimapa")
 	map.cycle()
 	_check.call(map.is_large() and map.position.y + map.size.y <= 273.0, "Otra vez Tab abre el mapa grande, que cabe sobre el HUD")
-	_check.call(map.zone_ref.width * 2 <= int(map.size.x) - 8 and map.zone_ref.height * 2 <= int(map.size.y) - 22, "El mapa grande enseña la zona entera")
+	var map_fit: float = minf((map.size.x - 8.0) / float(map.zone_ref.width), (map.size.y - 22.0) / float(map.zone_ref.height))
+	var map_cell: float = clampf(floorf(map_fit * 2.0) * 0.5, 1.0, 5.0)
+	_check.call(float(map.zone_ref.width) * map_cell <= map.size.x - 8.0 and float(map.zone_ref.height) * map_cell <= map.size.y - 22.0, "El mapa grande enseña la zona entera")
 	map.cycle()
 	_check.call(not map.visible and map.position == Vector2(400, 38), "La tercera lo cierra y vuelve a su esquina")
 	map.call("_refresh_map", Vector2i(16, 56))

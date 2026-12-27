@@ -81,10 +81,10 @@ func _test_cleric_actives() -> void:
 		var m: bool = c[1]
 		await _reset({"cleric_aegis": c[0]})
 		var shots: Array[Node2D] = [_shot(Vector2(40.0, 0.0)), _shot(Vector2(0.0, 50.0)), _shot(Vector2(130.0, 0.0))]
-		var plain: float = 26.0 + 12.0 * float(c[0]) + float(_gs.computed_stats.attributes.white_magic) * 3.5
+		var plain: float = 20.0 + 10.0 * float(c[0]) + float(_gs.computed_stats.attributes.white_magic) * 1.6
 		_cast("cleric_aegis")
 		_ok(_alive(shots[0]) != m and _alive(shots[1]) != m and _alive(shots[2]), "%s: proyectiles cercanos" % _tag("Égida", m))
-		var want: float = plain + (_gs.computed_stats.max_hp * 0.08 if m else 0.0)
+		var want: float = plain + (_gs.computed_stats.max_hp * 0.04 if m else 0.0)
 		_ok(absf(_gs.current_shield - want) < 0.5, "%s: escudo %.1f de %.1f" % [_tag("Égida", m), _gs.current_shield, want])
 		for s: Node2D in shots:
 			if _alive(s):
@@ -181,7 +181,7 @@ func _test_cleric_passives() -> void:
 		_gs.current_shield = 10.0
 		await _secs(2.0)
 		var got: float = (_gs.current_hp - 20.0) / _gs.computed_stats.max_hp
-		_ok(absf(got - (0.02 if m else 0.0)) < 0.002, "%s: cura %.3f en 2s" % [_tag("Voto de Luz", m), got])
+		_ok(absf(got - (0.01 if m else 0.0)) < 0.002, "%s: cura %.3f en 2s" % [_tag("Voto de Luz", m), got])
 
 	for c: Array in _pair("cleric_consecration"):
 		var m: bool = c[1]
@@ -220,6 +220,7 @@ func _test_cleric_passives() -> void:
 		_player.apply_leech(20.0)
 		_ok(_lost(e) == 0.0, "%s: mientras quepa no hiere" % _tag("Cáliz", m))
 		_gs.current_shield = _gs.computed_stats.max_hp * 0.65
+		_player.passives.heal_room = 1.0 # el tope por segundo se prueba en healing_suite
 		_player.apply_leech(50.0)
 		_ok(absf(_lost(e) - (30.0 if m else 0.0)) < 0.5, "%s: derrama %.1f" % [_tag("Cáliz", m), _lost(e)])
 

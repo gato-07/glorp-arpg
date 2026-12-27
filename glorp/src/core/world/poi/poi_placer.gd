@@ -6,13 +6,17 @@ extends RefCounted
 const SALT: int = 0x7E11
 const MIN_COUNT: int = 3
 const MAX_COUNT: int = 5
+## Las zonas de paso son más pequeñas; las cavernas no tienen lugares, tienen guardián.
+const MID_MIN: int = 2
+const MID_MAX: int = 4
 const TRIES: int = 260
 const NOOK_POOL: int = 24
 
 
 static func place(zone: ZoneData) -> void:
 	zone.pois.clear()
-	if zone.boss_spawn.x < 0:
+	var zone_kind: String = ZoneRegistry.kind_of(zone.id)
+	if zone_kind != "main" and zone_kind != "mid":
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = zone.zone_seed ^ SALT ^ zone.id.hash()
@@ -22,7 +26,7 @@ static func place(zone: ZoneData) -> void:
 	for p: Dictionary in zone.props:
 		if not str(p["prop_id"]).begins_with("decal_"):
 			props[p["tile"]] = true
-	for kind: String in _draw_kinds(rng, rng.randi_range(MIN_COUNT, MAX_COUNT)):
+	for kind: String in _draw_kinds(rng, rng.randi_range(MID_MIN, MID_MAX) if zone_kind == "mid" else rng.randi_range(MIN_COUNT, MAX_COUNT)):
 		var tile: Vector2i = _find_tile(zone, rng, seen, props, kind)
 		if tile.x < 0:
 			continue
@@ -90,7 +94,7 @@ static func _fits(zone: ZoneData, t: Vector2i, props: Dictionary, slack: float) 
 			if not zone.is_walkable(t.x + dx, t.y + dy) or props.has(t + Vector2i(dx, dy)):
 				return false
 	# Más lejos del jefe que BossEntity.ACTIVATE_RANGE: usar un lugar no lo despierta
-	if zone.boss_room_rect.grow(2).has_point(t) or _near(t, zone.boss_spawn, 15.0):
+	if zone.boss_room_rect.grow(2).has_point(t) or _near(t, zone.boss_spawn, 15.0) or _near(t, zone.guardian_tile, 15.0) or _near(t, zone.cave_tile, 7.0):
 		return false
 	for tag: String in zone.spawns:
 		if _near(t, zone.spawns[tag] as Vector2i, 14.0 * slack):

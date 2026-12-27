@@ -37,7 +37,29 @@ var use_params: Dictionary = {}
 ## Objeto de encargo: no se vende, no se comercia ni sale como botín normal
 @export var quest: bool = false
 
+## Tier de zona (ZoneRegistry) entre los que cae este objeto
+@export var min_tier: int = 1
+@export var max_tier: int = 6
+
+## Daño, armadura y bonos base son los de NIVEL 1, ya ajustados al presupuesto de la ranura; los de
+## una pieza concreta los da ItemInstance (ver ItemScaling).
 var base_bonuses: StatBlock = StatBlock.new()
+## Proporciones tal como están en el catálogo y por cuánto se multiplican
+var raw_bonuses: StatBlock = base_bonuses
+var stat_share: float = 1.0
+
+
+## Pociones: actúan en DRINK_TIME segundos y comparten espera, así que nunca se acumulan entre sí.
+## La comida y lo demás que cura no gasta esa espera, pero tarda FOOD_TIME y repetir solo empieza de
+## nuevo. Lo aplica BuffState.
+const DRINK_TIME: float = 3.5
+const DRINK_WAIT: float = 10.0
+const FOOD_TIME: float = 10.0
+
+
+## ¿Es una poción? Lo que además da una mejora, escudo o portal no cuenta.
+func shares_wait() -> bool:
+	return use_effect == "" and (heal_hp > 0.0 or restore_mana > 0.0)
 
 
 ## Líneas del tooltip. Aquí y no en ConsumableEffects para que ItemInstance no dependa de los autoloads.
@@ -62,4 +84,8 @@ func get_use_lines() -> Array[String]:
 			lines.append("Abre un portal de vuelta al lobby")
 		"shield":
 			lines.append("Escudo del %d%% de la vida máxima" % int(round(float(p["ratio"]) * 100.0)))
+	if heal_hp > 0.0 or restore_mana > 0.0:
+		lines.append("Hace efecto en %s s" % String.num(DRINK_TIME if shares_wait() else FOOD_TIME, 1).replace(".", ","))
+	if shares_wait():
+		lines.append("Espera compartida: %d s" % int(DRINK_WAIT))
 	return lines

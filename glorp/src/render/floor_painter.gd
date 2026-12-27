@@ -29,11 +29,12 @@ const ACC_BITS: int = ACC_N | ACC_S | ACC_W | ACC_E
 const PB_BITS: int = PB_N | PB_S | PB_W | PB_E
 const GAP_BITS: int = GAP_N | GAP_S | GAP_W | GAP_E
 
-## zone_type -> {clave de baldosa: Image}. Sirve para cualquier semilla.
+## (zone_type | bandera de caverna) -> {clave de baldosa: Image}. Sirve para cualquier semilla.
 static var _atlas: Dictionary = {}
 
 var _ztype: int = 0
 var _zseed: int = 0
+var _underground: bool = false
 
 
 static func paint(zone: ZoneData) -> Image:
@@ -44,9 +45,11 @@ static func paint(zone: ZoneData) -> Image:
 func _paint(zone: ZoneData) -> Image:
 	_ztype = zone.zone_type
 	_zseed = zone.zone_seed
-	if not _atlas.has(_ztype):
-		_atlas[_ztype] = {}
-	var atlas: Dictionary = _atlas[_ztype]
+	_underground = zone.underground
+	var atlas_key: int = _ztype | (32 if _underground else 0)
+	if not _atlas.has(atlas_key):
+		_atlas[atlas_key] = {}
+	var atlas: Dictionary = _atlas[atlas_key]
 
 	var w: int = zone.width
 	var h: int = zone.height
@@ -131,23 +134,36 @@ func _variant(tile: int, mask: int, tx: int, ty: int, th: int) -> int:
 
 func _paint_tile(tx: int, ty: int, tile: int, m: int, th: int) -> Image:
 	var checker: bool = ((tx + ty) & 1) == 0
-	var biome: bool = _ztype == GameEnums.ZoneType.VOLT_MARSH or _ztype == GameEnums.ZoneType.BONE_CLOCKWORK
+	var biome: bool = (
+		_underground
+		or _ztype == GameEnums.ZoneType.VOLT_MARSH
+		or _ztype == GameEnums.ZoneType.BONE_CLOCKWORK
+		or _ztype == GameEnums.ZoneType.ASHFROST_PASS
+		or _ztype == GameEnums.ZoneType.DROWNED_RAILS
+	)
 	var sampler: Callable
-	match _ztype:
-		GameEnums.ZoneType.HUB:
-			sampler = PixelArtFactory._sample_hub_pixel
-		GameEnums.ZoneType.OVERWORLD:
-			sampler = PixelArtFactory._sample_overworld_pixel
-		GameEnums.ZoneType.ASHEN_FOUNDRY:
-			sampler = PixelArtFactory._sample_foundry_pixel
-		GameEnums.ZoneType.CRYSTAL_GLACIER:
-			sampler = PixelArtFactory._sample_glacier_pixel
-		GameEnums.ZoneType.VOLT_MARSH:
-			sampler = BiomeFloors.marsh_pixel
-		GameEnums.ZoneType.BONE_CLOCKWORK:
-			sampler = BiomeFloors.clockwork_pixel
-		_:
-			sampler = PixelArtFactory._sample_dungeon_pixel
+	if _underground:
+		sampler = BiomeFloors.cave_pixel
+	else:
+		match _ztype:
+			GameEnums.ZoneType.HUB:
+				sampler = PixelArtFactory._sample_hub_pixel
+			GameEnums.ZoneType.OVERWORLD:
+				sampler = PixelArtFactory._sample_overworld_pixel
+			GameEnums.ZoneType.ASHEN_FOUNDRY:
+				sampler = PixelArtFactory._sample_foundry_pixel
+			GameEnums.ZoneType.CRYSTAL_GLACIER:
+				sampler = PixelArtFactory._sample_glacier_pixel
+			GameEnums.ZoneType.VOLT_MARSH:
+				sampler = BiomeFloors.marsh_pixel
+			GameEnums.ZoneType.BONE_CLOCKWORK:
+				sampler = BiomeFloors.clockwork_pixel
+			GameEnums.ZoneType.ASHFROST_PASS:
+				sampler = BiomeFloors.ashfrost_pixel
+			GameEnums.ZoneType.DROWNED_RAILS:
+				sampler = BiomeFloors.rails_pixel
+			_:
+				sampler = PixelArtFactory._sample_dungeon_pixel
 
 	var buf: PackedByteArray = PackedByteArray()
 	buf.resize(TS * TS * 4)
@@ -156,7 +172,9 @@ func _paint_tile(tx: int, ty: int, tile: int, m: int, th: int) -> Image:
 		for lx: int in range(TS):
 			var h: int = PixelArtFactory._hash2(tx * TS + lx, ty * TS + ly, _zseed)
 			var col: Color
-			if tile == ZoneData.TileType.GAP and not biome:
+			if _underground:
+				col = BiomeFloors.cave_pixel(_ztype, tile, lx, ly, tx, ty, h, th, m)
+			elif tile == ZoneData.TileType.GAP and not biome:
 				col = BiomeFloors.gap_pixel(_ztype, lx, ly, tx, ty, h, th, m)
 			elif biome:
 				col = sampler.call(tile, lx, ly, tx, ty, h, th, m)

@@ -6,6 +6,7 @@ extends SkillEntity
 const SKILL: String = "orc_undying"
 const BLOOD: Color = Color("#E83A2C")
 const GATE: float = 1.0
+const HEAL: float = 0.10
 
 var radius: float = 84.0
 var damage: float = 30.0
@@ -69,7 +70,7 @@ func _finish() -> void:
 		if enemy.has_method("apply_knockback"):
 			enemy.call("apply_knockback", (enemy.global_position - global_position).normalized() * 200.0)
 		strike_direct(enemy, damage + stored * ratio, GameEnums.DamageType.PHYSICAL)
-	player.apply_leech(GameState.computed_stats.max_hp * 0.15)
+	player.heal_burst(HEAL)
 	player.play_skill_pose("cast", 0.5, Vector2(1.34, 0.76))
 	VfxForge.play("roar", global_position, {"ramp": "blood", "radius": radius, "life": 0.55, "gold": true})
 	VfxForge.play("crater", global_position, {"ramp": "blood", "radius": radius * 0.6, "amount": 9, "life": 1.4, "ground": true, "gold": mastered})

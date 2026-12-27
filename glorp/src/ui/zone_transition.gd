@@ -18,12 +18,17 @@ const MOTIF_BY_ZONE: Dictionary = {
 	"volt_marsh": 4,
 	"bone_clockwork": 5,
 	"dungeon_boss": 6,
+	"ashfrost_pass": 8,
+	"drowned_rails": 9,
 }
+const MOTIF_DEATH: int = 7
+const MOTIF_CAVE: int = 10
 
 const KIND_INDEX: Dictionary = {
 	"portal": 0,
 	"waypoint": 1,
 	"death": 2,
+	"cave": 3,
 }
 
 enum _Phase { IDLE, CLOSING, COVERED_PRE, COVERED_POST, REVEALING }
@@ -93,9 +98,16 @@ func play(target_zone_id: String, kind: String, on_covered: Callable) -> void:
 
 	_kind_idx = int(KIND_INDEX.get(kind, 0))
 	if kind == "death":
-		_motif = 7
+		_motif = MOTIF_DEATH
 		_accent = Color("#C93444")
 		_origin_uv = Vector2(0.5, 0.5)
+	elif kind == "cave" or ZoneRegistry.is_cave(target_zone_id):
+		_motif = MOTIF_CAVE
+		if kind != "waypoint":
+			_kind_idx = int(KIND_INDEX["cave"])
+		var zinfo_cave: Dictionary = ZoneRegistry.get_zone(target_zone_id)
+		_accent = zinfo_cave.get("accent", Color("#8FD8FF")) as Color
+		_origin_uv = _sample_player_uv()
 	else:
 		_motif = int(MOTIF_BY_ZONE.get(target_zone_id, 0))
 		var zinfo: Dictionary = ZoneRegistry.get_zone(target_zone_id)

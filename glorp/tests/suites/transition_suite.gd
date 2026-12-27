@@ -37,9 +37,10 @@ func _test_animated_lifecycle_and_motifs(tree: SceneTree, check: Callable) -> vo
 	tr.force_animation = true
 	tree.root.add_child(tr)
 
-	# Comprobar que cada zona tiene motivo distinto y que death tiene su propio motivo
+	# Comprobar que cada zona de la ruta tiene motivo distinto, las cavernas comparten motivo subterráneo y death tiene el suyo
 	var seen_motifs: Dictionary = {}
-	for z: Dictionary in ZoneRegistry.ZONES:
+	var surface_zones: Array[Dictionary] = ZoneRegistry.route()
+	for z: Dictionary in surface_zones:
 		var zid: String = str(z["id"])
 		var covered_calls: Array[int] = [0]
 		var paused_at_cover: Array[bool] = [false]
@@ -60,13 +61,27 @@ func _test_animated_lifecycle_and_motifs(tree: SceneTree, check: Callable) -> vo
 		check.call(is_equal_approx(progress_at_cover[0], 1.0), "Pantalla totalmente tapada al llamar on_covered en %s" % zid)
 		check.call(not tree.paused, "El árbol queda despausado al terminar %s" % zid)
 
-	check.call(seen_motifs.size() == 7, "Las 7 zonas usan 7 motivos distintos (%d)" % seen_motifs.size())
+	check.call(seen_motifs.size() == surface_zones.size(), "Las %d zonas de ruta usan motivos distintos (%d)" % [surface_zones.size(), seen_motifs.size()])
 
-	# Variante death distinta de todas las zonas y variante waypoint distinta de portal
+	# Motivo de bajar a la caverna: distinto de las zonas de superficie y de death
+	var cave_checked: int = 0
+	for z: Dictionary in ZoneRegistry.ZONES:
+		var zid: String = str(z["id"])
+		if not ZoneRegistry.is_cave(zid):
+			continue
+		tr.play(zid, "portal", func() -> void: pass)
+		var cm: int = int(tr.get("_motif"))
+		var ck: int = int(tr.get("_kind_idx"))
+		check.call(cm == ZoneTransition.MOTIF_CAVE and not seen_motifs.has(cm) and ck == int(ZoneTransition.KIND_INDEX["cave"]), "Caverna %s usa motivo subterráneo propio (%d)" % [zid, cm])
+		await _wait_done(tree, tr)
+		cave_checked += 1
+	check.call(cave_checked >= 6, "Comprobadas las cavernas en ZoneTransition (%d)" % cave_checked)
+
+	# Variante death distinta de todas las zonas y de cavernas; waypoint distinta de portal
 	tr.play("hub", "death", func() -> void: pass)
 	var death_motif: int = int(tr.get("_motif"))
 	var death_kind: int = int(tr.get("_kind_idx"))
-	check.call(not seen_motifs.has(death_motif) and death_kind == 2, "death usa motivo propio (%d) distinto de las 7 zonas" % death_motif)
+	check.call(not seen_motifs.has(death_motif) and death_motif != ZoneTransition.MOTIF_CAVE and death_kind == 2, "death usa motivo propio (%d) distinto de zonas y cavernas" % death_motif)
 	await _wait_done(tree, tr)
 
 	tr.play("hub", "waypoint", func() -> void: pass)

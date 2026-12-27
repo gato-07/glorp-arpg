@@ -1,7 +1,7 @@
 class_name QuestPanel
 extends PanelContainer
 ## Panel de encargos de Juan: lista de encargos disponibles, detalle del objeto/jefe/zona/premio,
-## elección de 1 entre 3 objetos raros cuando toca, aceptar/cambiar y entrega atómica.
+## elección de 1 entre 3 objetos cuando toca, aceptar/cambiar y entrega atómica.
 
 signal closed()
 
@@ -207,7 +207,7 @@ func _build() -> void:
 	_boss_lbl.clip_text = true
 	target_info.add_child(_boss_lbl)
 
-	# Premios y selector de 1 entre 3 objetos raros
+	# Premios y selector de 1 entre 3 objetos
 	_reward_lbl = _lbl("", 8, UiTheme.AETHER_GOLD)
 	_reward_lbl.clip_text = true
 	_detail_body.add_child(_reward_lbl)
@@ -347,7 +347,7 @@ func _render_detail() -> void:
 	if int(q.get("skill_point", 0)) > 0 and not bool(q.get("repeatable", false)):
 		reward_parts.append("+%d Punto de habilidad" % int(q["skill_point"]))
 	if bool(q.get("reward_choice", false)):
-		reward_parts.append("Elige 1 de 3 raros:")
+		reward_parts.append("Elige %s:" % QuestCatalog.reward_text(q, GameState.level))
 	_reward_lbl.text = "Premio: " + " · ".join(PackedStringArray(reward_parts))
 
 	_rebuild_reward_choices(q)

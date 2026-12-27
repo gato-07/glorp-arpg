@@ -8,10 +8,21 @@ var level: int = 1:
 var xp: int = 0
 var xp_to_next: int = 100
 const ATTR_POINTS_PER_LEVEL: int = 3
+const RESPEC_FREE_MAX_LEVEL: int = 5
+const RESPEC_BASE_COST: int = 20
+const RESPEC_PER_POINT_COST: int = 6
+const RESPEC_COMBAT_RANGE: float = 240.0
+const PRIMARY_ATTR_KEYS: Array[String] = [
+	"strength", "dexterity", "vitality", "intelligence",
+	"white_magic", "dark_magic", "bizarre_tech",
+]
 
 var unspent_attr_points: int = 5
 var allocated_attrs: StatBlock = StatBlock.new()
 var skill_tree: SkillTreeState = SkillTreeState.new()
+## Veces que este personaje ha reiniciado habilidades o atributos (el primero es gratis hasta nv. 5).
+var skill_respecs: int = 0
+var attr_respecs: int = 0
 var shards: int = 0
 var current_zone_id: String = "hub"
 var discovered_zones: Dictionary = {}
@@ -81,6 +92,8 @@ func start_new_run(seed_override: int = -1, start_weapon_id: String = "") -> voi
 	allocated_attrs = StatBlock.new()
 	skill_tree = SkillTreeState.new()
 	skill_tree.unspent_skill_points = 2
+	skill_respecs = 0
+	attr_respecs = 0
 	shards = 25
 	current_zone_id = "hub"
 	discovered_zones = {"hub": true}
@@ -173,6 +186,7 @@ func to_dict() -> Dictionary:
 		"attr_points": unspent_attr_points, "attrs": allocated_attrs.to_dict(),
 		"skill_points": skill_tree.unspent_skill_points, "ranks": skill_tree.ranks.duplicate(),
 		"skill_slots": Array(skill_tree.equipped_active_slots),
+		"skill_respecs": skill_respecs, "attr_respecs": attr_respecs,
 		"inventory": inv, "equipment": eq,
 		"zones": discovered_zones.keys(), "bosses": defeated_bosses.keys(), "chests": opened_chests.keys(),
 		"codex": codex.keys(), "legend_pity": LegendaryOdds.pity,
@@ -191,6 +205,8 @@ func load_dict(d: Dictionary) -> void:
 	xp_to_next = _xp_threshold_for_level(level)
 	unspent_attr_points = maxi(0, _int_of(d, "attr_points", 0))
 	allocated_attrs = StatBlock.from_dict(_dict_of(d, "attrs"))
+	skill_respecs = maxi(0, _int_of(d, "skill_respecs", 0))
+	attr_respecs = maxi(0, _int_of(d, "attr_respecs", 0))
 	shards = maxi(0, _int_of(d, "shards", 0))
 	current_zone_id = "hub"
 	discovered_zones = _set_of(d, "zones")
@@ -355,16 +371,7 @@ func recompute_stats(preserve_ratio: bool = true) -> void:
 func spend_attribute_point(attr_key: String) -> bool:
 	if unspent_attr_points <= 0:
 		return false
-	var valid_keys: Array[String] = [
-		"strength",
-		"dexterity",
-		"vitality",
-		"intelligence",
-		"white_magic",
-		"dark_magic",
-		"bizarre_tech",
-	]
-	if not valid_keys.has(attr_key):
+	if not PRIMARY_ATTR_KEYS.has(attr_key):
 		return false
 
 	unspent_attr_points -= 1
@@ -373,6 +380,277 @@ func spend_attribute_point(attr_key: String) -> bool:
 	if is_inside_tree():
 		EventBus.player_level_changed.emit(level, xp, xp_to_next, unspent_attr_points)
 	return true
+
+
+# --- Reinicios (habilidades y atributos) -------------------------------------------
+
+func respec_skills_spent() -> int:
+	return skill_tree.get_total_points_spent() if skill_tree != null else 0
+
+
+func respec_attributes_spent() -> int:
+	if allocated_attrs == null:
+		return 0
+	var total: int = 0
+	for key: String in PRIMARY_ATTR_KEYS:
+		total += allocated_attrs.get_attr(key)
+	return total
+
+
+## Coste en Esquirlas de reiniciar habilidades: el primero es gratis hasta nivel 5.
+func respec_cost_skills() -> int:
+	var spent: int = respec_skills_spent()
+	if spent <= 0:
+		return 0
+	if skill_respecs == 0 and level <= RESPEC_FREE_MAX_LEVEL:
+		return 0
+	return RESPEC_BASE_COST + RESPEC_PER_POINT_COST * spent
+
+
+## Coste en Esquirlas de reiniciar atributos: el primero es gratis hasta nivel 5.
+func respec_cost_attributes() -> int:
+	var spent: int = respec_attributes_spent()
+	if spent <= 0:
+		return 0
+	if attr_respecs == 0 and level <= RESPEC_FREE_MAX_LEVEL:
+		return 0
+	return RESPEC_BASE_COST + RESPEC_PER_POINT_COST * spent
+
+
+## Motivo por el que el combate impide reiniciar habilidades ahora mismo; "" si está despejado.
+func respec_combat_reason() -> String:
+	if not is_inside_tree():
+		return ""
+	var tree: SceneTree = get_tree()
+	var player: Node2D = tree.get_first_node_in_group("player") as Node2D
+	if player == null or not is_instance_valid(player):
+		return ""
+	if (player.has_method("is_down") and bool(player.call("is_down"))) or bool(player.get("_respawning")):
+		return "No puedes reiniciar mientras estás caído"
+	if float(player.get("_hurt_timer")) > 0.0 or float(player.get("_whirlwind_timer")) > 0.0 or float(player.get("_forced_time")) > 0.0:
+		return "No puedes reiniciar en combate"
+	var ps_combat: Object = player.get("passives") as Object
+	if ps_combat != null and "fight_timer" in ps_combat and float(ps_combat.get("fight_timer")) > 0.0:
+		return "No puedes reiniciar en combate"
+	var here: Vector2 = player.global_position
+	for node: Node in tree.get_nodes_in_group("enemies"):
+		var foe: Node2D = node as Node2D
+		if foe == null or not is_instance_valid(foe) or foe.is_queued_for_deletion():
+			continue
+		if bool(foe.get("_dead")) or float(foe.get("hp")) <= 0.0:
+			continue
+		if foe.is_in_group("boss"):
+			if bool(foe.get("_activated")) or here.distance_to(foe.global_position) <= RESPEC_COMBAT_RANGE:
+				return "No puedes reiniciar en combate con el jefe"
+			continue
+		if foe.process_mode == Node.PROCESS_MODE_DISABLED:
+			continue
+		var dist: float = here.distance_to(foe.global_position)
+		var aggro: float = float(foe.get("_aggro_range"))
+		var status_ref: Object = foe.get("status") as Object
+		var fighting: bool = (status_ref != null and bool(status_ref.call("any_active"))) or float(foe.get("_windup_timer")) > 0.0 or float(foe.get("_hurt_timer")) > 0.0
+		if dist <= maxf(RESPEC_COMBAT_RANGE, aggro) or fighting:
+			return "Bloqueado: hay enemigos despiertos cerca"
+	var wr: Node = tree.get_first_node_in_group("world_root")
+	if wr != null and wr.has_method("get_effects_layer"):
+		var fx: Node = wr.call("get_effects_layer") as Node
+		if fx != null:
+			for n: Node in fx.get_children():
+				if n is Node2D and not n.is_queued_for_deletion() and n.has_method("is_from_player") and not bool(n.call("is_from_player")):
+					if (n as Node2D).global_position.distance_to(here) <= RESPEC_COMBAT_RANGE + 20.0:
+						return "No puedes reiniciar en combate"
+	return ""
+
+
+func can_respec_skills() -> Dictionary:
+	var spent: int = respec_skills_spent()
+	var free: bool = skill_respecs == 0 and level <= RESPEC_FREE_MAX_LEVEL
+	var cost: int = respec_cost_skills()
+	if skill_tree == null or spent <= 0:
+		return {"ok": false, "spent": 0, "cost": 0, "free": free, "reason": "No hay puntos de habilidad que reiniciar"}
+	var combat: String = respec_combat_reason()
+	if combat != "":
+		return {"ok": false, "spent": spent, "cost": cost, "free": free, "reason": combat}
+	if shards < cost:
+		return {"ok": false, "spent": spent, "cost": cost, "free": free, "reason": "Faltan %d Esquirlas" % (cost - shards)}
+	return {"ok": true, "spent": spent, "cost": cost, "free": free, "reason": ""}
+
+
+func can_respec_attributes() -> Dictionary:
+	var spent: int = respec_attributes_spent()
+	var free: bool = attr_respecs == 0 and level <= RESPEC_FREE_MAX_LEVEL
+	var cost: int = respec_cost_attributes()
+	if allocated_attrs == null or spent <= 0:
+		return {"ok": false, "spent": 0, "cost": 0, "free": free, "reason": "No hay puntos de atributo que reiniciar"}
+	if shards < cost:
+		return {"ok": false, "spent": spent, "cost": cost, "free": free, "reason": "Faltan %d Esquirlas" % (cost - shards)}
+	return {"ok": true, "spent": spent, "cost": cost, "free": free, "reason": ""}
+
+
+## Reinicio atómico del árbol de habilidades: o cobra y limpia todo, o no toca nada.
+func respec_skills() -> Dictionary:
+	var check: Dictionary = can_respec_skills()
+	if not bool(check["ok"]):
+		return {"ok": false, "refunded": 0, "cost": int(check["cost"]), "reason": str(check["reason"])}
+	var cost: int = int(check["cost"])
+	var old_hp: float = current_hp
+	var old_mana: float = current_mana
+	if cost > 0 and not spend_shards(cost):
+		return {"ok": false, "refunded": 0, "cost": cost, "reason": "Faltan %d Esquirlas" % (cost - shards)}
+	skill_respecs += 1
+	var refunded: int = skill_tree.reset_all()
+	_cleanup_after_skill_respec()
+	_recompute_after_respec(old_hp, old_mana)
+	if is_inside_tree():
+		EventBus.skill_tree_changed.emit()
+		EventBus.skill_slots_changed.emit()
+		if SaveManager.has_current():
+			SaveManager.save_current()
+	return {"ok": true, "refunded": refunded, "cost": cost, "reason": ""}
+
+
+## Reinicio atómico de los atributos gastados con Orvelia: conserva bonos innatos y equipo.
+func respec_attributes() -> Dictionary:
+	var check: Dictionary = can_respec_attributes()
+	if not bool(check["ok"]):
+		return {"ok": false, "refunded": 0, "cost": int(check["cost"]), "reason": str(check["reason"])}
+	var cost: int = int(check["cost"])
+	var spent: int = int(check["spent"])
+	var old_hp: float = current_hp
+	var old_mana: float = current_mana
+	if cost > 0 and not spend_shards(cost):
+		return {"ok": false, "refunded": 0, "cost": cost, "reason": "Faltan %d Esquirlas" % (cost - shards)}
+	attr_respecs += 1
+	for key: String in PRIMARY_ATTR_KEYS:
+		allocated_attrs.add_attr(key, -allocated_attrs.get_attr(key))
+	unspent_attr_points += spent
+	_recompute_after_respec(old_hp, old_mana)
+	if is_inside_tree():
+		EventBus.player_level_changed.emit(level, xp, xp_to_next, unspent_attr_points)
+		if SaveManager.has_current():
+			SaveManager.save_current()
+	return {"ok": true, "refunded": spent, "cost": cost, "reason": ""}
+
+
+# Recalcula estadísticas ajustando vida y maná al nuevo techo sin curar gratis ni matar al héroe.
+func _recompute_after_respec(old_hp: float, old_mana: float) -> void:
+	recompute_stats(true)
+	if old_hp > 0.0:
+		current_hp = clampf(maxf(minf(current_hp, old_hp), minf(old_hp, 1.0)), 0.0, computed_stats.max_hp)
+	else:
+		current_hp = 0.0
+	current_mana = clampf(minf(current_mana, old_mana), 0.0, computed_stats.max_mana)
+	if is_inside_tree():
+		EventBus.player_vitals_changed.emit(
+			current_hp,
+			computed_stats.max_hp,
+			current_mana,
+			computed_stats.max_mana,
+			current_shield
+		)
+
+
+# Limpia invocaciones, esperas, auras, pasivas y maestrías locales (sin tocar fantasmas ajenos).
+# Evita referenciar clases de src/entities/ para no cerrar un ciclo de carga con el autoload GameState.
+func _cleanup_after_skill_respec() -> void:
+	current_shield = 0.0
+	if not is_inside_tree():
+		return
+	var tree: SceneTree = get_tree()
+	var player: Node2D = tree.get_first_node_in_group("player") as Node2D
+	var wr: Node = tree.get_first_node_in_group("world_root")
+	var containers: Array[Node] = []
+	if player != null and player.get_parent() != null:
+		containers.append(player.get_parent())
+	if wr != null and wr.has_method("get_effects_layer"):
+		var fx: Variant = wr.call("get_effects_layer")
+		if fx is Node and not containers.has(fx):
+			containers.append(fx as Node)
+	for container: Node in containers:
+		for child: Node in container.get_children():
+			if child.is_queued_for_deletion():
+				continue
+			var scr: Script = child.get_script() as Script
+			if scr == null:
+				continue
+			var spath: String = scr.resource_path
+			var is_skill_obj: bool = (
+				(spath.begins_with("res://src/entities/skills/") and "ghost_of" in child)
+				or spath == "res://src/entities/turret.gd"
+				or spath == "res://src/entities/shadow_clone.gd"
+			)
+			if is_skill_obj and int(child.get("ghost_of")) == 0:
+				child.queue_free()
+	for g: String in ["turrets", "shadow_clones", "hornet_drones", "skill_mines", "tesla_fences", "umbral_tentacles", "void_avatars", "war_totems"]:
+		for n: Node in tree.get_nodes_in_group(g):
+			if not n.is_queued_for_deletion() and int(n.get("ghost_of")) == 0:
+				n.queue_free()
+	if player == null or not is_instance_valid(player):
+		return
+	var slot_ids: Array = player.get("_slot_skill_ids") as Array
+	if slot_ids != null:
+		for i: int in range(slot_ids.size()):
+			slot_ids[i] = ""
+	var parked: Dictionary = player.get("_parked_cooldowns") as Dictionary
+	if parked != null:
+		parked.clear()
+	var cds: Array = player.get("_cooldowns") as Array
+	if cds != null:
+		for i: int in range(2, cds.size()):
+			cds[i] = 0.0
+	player.set("_warcry_timer", 0.0)
+	player.set("_whirlwind_timer", 0.0)
+	player.set("_whirlwind_hits_left", 0)
+	player.set("_stealth_timer", 0.0)
+	var ps: Object = player.get("passives") as Object
+	if ps != null:
+		ps.set("clearcast", false)
+		ps.set("frenzy_stacks", 0)
+		ps.set("frenzy_timer", 0.0)
+		ps.set("last_stand_cd", 0.0)
+		ps.set("retribution_cd", 0.0)
+		ps.set("plating_cd", 0.0)
+		ps.set("ambush_timer", 0.0)
+		ps.set("ambush_bonus", 0.0)
+		ps.set("totem_timer", 0.0)
+		ps.set("totem_bonus", 0.0)
+		ps.set("avatar_timer", 0.0)
+		ps.set("avatar_bonus", 0.0)
+		ps.set("grudge_stacks", 0)
+		ps.set("grudge_timer", 0.0)
+		ps.set("grudge_cd", 0.0)
+		ps.set("guard", null)
+		ps.set("undying", null)
+		ps.set("coil_cd", 0.0)
+		ps.set("smoke_timer", 0.0)
+		ps.set("swift_timer", 0.0)
+		var recasts: Dictionary = ps.get("recasts") as Dictionary
+		if recasts != null:
+			recasts.clear()
+		ps.set("_device_hit", 0)
+		ps.set("_splash_frame", -1)
+		ps.set("_ambush_frame", -1)
+		var arcane: Object = ps.get("arcane") as Object
+		if arcane != null:
+			arcane.call("clear")
+			arcane.set("_chalice_cd", 0.0)
+	var net_node: Node = get_node_or_null("/root/Net")
+	for child: Node in player.get_children():
+		var scr: Script = child.get_script() as Script
+		if scr != null and scr.resource_path == "res://src/entities/skills/arcane_orbs.gd":
+			child.set("_count", 0)
+			child.set("_mastered", false)
+			child.set("_flare", 0.0)
+			var hits: Dictionary = child.get("_hit_until") as Dictionary
+			if hits != null:
+				hits.clear()
+			(child as CanvasItem).visible = false
+			if bool(child.get("_tracked")):
+				child.set("_tracked", false)
+				if net_node != null and net_node.get("ghosts") != null:
+					(net_node.get("ghosts") as Object).call("untrack", child)
+			(child as CanvasItem).queue_redraw()
+	player.queue_redraw()
 
 
 func invest_skill_point(node_id: String) -> Dictionary:
@@ -421,6 +699,11 @@ func get_blood_fury_damage_mult() -> float:
 	return 1.0 + missing_ratio * (0.28 + 0.17 * float(rank))
 
 
+## Experiencia de un enemigo de ese nivel, con lo que ayuda a quien va por debajo.
+func gain_foe_xp(amount: int, foe_level: int) -> bool:
+	return gain_xp(roundi(float(amount) * ZoneDifficulty.catch_up(foe_level, level)))
+
+
 func gain_xp(amount: int) -> bool:
 	if amount <= 0:
 		return false
@@ -466,9 +749,10 @@ func _on_enemy_killed_by_player(world_pos: Vector2) -> void:
 	var rank: int = get_tag_rank("kill_harvest")
 	if rank <= 0 or computed_stats == null:
 		return
-	var hp_gain: float = 8.0 * float(rank)
 	var mana_gain: float = 6.0 * float(rank)
-	current_hp = minf(computed_stats.max_hp, current_hp + hp_gain)
+	# La Vida comparte tope con el resto de la curación: Player.apply_leech
+	var player: Player = get_tree().get_first_node_in_group("player") as Player if is_inside_tree() else null
+	var hp_gain: float = player.apply_leech(3.0 * float(rank)) if player != null else 0.0
 	current_mana = minf(computed_stats.max_mana, current_mana + mana_gain)
 	if is_inside_tree():
 		EventBus.player_vitals_changed.emit(
@@ -534,11 +818,7 @@ func use_consumable_from_inventory(slot_idx: int) -> bool:
 	if consumed == null or consumed.base_data == null:
 		return false
 
-	ConsumableEffects.apply(consumed)
-	if consumed.base_data.heal_hp > 0.0:
-		current_hp = minf(computed_stats.max_hp, current_hp + consumed.base_data.heal_hp)
-	if consumed.base_data.restore_mana > 0.0:
-		current_mana = minf(computed_stats.max_mana, current_mana + consumed.base_data.restore_mana)
+	ConsumableEffects.apply(consumed) # la Vida y el maná llegan poco a poco: BuffState.drink()
 
 	if is_inside_tree():
 		SoundManager.play_sfx("potion")
@@ -701,7 +981,7 @@ func gamble_bizarre_item(cost: int = 20) -> Dictionary:
 		rarity = GameEnums.ItemRarity.RARE
 
 	var tree_pts: Dictionary = skill_tree.get_all_tree_points() if skill_tree != null else {}
-	var item: ItemInstance = LootGenerator.generate_item(level + 1, rarity, rng, tree_pts, tier)
+	var item: ItemInstance = LootGenerator.generate_item(MerchantStock.gear_level(), rarity, rng, tree_pts, tier)
 	if item == null:
 		return {
 			"ok": false,

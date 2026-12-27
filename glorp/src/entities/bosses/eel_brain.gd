@@ -31,12 +31,12 @@ func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 			_chase()
 		"tail":
 			_sweep_dir = dir.angle()
-			boss._add_hazard(boss.global_position, TAIL_RADIUS, 0.62, 24.0 + level() * 2.7, GameEnums.DamageType.PHYSICAL, Color("#5CF2E0"), {"shape": "cone", "dir": _sweep_dir, "spread": TAIL_SPREAD, "shake": 3.2})
+			boss._add_hazard(boss.global_position, TAIL_RADIUS, 0.62, hit(2.5), GameEnums.DamageType.PHYSICAL, Color("#5CF2E0"), {"shape": "cone", "dir": _sweep_dir, "spread": TAIL_SPREAD, "shake": 3.2})
 			if boss._phase2 or boss.global_position.distance_to(player_pos) > TAIL_RADIUS:
 				# La cola levanta una ola de chispas para quien se queda lejos
 				for i: int in range(5 if boss._phase2 else 3):
 					var a: float = _sweep_dir + (float(i) - (2.0 if boss._phase2 else 1.0)) * 0.30
-					boss.queue_proj(0.62, Vector2.from_angle(a), 118.0, 13.0 + level() * 2.3, GameEnums.DamageType.BIZARRE_TECH, "proj_tech")
+					boss.queue_proj(0.62, Vector2.from_angle(a), 118.0, hit(1.0), GameEnums.DamageType.BIZARRE_TECH, "proj_tech")
 		"flood":
 			_electrify(player_pos, 6 if boss._phase2 else 4, 0.95)
 		"chain":
@@ -72,7 +72,7 @@ func tick(delta: float, player: Node2D) -> void:
 				_stage_time = EMERGE_FUSE
 				_dive_from = boss.global_position
 				_dive_to = boss.safe_spot(player.global_position if player != null else boss.global_position)
-				boss._add_hazard(_dive_to, EMERGE_RADIUS, EMERGE_FUSE, 27.0 + level() * 2.8, GameEnums.DamageType.PHYSICAL, Color("#5CF2E0"), {"emerge": true, "shake": 4.6})
+				boss._add_hazard(_dive_to, EMERGE_RADIUS, EMERGE_FUSE, hit(2.7), GameEnums.DamageType.PHYSICAL, Color("#5CF2E0"), {"emerge": true, "shake": 4.6})
 		"rise":
 			_stage_time -= delta
 			boss.global_position = _dive_from.lerp(_dive_to, clampf((1.0 - _stage_time / EMERGE_FUSE) * 2.0, 0.0, 1.0))
@@ -102,7 +102,7 @@ func on_blast(blown: Array[Dictionary]) -> void:
 
 
 func _pool(at: Vector2, radius: float, fuse: float, linger: float) -> void:
-	boss._add_hazard(at, radius, fuse, 20.0 + level() * 2.3, GameEnums.DamageType.BIZARRE_TECH, Color("#FFE95A") if boss._phase2 else Color("#5CF2E0"), {"linger": linger, "tick_damage": 9.0 + level() * 1.2})
+	boss._add_hazard(at, radius, fuse, hit(1.9), GameEnums.DamageType.BIZARRE_TECH, Color("#FFE95A") if boss._phase2 else Color("#5CF2E0"), {"linger": linger, "tick_damage": hit(0.6)})
 
 
 func _electrify_ring(at: Vector2, count: int) -> void:
@@ -133,7 +133,7 @@ func _chain(angle: float, player_pos: Vector2) -> void:
 		var bend: float = 0.62 if i % 2 == 0 else -0.62
 		if i == 0:
 			bend = 0.31
-		boss._add_hazard(from, step * 0.5, 0.72 + 0.09 * float(i), 21.0 + level() * 2.5, GameEnums.DamageType.BIZARRE_TECH, Color("#FFE95A"), {"shape": "line", "dir": angle + bend, "len": step, "half": 9.0, "shake": 1.6})
+		boss._add_hazard(from, step * 0.5, 0.72 + 0.09 * float(i), hit(2.3), GameEnums.DamageType.BIZARRE_TECH, Color("#FFE95A"), {"shape": "line", "dir": angle + bend, "len": step, "half": 9.0, "shake": 1.6})
 		from += Vector2.from_angle(angle + bend) * step
 
 

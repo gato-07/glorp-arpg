@@ -1,0 +1,33 @@
+extends SceneTree
+
+
+func _init() -> void:
+	call_deferred("_go")
+
+
+func _go() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	root.get_node("SoundManager").set("muted", true)
+	var t0: int = Time.get_ticks_msec()
+	var script: GDScript = load("res://tests/tools/tree_bench.gd") as GDScript
+	var bench: RefCounted = script.new()
+	bench.set("real_gear", args.has("real"))
+	await bench.call("setup", self)
+	var levels: Array = []
+	var seeds: int = 1
+	for a: String in args:
+		if a.is_valid_int():
+			levels.append(int(a))
+		elif a.begins_with("seeds="):
+			seeds = maxi(1, int(a.trim_prefix("seeds=")))
+	if args.has("skills"):
+		await bench.call("skills_table", Array(args).filter(func(a: String) -> bool: return a in script.get("BUILDS")))
+	else:
+		var mean: Array = []
+		for level: int in (levels if not levels.is_empty() else script.get("LEVELS")):
+			mean = script.call("print_table", level, await bench.call("table", level, seeds, args.has("weapon")))
+		if args.has("mix"):
+			print("\nMezclas a nivel 15 (frente a la media del último nivel medido)")
+			await bench.call("mix_table", mean)
+	print("(%d ms)" % (Time.get_ticks_msec() - t0))
+	quit()

@@ -31,11 +31,15 @@ func _test_placement() -> void:
 		var id: String = str(z["id"])
 		if ZoneRegistry.tier_of(id) == 0:
 			continue
+		if ZoneRegistry.is_cave(id):
+			_check.call(ZoneGenerator.generate_zone(id, 1000).pois.is_empty(), "%s: las cavernas no llevan lugares" % id)
+			continue
+		var least: int = 2 if ZoneRegistry.kind_of(id) == "mid" else 3
 		for s: int in range(14):
 			var zone: ZoneData = ZoneGenerator.generate_zone(id, 1000 + s * 7919)
 			var seen: PackedByteArray = ZoneGenerator.flood(zone, zone.spawns["default"] as Vector2i)
 			counts[zone.pois.size()] = int(counts.get(zone.pois.size(), 0)) + 1
-			if zone.pois.size() < 3 or zone.pois.size() > 5:
+			if zone.pois.size() < least or zone.pois.size() > least + 2:
 				bad.append("%s/%d: %d lugares" % [id, s, zone.pois.size()])
 			var here: Dictionary = {}
 			for p: Dictionary in zone.pois:
@@ -48,7 +52,7 @@ func _test_placement() -> void:
 					bad.append("%s/%d: %s inalcanzable" % [id, s, p["kind"]])
 				if zone.boss_room_rect.has_point(t) or zone.chests.has(t) or zone.portals.any(func(q: Dictionary) -> bool: return Vector2(t - (q["tile"] as Vector2i)).length() < 5.0) or zone.chests.any(func(c: Vector2i) -> bool: return Vector2(t - c).length() < 4.0):
 					bad.append("%s/%d: %s encima de algo" % [id, s, p["kind"]])
-	_check.call(bad.is_empty(), "84 mapas con 3-5 lugares distintos y alcanzables %s %s" % [counts, bad.slice(0, 6)])
+	_check.call(bad.is_empty(), "112 mapas con 3-5 lugares (2-4 los de paso) distintos y alcanzables %s %s" % [counts, bad.slice(0, 6)])
 	_check.call(kinds.size() == PoiCatalog.KINDS.size(), "Salen todos los tipos %s" % kinds)
 	var a: ZoneData = ZoneGenerator.generate_zone("volt_marsh", 5)
 	_check.call(a.pois == ZoneGenerator.generate_zone("volt_marsh", 5).pois and a.pois != ZoneGenerator.generate_zone("volt_marsh", 6).pois, "Misma semilla, mismos lugares; otra, otros")
@@ -63,7 +67,10 @@ func _test_art() -> void:
 				var frames: Array[Texture2D] = PoiArt.frames(kind, v, biome, stage)
 				if stage == 0:
 					looks[hash(frames[0].get_image().get_data())] = true
-	_check.call(looks.size() == 48, "Cada tipo tiene dibujo propio en cada zona (%d)" % looks.size())
+	_check.call(looks.size() == PoiArt.BIOMES.size() * PoiCatalog.KINDS.size(), "Cada tipo tiene dibujo propio en cada zona (%d)" % looks.size())
+	var cave_tex: Array[Texture2D] = PoiArt.frames("shrine", "fury", "ashen_foundry_cave", 0)
+	var surf_tex: Array[Texture2D] = PoiArt.frames("shrine", "fury", "ashen_foundry", 0)
+	_check.call(not cave_tex.is_empty() and cave_tex[0].get_image().get_data() != surf_tex[0].get_image().get_data(), "POI de caverna tiene aspecto distinto a su zona madre")
 	_check.call(PoiArt.portal_frames().size() == 8 and PoiCatalog.KINDS.keys().all(func(k: String) -> bool: return PoiArt.mark(k, Color.WHITE) != null), "Portal y señales del minimapa")
 
 
@@ -199,7 +206,7 @@ func _test_clear() -> void:
 	_check.call(not m.cleared, "Con el jefe vivo la zona no está despejada")
 	m.boss_dead = true
 	await _tree.create_timer(0.8).timeout
-	_check.call(m.cleared and GameState.shards == had + 15 and m.objective() == "Zona despejada", "Jefe y lugares: premio en Esquirlas (+%d)" % (GameState.shards - had))
+	_check.call(m.cleared and GameState.shards == had + 15 and m.objective() == "Zona despejada · Caverna sin explorar", "Jefe y lugares: premio en Esquirlas (+%d)" % (GameState.shards - had))
 	await _tree.create_timer(0.5).timeout
 	_check.call(GameState.shards == had + 15, "Se cobra una vez")
 

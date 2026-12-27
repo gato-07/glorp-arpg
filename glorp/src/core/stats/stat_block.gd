@@ -131,19 +131,19 @@ func add_attr(key: String, delta: int) -> void:
 func get_summary_lines() -> Array[String]:
 	var lines: Array[String] = []
 	if strength != 0:
-		lines.append("+%d Fuerza" % strength)
+		lines.append("%+d Fuerza" % strength)
 	if dexterity != 0:
-		lines.append("+%d Destreza" % dexterity)
+		lines.append("%+d Destreza" % dexterity)
 	if vitality != 0:
-		lines.append("+%d Vitalidad" % vitality)
+		lines.append("%+d Vitalidad" % vitality)
 	if intelligence != 0:
-		lines.append("+%d Inteligencia" % intelligence)
+		lines.append("%+d Inteligencia" % intelligence)
 	if white_magic != 0:
-		lines.append("+%d Magia Blanca" % white_magic)
+		lines.append("%+d Magia Blanca" % white_magic)
 	if dark_magic != 0:
-		lines.append("+%d Magia Oscura" % dark_magic)
+		lines.append("%+d Magia Oscura" % dark_magic)
 	if bizarre_tech != 0:
-		lines.append("+%d Tech Bizarra" % bizarre_tech)
+		lines.append("%+d Tech Bizarra" % bizarre_tech)
 
 	if flat_hp != 0.0:
 		lines.append("%+d Vida" % int(round(flat_hp)))
@@ -160,25 +160,25 @@ func get_summary_lines() -> Array[String]:
 	if flat_tech_damage != 0.0:
 		lines.append("%+d Daño Tech" % int(round(flat_tech_damage)))
 	if crit_chance_bonus != 0.0:
-		lines.append("+%.1f%% Crítico" % (crit_chance_bonus * 100.0))
+		lines.append("%+.1f%% Crítico" % (crit_chance_bonus * 100.0))
 	if attack_speed_bonus != 0.0:
-		lines.append("+%.2f Vel. Ataque" % attack_speed_bonus)
+		lines.append("%+.2f Vel. Ataque" % attack_speed_bonus)
 	if move_speed_bonus != 0.0:
-		lines.append("+%d Vel. Movimiento" % int(round(move_speed_bonus)))
+		lines.append("%+d Vel. Movimiento" % int(round(move_speed_bonus)))
 	if life_leech_bonus != 0.0:
-		lines.append("+%.1f%% Robo de Vida" % (life_leech_bonus * 100.0))
+		lines.append("%+.1f%% Robo de Vida" % (life_leech_bonus * 100.0))
 	if tech_proc_bonus != 0.0:
-		lines.append("+%.1f%% Proc Tech" % (tech_proc_bonus * 100.0))
+		lines.append("%+.1f%% Proc Tech" % (tech_proc_bonus * 100.0))
 	if cooldown_reduction_bonus != 0.0:
-		lines.append("+%.1f%% Red. Enfriamiento" % (cooldown_reduction_bonus * 100.0))
+		lines.append("%+.1f%% Red. Enfriamiento" % (cooldown_reduction_bonus * 100.0))
 	if res_physical != 0.0:
-		lines.append("+%.0f%% Res. Física" % (res_physical * 100.0))
+		lines.append("%+.1f%% Res. Física" % (res_physical * 100.0))
 	if res_white != 0.0:
-		lines.append("+%.0f%% Res. Blanca" % (res_white * 100.0))
+		lines.append("%+.1f%% Res. Blanca" % (res_white * 100.0))
 	if res_dark != 0.0:
-		lines.append("+%.0f%% Res. Oscura" % (res_dark * 100.0))
+		lines.append("%+.1f%% Res. Oscura" % (res_dark * 100.0))
 	if res_tech != 0.0:
-		lines.append("+%.0f%% Res. Tech" % (res_tech * 100.0))
+		lines.append("%+.1f%% Res. Tech" % (res_tech * 100.0))
 	return lines
 
 

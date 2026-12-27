@@ -374,7 +374,7 @@ static func append_comparison(box: VBoxContainer, item: ItemInstance) -> void:
 	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(head)
-	var rows: Array[Array] = ItemTooltip.compare(item, rivals)
+	var rows: Array[Array] = ItemTooltip.real_change(item, rivals) + ItemTooltip.compare(item, rivals)
 	if rows.is_empty():
 		box.add_child(make_label("Sin diferencias de estadísticas", 8, UiTheme.TEXT_MUTED))
 		return

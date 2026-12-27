@@ -360,7 +360,7 @@ func _roll_item(rare: float) -> ItemInstance:
 	var rarity: int = GameEnums.ItemRarity.RARE if _rng.randf() < rare else GameEnums.ItemRarity.MAGIC
 	if LegendaryOdds.roll("chest", tier, _rng):
 		rarity = GameEnums.ItemRarity.UNIQUE
-	return LootGenerator.generate_item(LootGenerator.drop_level(memory.level + 1, GameState.level, "champion"), rarity, _rng, GameState.skill_tree.get_all_tree_points(), tier)
+	return LootGenerator.generate_item(LootGenerator.drop_level(memory.level, GameState.level, "champion"), rarity, _rng, GameState.skill_tree.get_all_tree_points(), tier)
 
 
 ## Un único objeto bueno o un puñado de Esquirlas, cada jugador el suyo.

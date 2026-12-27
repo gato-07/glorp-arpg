@@ -48,6 +48,16 @@ func get_total_points_spent() -> int:
 	return total
 
 
+## Devuelve todos los puntos invertidos y vacía rangos y ranuras activas.
+func reset_all() -> int:
+	var refunded: int = get_total_points_spent()
+	ranks.clear()
+	unspent_skill_points += refunded
+	for i: int in range(ACTIVE_SLOT_COUNT):
+		equipped_active_slots[i] = ""
+	return refunded
+
+
 func can_invest(node_id: String) -> Dictionary:
 	var node: SkillNodeDefinition = SkillTreeDatabase.get_node(node_id)
 	if node == null:

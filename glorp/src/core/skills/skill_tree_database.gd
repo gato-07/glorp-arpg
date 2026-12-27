@@ -33,7 +33,7 @@ static func _register_default_trees() -> void:
 
 	var c_aegis := _make_active_node(
 		"cleric_aegis", "cleric", "Égida del Alba",
-		"Sello de luz que repele a los cercanos y da 38/50/62 de escudo, más tu Magia Blanca.",
+		"Sello de luz que repele a los cercanos y da 30/40/50 de escudo, más tu Magia Blanca.",
 		"skill_cleric_aegis", 0, 1, 3, [], 0,
 		GameEnums.DamageType.WHITE_MAGIC, 88.0
 	)
@@ -131,7 +131,7 @@ static func _register_default_trees() -> void:
 
 	var w_lance := _make_active_node(
 		"warlock_lance", "warlock", "Lanza del Vacío",
-		"Lanza perforante: 100/125/150% de daño. Drena al menos el 10% como Vida de cada blanco.",
+		"Lanza perforante: 100/125/150% de daño. Suma un 1% a tu robo de vida.",
 		"skill_warlock_lance", 0, 1, 3, [], 0,
 		GameEnums.DamageType.DARK_MAGIC, 190.0
 	)
@@ -147,7 +147,7 @@ static func _register_default_trees() -> void:
 	)
 	var w_entropy := _make_active_node(
 		"warlock_entropy", "warlock", "Maldición de Entropía",
-		"Onda corrupta a tu alrededor: 100/125/150% de daño y te cura el 14% de lo que hace.",
+		"Onda corrupta a tu alrededor: 100/125/150% de daño y te cura el 3% de lo que hace.",
 		"skill_warlock_entropy", 1, 2, 3, ["warlock_lance"], 1,
 		GameEnums.DamageType.DARK_MAGIC, 94.0
 	)
@@ -156,7 +156,7 @@ static func _register_default_trees() -> void:
 	w_harv_b.flat_dark_damage = 12.0
 	var w_harvest := _make_passive_node(
 		"warlock_harvest", "warlock", "Cosecha Abisal",
-		"Al derrotar a un enemigo recuperas 8/16 de Vida y 6/12 de Maná.",
+		"Al derrotar a un enemigo recuperas 3/6 de Vida y 6/12 de Maná.",
 		"skill_warlock_harvest", 2, 1, 2, ["warlock_pact"], 3,
 		GameEnums.DamageType.DARK_MAGIC, w_harv_b, "kill_harvest"
 	)
@@ -293,7 +293,7 @@ static func _register_default_trees() -> void:
 	)
 	var o_cry := _make_active_node(
 		"orc_warcry", "orc", "Grito de Guerra",
-		"Empuja y daña a los cercanos (100/125/150%) y te da 6/7/8s de Furia: +35% de daño físico y +25% de vel. de ataque.",
+		"Empuja y daña a los cercanos (100/125/150%) y te da 6/7/8s de Furia: +25% de daño físico y hasta +20% de vel. de ataque.",
 		"skill_orc_warcry", 1, 2, 3, ["orc_whirlwind"], 1,
 		GameEnums.DamageType.PHYSICAL, 86.0
 	)

@@ -76,6 +76,10 @@ static func _make_gear(
 
 
 static func _register(item: ItemData) -> void:
+	var band: Array = ZONE_BANDS.get(item.id, [1, 6])
+	item.min_tier = band[0]
+	item.max_tier = band[1]
+	ItemScaling.normalize(item)
 	_items[item.id] = item
 
 
@@ -238,7 +242,7 @@ static func _register_default_items() -> void:
 		"shuriken_pouch_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		19.0, 32.0, 1.50, 0.0,
+		19.0, 32.0, 1.55, 0.0,
 		GameEnums.DamageType.PHYSICAL,
 		b_shuriken,
 		GameEnums.WeaponAttackStyle.PROJECTILE,
@@ -945,13 +949,15 @@ static func get_all_items() -> Array[ItemData]:
 	return list
 
 
-static func get_equippable_pool() -> Array[ItemData]:
+## zone_tier: solo lo que cae en ese tramo del viaje; 0 = todo.
+static func get_equippable_pool(zone_tier: int = 0) -> Array[ItemData]:
 	_ensure_initialized()
 	var list: Array[ItemData] = []
 	for key: Variant in _items.keys():
 		var item: ItemData = _items[key] as ItemData
 		if (
 			not item.quest
+			and (zone_tier <= 0 or (item.min_tier <= zone_tier and item.max_tier >= zone_tier))
 			and not bool(item.get_meta("bizarre_exclusive", false))
 			and (
 				item.category == GameEnums.ItemCategory.WEAPON
@@ -975,13 +981,46 @@ static func get_consumable_pool() -> Array[ItemData]:
 
 
 ## Tier de zona a partir del cual cae cada único; los que no están aquí salen desde el primero.
-## Ordenados por lo que mejoran a un personaje de su nivel (tests/tools/balance_sim.gd).
+## Nunca antes que su objeto base (ZONE_BANDS).
 const UNIQUE_MIN_TIER: Dictionary = {
-	"tuna_1h": 2, "teddy_relic": 2, "petrichor_helm": 2, "ukulele_relic": 2, "cleaver_1h": 2,
-	"bone_whip_1h": 2, "solar_mace_1h": 2, "star_orb_1h": 2, "jet_boots": 2, "grim_scythe_2h": 2,
-	"bear_pelt": 3, "hourglass_relic": 3, "void_dagger_1h": 3, "paladin_plate": 3, "war_axe_orc_2h": 3, "serpent_ring": 3,
+	"greatsword_2h": 2, "scrap_shotgun_2h": 2, "arcane_staff_2h": 2, "dawn_censer_2h": 2, "saw_boomerang_1h": 2,
+	"storm_crossbow_2h": 2, "teddy_relic": 2, "ukulele_relic": 2, "star_orb_1h": 2, "jet_boots": 2, "bear_pelt": 2,
+	"grim_scythe_2h": 3, "hourglass_relic": 3, "void_dagger_1h": 3, "paladin_plate": 3, "war_axe_orc_2h": 3,
 	"shuriken_pouch_1h": 4, "prism_amulet": 4, "claws_1h": 4,
 }
+
+## Tramo de zonas (tier mínimo y máximo) en el que cae cada base; las que no están caen en todas.
+## Lo sencillo se queda en las primeras y lo aparatoso no asoma hasta que toca. Cada tier conserva
+## todas las ranuras y armas de las seis afinidades (lo comprueba scaling_suite).
+const ZONE_BANDS: Dictionary = {
+	# De principiante
+	"iron_blade_1h": [1, 2], "copper_ring": [1, 2], "leather_belt": [1, 3], "traveler_cloak": [1, 3],
+	"vanguard_vest": [1, 3], "petrichor_helm": [1, 3], "kinetic_boots": [1, 3], "bone_amulet": [1, 4],
+	"solar_mace_1h": [1, 4], "tesla_baton_1h": [1, 4], "void_dagger_1h": [1, 4], "flint_pistol_1h": [1, 4],
+	"ashen_spear_2h": [1, 4], "aether_buckler": [1, 4], "hide_vest": [1, 4], "bucket_helm": [1, 4],
+	"granny_mittens": [1, 5],
+	# De media ruta en adelante
+	"greatsword_2h": [2, 6], "war_axe_orc_2h": [2, 6], "katana_shadow_1h": [2, 6], "arcane_staff_2h": [2, 6],
+	"scrap_shotgun_2h": [2, 6], "storm_crossbow_2h": [2, 6], "saw_boomerang_1h": [2, 6], "crescent_glaive_1h": [2, 6],
+	"frost_sickle_1h": [2, 6], "star_orb_1h": [2, 6], "coil_revolver_1h": [2, 6], "dawn_censer_2h": [2, 6],
+	"spore_plate": [2, 6], "jet_boots": [2, 6], "bear_pelt": [2, 6], "star_mantle": [2, 6], "ukulele_relic": [2, 6],
+	"teddy_relic": [2, 6], "syringe_relic": [2, 6], "hook_ring": [2, 6],
+	# De final
+	"grim_scythe_2h": [3, 6], "crag_maul_2h": [3, 6], "coil_halberd_2h": [3, 6], "harpoon_2h": [3, 6],
+	"chain_saw_2h": [3, 6], "ember_blunderbuss_2h": [3, 6], "prism_emitter_2h": [3, 6], "void_siphon_2h": [3, 6],
+	"tuning_fork_2h": [3, 6], "notary_rifle_2h": [3, 6], "mourning_pistol_1h": [3, 6], "paladin_plate": [3, 6],
+	"tentacle_carapace": [3, 6], "crit_lens_helm": [3, 6], "paul_hoof_boots": [3, 6], "hourglass_relic": [3, 6],
+	"wisp_jar_relic": [3, 6], "eclipse_hammer_2h": [4, 6], "judgment_hammer_2h": [4, 6], "anchor_2h": [4, 6],
+	"shaped_glass_amulet": [4, 6],
+}
+
+
+## Plantilla del único que sale de ese objeto base; {} si no tiene.
+static func unique_template_for(base_id: String) -> Dictionary:
+	for t: Dictionary in get_unique_templates():
+		if str(t["base_id"]) == base_id:
+			return t
+	return {}
 
 
 static func get_unique_templates() -> Array[Dictionary]:

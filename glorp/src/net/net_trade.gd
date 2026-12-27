@@ -9,9 +9,6 @@ extends Node
 signal ask_changed(peer_id: int)
 
 const CHANNEL: int = 4
-## A esta distancia se ofrece «[E] Comerciar con…» (la de los demás avisos del mundo).
-const PROMPT_DIST: float = 36.0
-const LOOK_EVERY: float = 0.12
 const QUERY_EVERY: float = 4.0
 
 const WHY: Dictionary = {
@@ -64,14 +61,11 @@ var arbiter := TradeArbiter.new()
 var asker: int = 0
 ## Segundos que le quedan a esa petición.
 var ask_left: float = 0.0
-## Compañero con quien comerciaría la tecla E ahora mismo; 0 si ninguno.
-var prompt_peer: int = 0
 
 ## Mensajes entre el anfitrión y él mismo: en el siguiente fotograma, como si vinieran de fuera.
 var _inbox: Array[Array] = []
 ## tid -> true: preguntas hechas; una respuesta que nadie pidió no cuenta.
 var _asked: Dictionary = {}
-var _look_left: float = 0.0
 var _query_left: float = 0.0
 var _told_limbo: Dictionary = {}
 
@@ -110,15 +104,6 @@ func answer(yes: bool) -> void:
 		_set_asker(0)
 
 
-## La tecla E junto a un compañero. true si se encargó.
-func use_prompt() -> bool:
-	_look_around()
-	if prompt_peer == 0:
-		return false
-	request(prompt_peer)
-	return true
-
-
 func _set_asker(peer_id: int) -> void:
 	asker = peer_id
 	ask_left = TradeArbiter.ASK_LIFE
@@ -148,7 +133,6 @@ func stop() -> void:
 	_inbox.clear()
 	_asked.clear()
 	_set_asker(0)
-	_mark_prompt(0)
 	# Si arbitraba este mismo equipo no hay duda: su diario ya sabe cómo acabó.
 	var tid: String = party.tid
 	purse.resolve_own()
@@ -293,10 +277,6 @@ func _process(delta: float) -> void:
 			ask_left -= delta
 			if ask_left <= -1.0: # el aviso de que caducó se perdió con algún corte
 				_set_asker(0)
-		_look_left -= delta
-		if _look_left <= 0.0:
-			_look_left = LOOK_EVERY
-			_look_around()
 	_query_left -= delta
 	if _query_left <= 0.0:
 		_query_left = QUERY_EVERY
@@ -305,36 +285,3 @@ func _process(delta: float) -> void:
 				purse.resolve_own()
 				purse.deliver_owed()
 			_ask_about_limbo()
-
-
-# --- Aviso junto a un compañero ------------------------------------------------------
-
-# Misma regla que la tecla E del jugador: gana lo que esté más cerca.
-func _look_around() -> void:
-	var best: int = 0
-	var wr: WorldRoot = Net.world.root()
-	var near: float = PROMPT_DIST
-	if Net.is_online() and wr != null and not party.is_busy() and not wr.is_ui_blocking_attack() and not wr.get_player().is_down():
-		var here: Vector2 = wr.get_player().global_position
-		for r: RemotePlayer in Net.remotes():
-			var d: float = here.distance_to(r.global_position)
-			if d < near and not r.is_down():
-				near = d
-				best = r.peer_id
-		if best != 0:
-			for group: StringName in [&"interactables", &"loot_drops"]:
-				for n: Node in get_tree().get_nodes_in_group(group):
-					if n is WorldInteractable and (n as WorldInteractable).kind == WorldInteractable.Kind.CHEST and (n as WorldInteractable).opened:
-						continue
-					if n is Node2D and here.distance_to((n as Node2D).global_position) <= near:
-						best = 0
-						break
-				if best == 0:
-					break
-	_mark_prompt(best)
-
-
-func _mark_prompt(peer_id: int) -> void:
-	prompt_peer = peer_id
-	for r: RemotePlayer in Net.remotes():
-		r.show_prompt("" if r.peer_id != peer_id else "[E] Comerciar con %s" % Net.member_name(peer_id))

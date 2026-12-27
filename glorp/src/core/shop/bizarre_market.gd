@@ -16,38 +16,7 @@ const PACT_BUFF_ID: String = "bizarre_pact_hp"
 const PACT_HP_RATIO: float = 0.25
 const PACT_DURATION: float = 180.0
 
-# Bonos exclusivos escalados con LootGenerator.unique_scale(level), siempre comparables a un raro
-# bueno o a un único sólido y nunca por encima del mejor único de su nivel.
-const EXCLUSIVE_SPECS: Dictionary = {
-	"stapler_1h": {
-		"text": "Cierra cada impacto con doble grapa reglamentaria.",
-		"bonuses": {"bizarre_tech": 4, "dexterity": 2, "flat_tech_damage": 9.0, "attack_speed_bonus": 0.14, "tech_proc_bonus": 0.12},
-	},
-	"mop_staff_2h": {
-		"text": "Limpia la sala y cobra horas extra al abismo.",
-		"bonuses": {"dark_magic": 5, "vitality": 3, "flat_dark_damage": 11.0, "life_leech_bonus": 0.06, "flat_hp": 35.0},
-	},
-	"remote_offhand": {
-		"text": "Si un botón falla, dale dos golpes contra la palma.",
-		"bonuses": {"intelligence": 5, "bizarre_tech": 3, "flat_mana": 34.0, "cooldown_reduction_bonus": 0.12, "flat_white_damage": 7.0},
-	},
-	"traffic_cone_helm": {
-		"text": "Señaliza una zona de peligro: tú.",
-		"bonuses": {"vitality": 4, "strength": 2, "flat_hp": 45.0, "flat_armor": 18.0, "res_physical": 0.08, "res_tech": 0.08},
-	},
-	"bubble_wrap_vest": {
-		"text": "Amortigua desastres con un chasquido muy digno.",
-		"bonuses": {"vitality": 4, "white_magic": 4, "flat_hp": 48.0, "flat_armor": 16.0, "res_dark": 0.09, "res_physical": 0.07},
-	},
-	"barcode_ring": {
-		"text": "Todo golpe pasa por caja sin esperar turno.",
-		"bonuses": {"dexterity": 5, "crit_chance_bonus": 0.11, "attack_speed_bonus": 0.10, "move_speed_bonus": 12.0},
-	},
-	"rubber_duck_relic": {
-		"text": "Escucha en silencio y juzga con ojos de goma.",
-		"bonuses": {"intelligence": 4, "white_magic": 3, "dark_magic": 3, "bizarre_tech": 3, "cooldown_reduction_bonus": 0.10, "res_dark": 0.08, "res_tech": 0.08},
-	},
-}
+const EXCLUSIVE_SPECS: Dictionary = ItemCatalogExtra.EXCLUSIVE_SPECS
 
 const EXCLUSIVE_GEAR_IDS: Array[String] = [
 	"stapler_1h", "mop_staff_2h", "remote_offhand", "traffic_cone_helm",
@@ -211,11 +180,7 @@ static func create_exclusive_item(id: String, item_level: int, quantity: int = 1
 	var spec: Dictionary = EXCLUSIVE_SPECS.get(id, {}) as Dictionary
 	if not spec.is_empty():
 		inst.unique_effect_text = str(spec.get("text", ""))
-		var raw_bonuses: StatBlock = StatBlock.from_dict(spec.get("bonuses", {}) as Dictionary)
-		var mult: float = LootGenerator.unique_scale(inst.item_level)
-		if data.handedness == GameEnums.WeaponHandedness.TWO_HAND:
-			mult *= 1.15
-		var scaled: StatBlock = AffixDatabase.scale_block(raw_bonuses, mult)
+		var scaled: StatBlock = ItemScaling.special_bonuses(StatBlock.from_dict(spec["bonuses"] as Dictionary), data, inst.item_level, ItemScaling.EXCLUSIVE_LEVELS)
 		var affix := AffixData.new()
 		affix.id = "bizarre_" + id
 		affix.display_name = data.display_name
@@ -298,6 +263,9 @@ func _buy_mystery_box(offer: Offer) -> Dictionary:
 		rarity = GameEnums.ItemRarity.UNIQUE
 	elif roll < 0.52:
 		rarity = GameEnums.ItemRarity.RARE
+	# Un único con nombre no se adelanta a la zona en la que empieza a caer.
+	if rarity == GameEnums.ItemRarity.UNIQUE and int(ItemDatabase.unique_template_for(base.id).get("min_tier", 1)) > GameState.progress_tier():
+		rarity = GameEnums.ItemRarity.RARE
 
 	var tree_points: Dictionary = GameState.skill_tree.get_all_tree_points() if GameState.skill_tree != null else {}
 	var preferred_school: int = LootGenerator._dominant_school(tree_points)
@@ -305,7 +273,7 @@ func _buy_mystery_box(offer: Offer) -> Dictionary:
 	inst.base_data = base
 	inst.display_name = base.display_name
 	inst.rarity = rarity
-	inst.item_level = maxi(1, GameState.level)
+	inst.item_level = MerchantStock.gear_level()
 	inst.quantity = 1
 	inst.visual_seed = int(rng.randi() & 0x7FFFFFFF)
 	LootGenerator._apply_affixes(inst, rng, preferred_school)
@@ -408,7 +376,7 @@ func _roll_offers() -> void:
 	offers.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([_seed, _stock_expedition, "bizarre_market_v1"])
-	var lvl: int = maxi(1, GameState.level)
+	var lvl: int = MerchantStock.gear_level()
 	var tree_points: Dictionary = GameState.skill_tree.get_all_tree_points() if GameState.skill_tree != null else {}
 	var preferred_school: int = LootGenerator._dominant_school(tree_points)
 
@@ -432,7 +400,7 @@ func _roll_offers() -> void:
 		offers.append(o1)
 
 	# 2) Caja sorpresa por tipo de ranura (apuesta tipo Diablo 2: ves la base, no la rareza).
-	var normal_pool: Array[ItemData] = ItemDatabase.get_equippable_pool()
+	var normal_pool: Array[ItemData] = ItemDatabase.get_equippable_pool(GameState.progress_tier())
 	var box_base: ItemData = LootGenerator._pick_weighted_item(normal_pool, rng, tree_points)
 	if box_base != null:
 		var o2 := Offer.new()
@@ -480,7 +448,7 @@ func _roll_offers() -> void:
 	o4.title = "Reforja de la Trastienda"
 	o4.tag = "Servicio · Afijos nuevos"
 	o4.price = clampi(80 + (lvl - 1) * 4, 80, 145)
-	o4.condition_text = "Elige un objeto Raro de tu mochila: vuelve a tirar todos sus afijos (3-5) a su nivel actual."
+	o4.condition_text = "Elige un objeto Raro de tu mochila: vuelve a tirar todos sus afijos (3-5) al nivel de la pieza."
 	o4.warning_text = "Sustituye los afijos anteriores por otros nuevos. Un uso por expedición."
 	offers.append(o4)
 
@@ -497,7 +465,7 @@ func _roll_offers() -> void:
 		LootGenerator._apply_affixes(cursed, rng, preferred_school)
 		var drawback: Dictionary = CURSED_DRAWBACKS[rng.randi_range(0, CURSED_DRAWBACKS.size() - 1)]
 		var bad_affix := AffixData.new()
-		bad_affix.id = "bizarre_drawback"
+		bad_affix.id = ItemScaling.DRAWBACK_ID
 		bad_affix.display_name = str(drawback["name"])
 		bad_affix.is_prefix = false
 		bad_affix.school = GameEnums.DamageType.DARK_MAGIC

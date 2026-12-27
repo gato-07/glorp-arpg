@@ -50,6 +50,18 @@ const ACTIVES: Dictionary = {
 	"orc_undying": [30.0, 29.0, 1.40],
 }
 
+## Ajuste entre árboles, medido con tests/tools/tree_bench.gd: los seis quedan a ±12 % en la media
+## de objetivo único (60 %) y grupo (40 %). Multiplica al peso de la tabla de arriba, que solo dice
+## cuánto debe pegar una habilidad por lo que se espera entre lanzamientos. Sin fila = 1.
+const BALANCE: Dictionary = {
+	"cleric_aegis": 2.2, "cleric_hammer": 2.8, "cleric_judgment": 2.8, "cleric_sanctuary": 1.8, "cleric_guard": 3.0, "cleric_chains": 2.0,
+	"mage_bolt": 2.2, "mage_nova": 2.6, "mage_meteor": 3.0, "mage_blizzard": 2.2, "mage_blink": 2.0, "mage_singularity": 3.0,
+	"warlock_lance": 1.3, "warlock_entropy": 1.7, "warlock_agony": 2.4, "warlock_tentacle": 0.75, "warlock_debt": 1.4, "warlock_avatar": 1.2,
+	"eng_tesla": 0.95, "eng_turret": 0.7, "eng_mines": 1.7, "eng_drone": 1.1, "eng_hook": 1.6, "eng_fence": 1.2,
+	"ninja_clones": 0.6, "ninja_shuriken": 0.52, "ninja_rush": 1.1, "ninja_swap": 1.5, "ninja_thousand": 1.8,
+	"orc_whirlwind": 0.31, "orc_warcry": 0.45, "orc_leap": 1.1, "orc_totem": 2.0, "orc_fissure": 0.95, "orc_undying": 2.0,
+}
+
 ## Por mucho que se recorte (Entropía, Eco de Maná), siempre queda esta parte de la espera.
 const MIN_WAIT_SHARE: float = 0.30
 ## Espera de una habilidad que «se recarga» al matar: lista enseguida, pero nunca encadenada sin fin.
@@ -63,7 +75,7 @@ static func apply(node: SkillNodeDefinition) -> void:
 	var row: Array = ACTIVES[node.id]
 	node.cooldown = row[0]
 	node.mana_cost = row[1]
-	node.damage_multiplier = row[2]
+	node.damage_multiplier = float(row[2]) * float(BALANCE.get(node.id, 1.0))
 
 
 static func final_wait(full: float, cut: float, factor: float) -> float:

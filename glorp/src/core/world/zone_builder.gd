@@ -34,16 +34,6 @@ func _init(info: Dictionary, seed_value: int, w: int, h: int, fill: int = WALL) 
 	_taken.resize(w * h)
 
 
-## "Nivel X–Y" para el subtítulo, según el registro: de su nivel mínimo al de la zona siguiente.
-static func level_range(zone_id: String) -> String:
-	var tier: int = ZoneRegistry.tier_of(zone_id)
-	var from: int = int(ZoneRegistry.get_zone(zone_id).get("min_level", 1))
-	for next: Dictionary in ZoneRegistry.ZONES:
-		if int(next["tier"]) == tier + 1:
-			return "Nivel %d–%d" % [from, int(next["min_level"])]
-	return "Nivel %d+" % from
-
-
 # --- Tallado ------------------------------------------------------------------
 
 func inside(x: int, y: int) -> bool:
@@ -62,9 +52,16 @@ func tint(x: int, y: int, val: int) -> void:
 
 
 func rect(r: Rect2i, val: int) -> void:
-	for y: int in range(r.position.y, r.end.y):
-		for x: int in range(r.position.x, r.end.x):
-			put(x, y, val)
+	var w: int = z.width
+	var tiles: PackedInt32Array = z.tiles
+	var y0: int = maxi(EDGE, r.position.y)
+	var y1: int = mini(z.height - EDGE, r.end.y)
+	var x0: int = maxi(EDGE, r.position.x)
+	var x1: int = mini(w - EDGE, r.end.x)
+	for y: int in range(y0, y1):
+		var row: int = y * w
+		for x: int in range(x0, x1):
+			tiles[row + x] = val
 
 
 func tint_rect(r: Rect2i, val: int) -> void:
@@ -85,53 +82,213 @@ func tint_frame(r: Rect2i, val: int, skip: int = 0) -> void:
 
 
 func octagon(c: Vector2i, rx: int, ry: int, cut: int, val: int) -> void:
-	for dy: int in range(-ry, ry + 1):
-		for dx: int in range(-rx, rx + 1):
-			if absi(dx) + absi(dy) <= rx + ry - cut:
-				put(c.x + dx, c.y + dy, val)
+	var w: int = z.width
+	var tiles: PackedInt32Array = z.tiles
+	var lim: int = rx + ry - cut
+	var y0: int = maxi(EDGE, c.y - ry)
+	var y1: int = mini(z.height - EDGE - 1, c.y + ry)
+	var x0: int = maxi(EDGE, c.x - rx)
+	var x1: int = mini(w - EDGE - 1, c.x + rx)
+	for y: int in range(y0, y1 + 1):
+		var ady: int = absi(y - c.y)
+		var row: int = y * w
+		for x: int in range(x0, x1 + 1):
+			if absi(x - c.x) + ady <= lim:
+				tiles[row + x] = val
 
 
 ## Anillo o disco (r0 = 0) entre dos radios, en casillas.
 func ring(c: Vector2i, r0: float, r1: float, val: int, only_walkable: bool = false) -> void:
 	var n: int = ceili(r1)
-	for dy: int in range(-n, n + 1):
-		for dx: int in range(-n, n + 1):
-			var d: float = sqrt(float(dx * dx + dy * dy))
-			if d >= r0 and d <= r1:
+	var r0_sq: float = r0 * r0
+	var r1_sq: float = r1 * r1
+	var w: int = z.width
+	var h: int = z.height
+	var tiles: PackedInt32Array = z.tiles
+	var y0: int = maxi(EDGE, c.y - n)
+	var y1: int = mini(h - EDGE - 1, c.y + n)
+	var x0: int = maxi(EDGE, c.x - n)
+	var x1: int = mini(w - EDGE - 1, c.x + n)
+	for y: int in range(y0, y1 + 1):
+		var dy: int = y - c.y
+		var dy2: float = float(dy * dy)
+		var row: int = y * w
+		for x: int in range(x0, x1 + 1):
+			var dx: int = x - c.x
+			var d2: float = float(dx * dx) + dy2
+			if d2 >= r0_sq and d2 <= r1_sq:
+				var idx: int = row + x
 				if only_walkable:
-					tint(c.x + dx, c.y + dy, val)
+					var cur: int = tiles[idx]
+					if cur == FLOOR or cur == PATH or cur == ACCENT:
+						tiles[idx] = val
 				else:
-					put(c.x + dx, c.y + dy, val)
+					tiles[idx] = val
 
 
-## Claro de contorno irregular.
+## Claro de contorno irregular (evita atan2/sin en interior y exterior lejanos).
 func clearing(c: Vector2i, rx: float, ry: float, val: int = FLOOR, rough: float = 0.13) -> void:
 	var p1: float = rng.randf() * TAU
 	var p2: float = rng.randf() * TAU
 	var p3: float = rng.randf() * TAU
-	for dy: int in range(-ceili(ry * 1.4), ceili(ry * 1.4) + 1):
-		for dx: int in range(-ceili(rx * 1.4), ceili(rx * 1.4) + 1):
-			var u: float = float(dx) / rx
-			var v: float = float(dy) / ry
+	var w: int = z.width
+	var h: int = z.height
+	var tiles: PackedInt32Array = z.tiles
+	var inv_rx: float = 1.0 / rx
+	var inv_ry: float = 1.0 / ry
+	var min_r: float = maxf(0.0, 1.0 - rough * 2.2)
+	var max_r: float = 1.0 + rough * 2.2
+	var min_r2: float = min_r * min_r
+	var max_r2: float = max_r * max_r
+	var ry_i: int = ceili(ry * 1.4)
+	var rx_i: int = ceili(rx * 1.4)
+	var y0: int = maxi(EDGE, c.y - ry_i)
+	var y1: int = mini(h - EDGE - 1, c.y + ry_i)
+	var x0: int = maxi(EDGE, c.x - rx_i)
+	var x1: int = mini(w - EDGE - 1, c.x + rx_i)
+	for y: int in range(y0, y1 + 1):
+		var v: float = float(y - c.y) * inv_ry
+		var v2: float = v * v
+		var row: int = y * w
+		for x: int in range(x0, x1 + 1):
+			var u: float = float(x - c.x) * inv_rx
+			var r2: float = u * u + v2
+			if r2 > max_r2:
+				continue
+			if r2 <= min_r2:
+				tiles[row + x] = val
+				continue
 			var ang: float = atan2(v, u)
 			var limit: float = 1.0 + rough * (sin(ang * 2.0 + p1) + 0.7 * sin(ang * 3.0 + p2) + 0.5 * sin(ang * 5.0 + p3))
-			if u * u + v * v <= limit * limit:
-				put(c.x + dx, c.y + dy, val)
+			if r2 <= limit * limit:
+				tiles[row + x] = val
+
+
+## Campo abierto continuo con bordes orgánicos suaves (precalcula perfiles en O(W+H)).
+func organic_field(margin_x: float, margin_y: float, val: int = FLOOR, amp: float = 3.2) -> void:
+	var px1: float = rng.randf() * TAU
+	var px2: float = rng.randf() * TAU
+	var py1: float = rng.randf() * TAU
+	var py2: float = rng.randf() * TAU
+	var w: int = z.width
+	var h: int = z.height
+	var tiles: PackedInt32Array = z.tiles
+	var top_i: PackedInt32Array = PackedInt32Array()
+	var bot_i: PackedInt32Array = PackedInt32Array()
+	top_i.resize(w)
+	bot_i.resize(w)
+	for x: int in range(EDGE, w - EDGE):
+		var fx: float = float(x)
+		top_i[x] = maxi(EDGE, ceili(margin_y + amp * (0.65 * sin(fx * 0.07 + py1) + 0.35 * sin(fx * 0.15 + py2))))
+		bot_i[x] = mini(h - EDGE - 1, floori(float(h) - margin_y - amp * (0.65 * sin(fx * 0.07 + py2) + 0.35 * sin(fx * 0.14 + py1))))
+	for y: int in range(EDGE, h - EDGE):
+		var fy: float = float(y)
+		var left_i: int = maxi(EDGE, ceili(margin_x + amp * (0.65 * sin(fy * 0.08 + px1) + 0.35 * sin(fy * 0.17 + px2))))
+		var right_i: int = mini(w - EDGE - 1, floori(float(w) - margin_x - amp * (0.65 * sin(fy * 0.08 + px2) + 0.35 * sin(fy * 0.16 + px1))))
+		var row: int = y * w
+		for x: int in range(left_i, right_i + 1):
+			if y >= top_i[x] and y <= bot_i[x]:
+				tiles[row + x] = val
+
+
+## Coloca un obstáculo orgánico (roca, laguna, bosque) solo si respeta la distancia a los puntos clave.
+func obstacle(c: Vector2i, rx: float, ry: float, val: int, avoid: Array[Vector2i], clearance: float, rough: float = 0.13) -> bool:
+	var pad: float = clearance + maxf(rx, ry) * (1.0 + rough * 1.6)
+	var pad_sq: float = pad * pad
+	for a: Vector2i in avoid:
+		if Vector2(c - a).length_squared() < pad_sq:
+			return false
+	clearing(c, rx, ry, val, rough)
+	return true
+
+
+## Recinto de ruinas abiertas: muros rotos con brechas anchas para rodear y cruzar sin atascarse.
+func ruin_compound(c: Vector2i, rx: int, ry: int, gap_half: int = 4) -> void:
+	for s: int in [-1, 1]:
+		# Muros norte y sur con brecha central amplia
+		rect(Rect2i(c.x - rx, c.y + s * ry - (1 if s > 0 else 0), rx - gap_half, 2), WALL)
+		rect(Rect2i(c.x + gap_half + 1, c.y + s * ry - (1 if s > 0 else 0), rx - gap_half, 2), WALL)
+		# Muros oeste y este con brecha central amplia
+		rect(Rect2i(c.x + s * rx - (1 if s > 0 else 0), c.y - ry, 2, ry - gap_half), WALL)
+		rect(Rect2i(c.x + s * rx - (1 if s > 0 else 0), c.y + gap_half + 1, 2, ry - gap_half), WALL)
+	# Interior empedrado suave
+	rect(Rect2i(c.x - rx + 3, c.y - ry + 3, (rx - 3) * 2 + 1, (ry - 3) * 2 + 1), FLOOR)
+
+
+## Camino ancho: abre una franja transitable de radio `clear_half` y pinta la calzada en el centro.
+func wide_trail(a: Vector2i, b: Vector2i, path_half: int, clear_half: int, bend: float = 0.15) -> void:
+	var pts: Array[Vector2i] = curve(a, b, bend)
+	var n: int = pts.size()
+	var step: int = 2 if clear_half >= 3 else 1
+	for i: int in range(0, n, step):
+		brush(pts[i], clear_half, FLOOR, true)
+	if n > 0 and (n - 1) % step != 0:
+		brush(pts[n - 1], clear_half, FLOOR, true)
+	var pstep: int = 2 if path_half >= 2 else 1
+	for i: int in range(0, n, pstep):
+		brush(pts[i], path_half, PATH)
+	if n > 0 and (n - 1) % pstep != 0:
+		brush(pts[n - 1], path_half, PATH)
+
+
+## Franja abierta sin pintar calzada: garantiza paso ancho por campo abierto sin llenar el mapa de caminos.
+func open_lane(a: Vector2i, b: Vector2i, clear_half: int, bend: float = 0.16) -> void:
+	var pts: Array[Vector2i] = curve(a, b, bend)
+	var n: int = pts.size()
+	var step: int = 2 if clear_half >= 3 else 1
+	for i: int in range(0, n, step):
+		brush(pts[i], clear_half, FLOOR, true)
+	if n > 0 and (n - 1) % step != 0:
+		brush(pts[n - 1], clear_half, FLOOR, true)
+
+
+## Elimina motas aisladas de muro o foso para suavizar bordes y reducir rectángulos de colisión.
+func smooth_specks() -> void:
+	var w: int = z.width
+	var h: int = z.height
+	var tiles: PackedInt32Array = z.tiles
+	var flip: PackedInt32Array = PackedInt32Array()
+	for y: int in range(EDGE + 1, h - EDGE - 1):
+		var row: int = y * w
+		for x: int in range(EDGE + 1, w - EDGE - 1):
+			var idx: int = row + x
+			var t: int = tiles[idx]
+			if t == WALL or t == GAP:
+				var walk_n: int = 0
+				var l: int = tiles[idx - 1]
+				var r: int = tiles[idx + 1]
+				var u: int = tiles[idx - w]
+				var d: int = tiles[idx + w]
+				if l == FLOOR or l == PATH or l == ACCENT: walk_n += 1
+				if r == FLOOR or r == PATH or r == ACCENT: walk_n += 1
+				if u == FLOOR or u == PATH or u == ACCENT: walk_n += 1
+				if d == FLOOR or d == PATH or d == ACCENT: walk_n += 1
+				if walk_n >= 3:
+					flip.append(idx)
+	for idx: int in flip:
+		tiles[idx] = FLOOR
 
 
 func brush(c: Vector2i, half: int, val: int, only_solid: bool = false) -> void:
-	for dy: int in range(-half, half + 1):
-		for dx: int in range(-half, half + 1):
-			if half > 1 and absi(dx) + absi(dy) > half * 2 - 1:
+	var w: int = z.width
+	var h: int = z.height
+	var tiles: PackedInt32Array = z.tiles
+	var cut: int = half * 2 - 1
+	var y0: int = maxi(EDGE, c.y - half)
+	var y1: int = mini(h - EDGE - 1, c.y + half)
+	var x0: int = maxi(EDGE, c.x - half)
+	var x1: int = mini(w - EDGE - 1, c.x + half)
+	for y: int in range(y0, y1 + 1):
+		var ady: int = absi(y - c.y)
+		var row: int = y * w
+		for x: int in range(x0, x1 + 1):
+			if half > 1 and absi(x - c.x) + ady > cut:
 				continue
-			var x: int = c.x + dx
-			var y: int = c.y + dy
-			if not inside(x, y):
+			var idx: int = row + x
+			var cur: int = tiles[idx]
+			if cur == ACCENT or (only_solid and (cur == FLOOR or cur == PATH)):
 				continue
-			var cur: int = z.tiles[y * z.width + x]
-			if cur == ACCENT or (only_solid and z.is_walkable(x, y)):
-				continue
-			z.tiles[y * z.width + x] = val
+			tiles[idx] = val
 
 
 ## Camino curvo de a hasta b. `shoulder` añade arcén de tierra irregular a los lados.
@@ -174,17 +331,32 @@ func corridor(points: Array[Vector2i], half: int, val: int = PATH, margin: int =
 
 
 func _fill_solid(r: Rect2i, val: int) -> void:
-	for y: int in range(r.position.y, r.end.y):
-		for x: int in range(r.position.x, r.end.x):
-			if not z.is_walkable(x, y):
-				put(x, y, val)
+	var w: int = z.width
+	var tiles: PackedInt32Array = z.tiles
+	var y0: int = maxi(EDGE, r.position.y)
+	var y1: int = mini(z.height - EDGE, r.end.y)
+	var x0: int = maxi(EDGE, r.position.x)
+	var x1: int = mini(w - EDGE, r.end.x)
+	for y: int in range(y0, y1):
+		var row: int = y * w
+		for x: int in range(x0, x1):
+			var cur: int = tiles[row + x]
+			if cur != FLOOR and cur != PATH and cur != ACCENT:
+				tiles[row + x] = val
 
 
 func _fill_keep_accent(r: Rect2i, val: int) -> void:
-	for y: int in range(r.position.y, r.end.y):
-		for x: int in range(r.position.x, r.end.x):
-			if z.get_tile(x, y) != ACCENT:
-				put(x, y, val)
+	var w: int = z.width
+	var tiles: PackedInt32Array = z.tiles
+	var y0: int = maxi(EDGE, r.position.y)
+	var y1: int = mini(z.height - EDGE, r.end.y)
+	var x0: int = maxi(EDGE, r.position.x)
+	var x1: int = mini(w - EDGE, r.end.x)
+	for y: int in range(y0, y1):
+		var row: int = y * w
+		for x: int in range(x0, x1):
+			if tiles[row + x] != ACCENT:
+				tiles[row + x] = val
 
 
 ## Línea recta de runas sobre lo ya transitable; `every` > 1 deja huecos.
@@ -229,6 +401,26 @@ func waypoint(t: Vector2i) -> void:
 	reserve(t, 1)
 
 
+## Boca de caverna: alcanzable y con sitio delante para llegar andando.
+func cave(tile: Vector2i) -> void:
+	clearing(tile, 4.0, 3.5)
+	z.cave_tile = tile
+	must_reach(tile)
+	reserve(tile, 2)
+
+
+## Emplazamiento de caverna: claro amplio, señalización en el suelo y marco de props sin cerrar el paso.
+func cave_site(tile: Vector2i, frame: Array[String]) -> void:
+	clearing(tile, 6.5, 5.5, FLOOR, 0.10)
+	ring(tile, 0.0, 3.2, PATH, true)
+	cave(tile)
+	runes(tile, [Vector2i(-2, 2), Vector2i(2, 2), Vector2i(-3, 0), Vector2i(3, 0)])
+	prop(tile + Vector2i(0, -3), frame[0])
+	for s: int in [-1, 1]:
+		prop(tile + Vector2i(3 * s, -2), frame[1])
+		prop(tile + Vector2i(4 * s, 2), frame[2])
+
+
 func boss(t: Vector2i, room: Rect2i) -> void:
 	z.boss_spawn = t
 	z.boss_room_rect = room
@@ -265,6 +457,37 @@ func wild_pack(near: Vector2i, pool: Array[String], champion: bool = false) -> v
 	pack(near, types, champion)
 
 
+## Comprueba que la casilla está lejos de todas las llegadas (incluida la boca de caverna) y fuera de la arena del jefe.
+func safe_distance(t: Vector2i, min_tiles: float = 14.5) -> bool:
+	if z.boss_room_rect.has_area() and z.boss_room_rect.grow(1).has_point(t):
+		return false
+	var min_sq: float = min_tiles * min_tiles
+	if z.cave_tile.x >= 0 and Vector2(t - z.cave_tile).length_squared() < min_sq:
+		return false
+	for v: Variant in z.spawns.values():
+		if Vector2(t - (v as Vector2i)).length_squared() < min_sq:
+			return false
+	return true
+
+
+## Coloca un pack garantizando llegada segura y hueco libre.
+func safe_pack(near: Vector2i, types: Array[String], champion: bool = false, min_tiles: float = 14.5) -> bool:
+	var t: Vector2i = nearest_safe(near, min_tiles)
+	if t.x < 0:
+		return false
+	z.enemy_packs.append({"tile": t, "count": types.size(), "champion": champion, "enemy_types": types})
+	must_reach(t)
+	reserve(t, 1)
+	return true
+
+
+func safe_wild_pack(near: Vector2i, pool: Array[String], champion: bool = false, min_tiles: float = 14.5) -> bool:
+	var types: Array[String] = []
+	for _i: int in range(rng.randi_range(3, 4) if champion else rng.randi_range(3, 5)):
+		types.append(pool[rng.randi_range(0, pool.size() - 1)])
+	return safe_pack(near, types, champion, min_tiles)
+
+
 func chest(near: Vector2i) -> void:
 	var t: Vector2i = nearest_open(near)
 	if z.chests.has(t):
@@ -283,6 +506,29 @@ func hazard(near: Vector2i, kind: String) -> void:
 	reserve(t, 2)
 
 
+## Peligro de suelo solo en zona ancha (5x5 pisable alrededor) y lejos de llegadas, jefe y boca.
+func safe_hazard(near: Vector2i, kind: String, min_tiles: float = 14.5) -> bool:
+	var t: Vector2i = near
+	if not safe_distance(t, min_tiles):
+		return false
+	if z.waypoint_tile.x >= 0 and Vector2(t - z.waypoint_tile).length() < 6.0:
+		return false
+	if z.cave_tile.x >= 0 and Vector2(t - z.cave_tile).length() < 6.0:
+		return false
+	for ch: Vector2i in z.chests:
+		if Vector2(t - ch).length() < 4.5:
+			return false
+	for dy: int in range(-2, 3):
+		for dx: int in range(-2, 3):
+			if not z.is_walkable(t.x + dx, t.y + dy):
+				return false
+			if absi(dx) <= 1 and absi(dy) <= 1 and _taken[(t.y + dy) * z.width + t.x + dx] != 0:
+				return false
+	z.hazards.append({"tile": t, "kind": kind, "phase": rng.randf()})
+	reserve(t, 2)
+	return true
+
+
 func nearest_open(t: Vector2i) -> Vector2i:
 	for r: int in range(0, 12):
 		for dy: int in range(-r, r + 1):
@@ -290,6 +536,18 @@ func nearest_open(t: Vector2i) -> Vector2i:
 				if maxi(absi(dx), absi(dy)) == r and z.is_walkable(t.x + dx, t.y + dy) and _taken[(t.y + dy) * z.width + t.x + dx] == 0:
 					return t + Vector2i(dx, dy)
 	return t
+
+
+func nearest_safe(t: Vector2i, min_tiles: float = 14.5) -> Vector2i:
+	for r: int in range(0, 20):
+		for dy: int in range(-r, r + 1):
+			for dx: int in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var c: Vector2i = t + Vector2i(dx, dy)
+				if z.is_walkable(c.x, c.y) and _taken[c.y * z.width + c.x] == 0 and safe_distance(c, min_tiles):
+					return c
+	return Vector2i(-1, -1)
 
 
 # --- Props --------------------------------------------------------------------
@@ -346,9 +604,7 @@ func seal(start: Vector2i, bridge: int = PATH, plug: int = WALL) -> void:
 			continue
 		var p: Vector2i = t
 		while p != start and seen[p.y * z.width + p.x] == 0:
-			for o: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
-				if not z.is_walkable(p.x + o.x, p.y + o.y):
-					put(p.x + o.x, p.y + o.y, bridge)
+			brush(p, 2, bridge, true)
 			var d: Vector2i = start - p
 			if absi(d.x) > absi(d.y):
 				p.x += signi(d.x)

@@ -17,6 +17,13 @@ const ENTRIES: Array[Dictionary] = [
 		"text": "Lo que se llama magia es glorp reaccionando al infundir cualquier objeto. Por eso magia y tecnología se cruzan en todas partes. La garantía no cubre efectos arcanos."},
 	{"id": "world_censorship", "category": "Mundo", "name": "Guerras y Censura", "role": "Expediente incompleto", "sprite": "lore_censorship", "zone": "", "always_discovered": true, "accent": Color("#CF3242"),
 		"text": "Tras el glorp llegaron las guerras y una censura meticulosa. Quién luchó, quién borró los archivos y si aún queda alguien haciéndolo es [CENSURADO]. El contexto se perdió."},
+	# Provisionales: nombres y fichas de las zonas de paso y cavernas, sujetos a revisión cuando se cierre el mundo.
+	{"id": "world_ashfrost_pass", "category": "Mundo", "name": "Paso de la Escarcha Negra", "role": "Zona de paso", "sprite": "prop_ice_ember", "zone": "", "always_discovered": true, "accent": Color("#C49684"),
+		"text": "Desfiladero entre la Forja Cenicienta y el Páramo Cristalino. La ceniza se congela sobre el basalto y algunas brasas siguen encendidas bajo el hielo. Lo vigila un guardián."},
+	{"id": "world_drowned_rails", "category": "Mundo", "name": "Vías Anegadas", "role": "Zona de paso", "sprite": "prop_dead_signal", "zone": "", "always_discovered": true, "accent": Color("#6FC2A8"),
+		"text": "Tramo ferroviario hundido en agua turbia entre la Ciénaga Voltaica y el Osario Mecánico. Quedan traviesas, vagones volcados y semáforos muertos. El agua no se cruza a pie."},
+	{"id": "world_caves", "category": "Mundo", "name": "Cavernas", "role": "Subniveles", "sprite": "cave_mouth_overworld", "zone": "", "always_discovered": true, "accent": Color("#8FB8FF"),
+		"text": "Bocas abiertas en las zonas principales que bajan a galerías oscuras y estrechas. Algunas continúan a una segunda planta. Al fondo suele aguardar un guardián."},
 	{"id": "merchant", "category": "Bastión", "name": "Bibb Tresbolsas", "role": "Mercader", "sprite": "npc_merchant", "zone": "hub",
 		"text": "Vende equipo y consumibles a cambio de Esquirlas. Renueva su género cuando subes de nivel o derrotas a un jefe."},
 	{"id": "trainer", "category": "Bastión", "name": "Orvelia, la Séptima Mano", "role": "Maestra", "sprite": "npc_trainer", "zone": "hub",

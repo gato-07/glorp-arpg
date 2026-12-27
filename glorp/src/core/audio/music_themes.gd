@@ -287,4 +287,224 @@ const THEMES: Dictionary = {
 			{"steps": 16, "chords": [[0, "m"], [8, "M7"], [5, "m7"], [7, "M"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "big", "bass": "main", "melody": "A"},
 		],
 	},
+	# Paso de la Escarcha Negra: forja enfriada por ventisca, menor eolico con rozes frigios y campanas heladas.
+	"ashfrost_pass": {
+		"bpm": 92.0, "root": 45, "scale": [0, 2, 3, 5, 7, 8, 10], "swing": 0.0, "lofi": false, "level": 1.0,
+		"room": 0.36,
+		"pad": {"wave": "saw", "detune": 0.0085, "cut": 650.0, "cut_end": 1350.0, "attack": 0.65, "gain": 0.18, "duck": 0.30},
+		"bass": {"wave": "saw", "cut": 980.0, "cut_end": 220.0, "gain": 0.20},
+		"arp": {"wave": "bell", "cut": 4400.0, "decay": 0.48, "gain": 0.33, "pattern": "x...x.x...x.x...", "order": [0, 2, 1, 3, 2], "octave": 12, "send": 0.58},
+		"lead": {"wave": "tri", "cut": 2400.0, "detune": 0.006, "gain": 0.27, "octave": 12, "send": 0.55, "vibrato": 0.008},
+		"bell_gain": 0.18, "echo_steps": 3, "echo_feedback": 0.48,
+		"drums": {
+			"soft": {"kick": "X.......o.......", "rim": "....x.......x...", "hat": "..o...o...o...o."},
+			"main": {"kick": "X.....x.X.......", "snare": "........X.......", "rim": "....x.......x...", "hat": "x.o.x.o.x.o.x.O."},
+			"big": {"kick": "X...x...X..x..x.", "snare": "....X.......X...", "tom": ".............xx.", "hat": "x.o.O.o.x.o.O.o."},
+		},
+		"bassline": {"sparse": "r-----------5---", "main": "r---r.5-r---7-5."},
+		"melody": {
+			"A": ["x-------x---x---x---------......", "x-----x---x-x-------x-----------"],
+			"B": ["x---x---x-----x-x-------x---x---", "x-----x-x---x-------x-----------"],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "m9"], [0, "m9"], [8, "M7"], [1, "M7"]], "layers": ["pad", "arp", "bell"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m9"], [8, "M7"], [5, "m7"], [7, "sus4"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[3, "M9"], [1, "M7"], [5, "m9"], [7, "7b9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "big", "bass": "main", "melody": "B"},
+			{"steps": 16, "chords": [[0, "m9"], [8, "M7"], [1, "M7"], [0, "5"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+		],
+	},
+	# Vias Anegadas: traqueteo ferroviario hundido, dorico oscuro con ecos acuosos y violin gastado.
+	"drowned_rails": {
+		"bpm": 98.0, "root": 43, "scale": [0, 2, 3, 5, 7, 9, 10], "swing": 0.14, "lofi": false, "level": 1.0,
+		"room": 0.38,
+		"pad": {"wave": "organ", "detune": 0.006, "cut": 920.0, "cut_end": 1520.0, "attack": 0.42, "gain": 0.15, "duck": 0.30},
+		"bass": {"wave": "pluck", "gain": 0.50},
+		"arp": {"wave": "keys", "cut": 2500.0, "decay": 0.30, "gain": 0.35, "pattern": "x..x..x.x..x....", "order": [0, 1, 2, 3, 2], "octave": 12, "send": 0.62},
+		"lead": {"wave": "fiddle", "cut": 2800.0, "detune": 0.005, "gain": 0.25, "octave": 12, "send": 0.52, "vibrato": 0.011},
+		"bell_gain": 0.14, "echo_steps": 3, "echo_feedback": 0.46,
+		"drums": {
+			"soft": {"bodhran": "X.......o.......", "rim": "....x.......x...", "spoon": "..o...o...o...o."},
+			"main": {"bodhran": "X..o..x.X..o....", "rim": "....X.......X...", "spoon": "x.o.x.o.x.o.x.o.", "hat": "......o.......o."},
+			"big": {"bodhran": "X..x..x.X..x..o.", "snare": "....X.......X...", "rim": "..x.......x.....", "spoon": "x.oxx.o.x.oxx.o."},
+		},
+		"bassline": {"sparse": "r-------5-------", "main": "r---r.5-..7-r.5."},
+		"melody": {
+			"A": ["x---x---x-----..x---x-x---------", "x-----x---x-x---x---------......"],
+			"B": ["x-x---x---x-----x---x---x-------", "x-----x-x---x-x-x-----------...."],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "m7"], [0, "m7"], [5, "m7"], [2, "m"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m9"], [5, "m7"], [10, "M7"], [7, "m7"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[3, "M7"], [9, "dim7"], [5, "m7"], [7, "7b9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "big", "bass": "main", "melody": "B"},
+			{"steps": 16, "chords": [[0, "m9"], [5, "m7"], [2, "m"], [0, "5"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+		],
+	},
+	# Caverna (respaldo generico): grave, espaciado, inquietante, con eco largo y gotas de galeria.
+	"cave": {
+		"bpm": 68.0, "root": 38, "scale": [0, 1, 3, 5, 7, 8, 10], "swing": 0.0, "lofi": false, "level": 0.92,
+		"room": 0.54, "cave_ambience": 0.042,
+		"pad": {"wave": "tri", "detune": 0.009, "cut": 780.0, "cut_end": 460.0, "attack": 1.1, "gain": 0.22, "duck": 0.15},
+		"bass": {"wave": "tri", "cut": 520.0, "cut_end": 160.0, "gain": 0.26},
+		"arp": {"wave": "bell", "cut": 3200.0, "decay": 0.65, "gain": 0.26, "pattern": "x.........x.....", "order": [0, 2, 1, 3], "octave": 12, "send": 0.78},
+		"lead": {"wave": "sine", "cut": 2200.0, "detune": 0.005, "gain": 0.24, "octave": 12, "send": 0.75, "vibrato": 0.009},
+		"bell_gain": 0.16, "echo_steps": 6, "echo_feedback": 0.55,
+		"drums": {
+			"soft": {"bodhran": "X...............", "rim": "..........o....."},
+			"main": {"bodhran": "X.........o.....", "rim": "......o.......o."},
+		},
+		"bassline": {"sparse": "r---------------", "main": "r---------..5---"},
+		"melody": {
+			"A": ["x-------........x-----x---------", "....x-------....x---------------"],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "5"], [1, "M7"], [0, "m"]], "layers": ["pad"], "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m"], [8, "M7"], [1, "M7"]], "layers": ["pad", "bass", "arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[5, "m7"], [1, "M7"], [0, "m"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[0, "5"], [8, "M7"], [0, "m"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+		],
+	},
+	# Caverna · Gruta de Esporas: dorico humedo, teclas apagadas y flauta lejana.
+	"cave_overworld": {
+		"bpm": 70.0, "root": 38, "scale": [0, 2, 3, 5, 7, 9, 10], "swing": 0.0, "lofi": false, "level": 0.92,
+		"room": 0.52, "cave_ambience": 0.044,
+		"pad": {"wave": "tri", "detune": 0.0085, "cut": 920.0, "cut_end": 540.0, "attack": 1.0, "gain": 0.21, "duck": 0.15},
+		"bass": {"wave": "tri", "cut": 560.0, "cut_end": 170.0, "gain": 0.25},
+		"arp": {"wave": "keys", "cut": 2400.0, "decay": 0.58, "gain": 0.30, "pattern": "x.....x.....x...", "order": [0, 2, 3, 1], "octave": 12, "send": 0.76},
+		"lead": {"wave": "flute", "cut": 2400.0, "detune": 0.004, "gain": 0.24, "octave": 12, "send": 0.72, "vibrato": 0.008},
+		"bell_gain": 0.14, "echo_steps": 6, "echo_feedback": 0.54,
+		"drums": {
+			"soft": {"bodhran": "X...............", "rim": "........o......."},
+			"main": {"bodhran": "X.........o.....", "rim": "....o.......o..."},
+		},
+		"bassline": {"sparse": "r---------------", "main": "r-------..5-----"},
+		"melody": {
+			"A": ["x---------..x---x-----------....", "....x---x-------x---------------"],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "m9"], [10, "sus2"], [0, "m7"]], "layers": ["pad", "arp"], "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m9"], [3, "M7"], [5, "m7"]], "layers": ["pad", "bass", "arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[5, "m7"], [10, "add9"], [0, "m9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[8, "M7"], [5, "sus2"], [0, "5"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+		],
+	},
+	# Caverna · Galerias de Escoria: frigio profundo, golpes sordos de mina y ecos metalicos.
+	"cave_ashen_foundry": {
+		"bpm": 68.0, "root": 36, "scale": [0, 1, 3, 5, 7, 8, 10], "swing": 0.0, "lofi": false, "level": 0.94,
+		"room": 0.50, "cave_ambience": 0.038,
+		"pad": {"wave": "saw", "detune": 0.010, "cut": 500.0, "cut_end": 320.0, "attack": 0.95, "gain": 0.18, "duck": 0.25},
+		"bass": {"wave": "saw", "cut": 680.0, "cut_end": 160.0, "gain": 0.23},
+		"arp": {"wave": "square", "cut": 1400.0, "decay": 0.24, "gain": 0.25, "pattern": "x.......x...x...", "order": [0, 1, 2, 0], "octave": 12, "send": 0.72},
+		"lead": {"wave": "saw", "cut": 1350.0, "detune": 0.008, "gain": 0.22, "octave": 12, "send": 0.68, "vibrato": 0.007},
+		"bell_gain": 0.16, "echo_steps": 5, "echo_feedback": 0.52,
+		"drums": {
+			"soft": {"tom": "X...............", "rim": "..........o....."},
+			"main": {"kick": "X...............", "tom": "........x.......", "rim": "....o.......o..."},
+		},
+		"bassline": {"sparse": "r---------------", "main": "r-------r---5---"},
+		"melody": {
+			"A": ["x-------....x---x-----------....", "x-----x---------x---------------"],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "5"], [1, "M7"], [0, "5"]], "layers": ["pad"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m"], [1, "M7"], [8, "M7"]], "layers": ["pad", "bass", "arp"], "drums": "soft", "bass": "main"},
+			{"steps": 16, "chords": [[0, "m7"], [1, "M7"], [10, "m7"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[8, "M7"], [1, "M7"], [0, "5"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+		],
+	},
+	# Caverna · Sima Cristalina: cristal hueco, campanas agudas lejanas y reverberacion fria.
+	"cave_crystal_glacier": {
+		"bpm": 66.0, "root": 40, "scale": [0, 2, 3, 6, 7, 9, 11], "swing": 0.0, "lofi": false, "level": 0.92,
+		"room": 0.58, "cave_ambience": 0.040,
+		"pad": {"wave": "tri", "detune": 0.007, "cut": 1350.0, "cut_end": 780.0, "attack": 1.2, "gain": 0.22, "duck": 0.10},
+		"bass": {"wave": "tri", "cut": 500.0, "cut_end": 180.0, "gain": 0.22},
+		"arp": {"wave": "bell", "cut": 4800.0, "decay": 0.72, "gain": 0.28, "pattern": "x.........x.....", "order": [0, 2, 3, 1], "octave": 24, "send": 0.82},
+		"lead": {"wave": "sine", "cut": 3200.0, "detune": 0.004, "gain": 0.26, "octave": 12, "send": 0.78, "vibrato": 0.007},
+		"bell_gain": 0.20, "echo_steps": 6, "echo_feedback": 0.58,
+		"drums": {
+			"soft": {"rim": "............o..."},
+			"main": {"bodhran": "X...............", "rim": "......o.....o..."},
+		},
+		"bassline": {"sparse": "r---------------", "main": "r---------..8---"},
+		"melody": {
+			"A": ["x-----------x---x---------------", "....x-----x-----x---------------"],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "m9"], [0, "m9"], [7, "sus2"]], "layers": ["pad", "arp"], "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m9"], [9, "m7"], [7, "M9"]], "layers": ["pad", "bass", "arp", "bell"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[4, "m7"], [9, "m9"], [0, "m9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[7, "sus2"], [2, "sus2"], [0, "5"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+		],
+	},
+	# Caverna · Sumidero Voltaico: dub subterraneo muy lento, gotas y zumbido electrico sordo.
+	"cave_volt_marsh": {
+		"bpm": 70.0, "root": 39, "scale": [0, 2, 3, 6, 7, 9, 10], "swing": 0.18, "lofi": false, "level": 0.94,
+		"room": 0.54, "cave_ambience": 0.048,
+		"pad": {"wave": "organ", "detune": 0.007, "cut": 680.0, "cut_end": 420.0, "attack": 0.85, "gain": 0.18, "duck": 0.25},
+		"bass": {"wave": "tri", "cut": 620.0, "cut_end": 160.0, "gain": 0.28},
+		"arp": {"wave": "square", "cut": 1900.0, "decay": 0.12, "gain": 0.26, "pattern": "....x.......x...", "order": [2, 0, 3, 1], "octave": 12, "send": 0.82},
+		"lead": {"wave": "tri", "cut": 2100.0, "detune": 0.006, "gain": 0.26, "octave": 12, "send": 0.74, "vibrato": 0.012},
+		"bell_gain": 0.12, "echo_steps": 6, "echo_feedback": 0.58,
+		"drums": {
+			"soft": {"kick": "X...............", "rim": "........o......."},
+			"main": {"kick": "X.........o.....", "rim": "....o.......x..."},
+		},
+		"bassline": {"sparse": "r---------------", "main": "r-----..5-..r---"},
+		"melody": {
+			"A": ["..x-----x-------..x-------------", "x-----x-----....x---------------"],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "m7"], [0, "m7"], [2, "M"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m9"], [3, "M7"], [9, "dim7"]], "layers": ["pad", "bass", "arp"], "drums": "soft", "bass": "main"},
+			{"steps": 16, "chords": [[0, "m9"], [7, "m"], [2, "M"]], "layers": ["pad", "bass", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[9, "dim7"], [2, "M"], [0, "5"]], "layers": ["pad", "arp", "bell"], "drums": "soft", "bass": "sparse"},
+		],
+	},
+	# Caverna · Fosa del Osario: cuerda pulsada seca, tictac lejano en la oscuridad y menor hungaro.
+	"cave_bone_clockwork": {
+		"bpm": 72.0, "root": 42, "scale": [0, 2, 3, 6, 7, 8, 11], "swing": 0.0, "lofi": false, "level": 0.94,
+		"acoustic": true, "room": 0.52, "cave_ambience": 0.036,
+		"pad": {"wave": "reed", "detune": 0.007, "cut": 1050.0, "cut_end": 680.0, "attack": 0.40, "gain": 0.14, "duck": 0.10},
+		"bass": {"wave": "pluck", "gain": 0.50},
+		"arp": {"wave": "bell", "cut": 4600.0, "decay": 0.34, "gain": 0.28, "pattern": "x.......x...x...", "order": [0, 2, 1, 3], "octave": 24, "send": 0.65},
+		"lead": {"wave": "fiddle", "cut": 2400.0, "detune": 0.005, "gain": 0.22, "octave": 12, "send": 0.68, "vibrato": 0.011},
+		"bell_gain": 0.15, "echo_steps": 6, "echo_feedback": 0.45,
+		"drums": {
+			"soft": {"spoon": "x.......o......."},
+			"main": {"bodhran": "X...............", "rim": "........o.......", "spoon": "x...o...x...o..."},
+		},
+		"bassline": {"sparse": "r---------------", "main": "r-------5-------"},
+		"melody": {
+			"A": ["x-------x---x---x---------------", "....x---x-------x---------------"],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "m"], [8, "M7"], [7, "M"]], "layers": ["arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m"], [11, "m"], [8, "M7"]], "layers": ["pad", "bass", "arp"], "drums": "soft", "bass": "main"},
+			{"steps": 16, "chords": [[0, "m"], [8, "M7"], [7, "M7"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[11, "m"], [7, "M"], [0, "5"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+		],
+	},
+	# Caverna · Cripta de la Bobina: organo sepulcral, menor armonico y tañidos lentos.
+	"cave_dungeon_boss": {
+		"bpm": 66.0, "root": 35, "scale": [0, 2, 3, 5, 7, 8, 11], "swing": 0.0, "lofi": false, "level": 0.94,
+		"room": 0.58, "cave_ambience": 0.040,
+		"pad": {"wave": "organ", "detune": 0.005, "cut": 1400.0, "cut_end": 780.0, "attack": 0.65, "gain": 0.21, "duck": 0.20},
+		"bass": {"wave": "square", "cut": 540.0, "cut_end": 160.0, "gain": 0.22},
+		"arp": {"wave": "bell", "cut": 3600.0, "decay": 0.55, "gain": 0.26, "pattern": "x.........x.....", "order": [0, 2, 1, 3], "octave": 12, "send": 0.78},
+		"lead": {"wave": "saw", "cut": 1450.0, "detune": 0.007, "gain": 0.23, "octave": 12, "send": 0.72, "vibrato": 0.010},
+		"bell_gain": 0.22, "echo_steps": 6, "echo_feedback": 0.54,
+		"drums": {
+			"soft": {"tom": "X..............."},
+			"main": {"kick": "X...............", "tom": "..........o.....", "rim": "......o........."},
+		},
+		"bassline": {"sparse": "r---------------", "main": "r---------..7---"},
+		"melody": {
+			"A": ["x---------..x---x---------------", "x-----x---------x-----------...."],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "m"], [8, "M7"], [7, "7b9"]], "layers": ["pad", "bell"], "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "m9"], [5, "m7"], [2, "dim7"]], "layers": ["pad", "bass", "arp"], "drums": "soft", "bass": "main"},
+			{"steps": 16, "chords": [[8, "M7"], [2, "dim7"], [7, "7b9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[5, "m7"], [7, "sus4"], [0, "m"]], "layers": ["pad", "bell"], "drums": "soft", "bass": "sparse"},
+		],
+	},
 }

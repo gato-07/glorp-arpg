@@ -1,6 +1,7 @@
 class_name ItemCatalogExtra
 extends RefCounted
-## Segunda parte del catálogo, en tablas. Los bonos son claves de StatBlock.
+## Segunda parte del catálogo, en tablas. Los bonos son claves de StatBlock. Daño, armadura y bonos son
+## proporciones: ItemScaling los ajusta al presupuesto de su ranura y al nivel de cada pieza.
 
 const ONE: int = GameEnums.WeaponHandedness.ONE_HAND
 const TWO: int = GameEnums.WeaponHandedness.TWO_HAND
@@ -284,6 +285,39 @@ const BIZARRE_EXCLUSIVES: Array[String] = [
 	"bubble_wrap_vest", "barcode_ring", "rubber_duck_relic",
 	"bizarre_warranty_scroll", "bizarre_glorp_cola", "bizarre_tax_bomb",
 ]
+
+## Bonos propios de los exclusivos del Mercado bizarro: proporciones, el tamaño lo pone ItemScaling
+## (un poco por debajo de un único de su nivel).
+const EXCLUSIVE_SPECS: Dictionary = {
+	"stapler_1h": {
+		"text": "Cierra cada impacto con doble grapa reglamentaria.",
+		"bonuses": {"bizarre_tech": 4, "dexterity": 2, "flat_tech_damage": 9.0, "attack_speed_bonus": 0.14, "tech_proc_bonus": 0.12},
+	},
+	"mop_staff_2h": {
+		"text": "Limpia la sala y cobra horas extra al abismo.",
+		"bonuses": {"dark_magic": 5, "vitality": 3, "flat_dark_damage": 11.0, "life_leech_bonus": 0.06, "flat_hp": 35.0},
+	},
+	"remote_offhand": {
+		"text": "Si un botón falla, dale dos golpes contra la palma.",
+		"bonuses": {"intelligence": 5, "bizarre_tech": 3, "flat_mana": 34.0, "cooldown_reduction_bonus": 0.12, "flat_white_damage": 7.0},
+	},
+	"traffic_cone_helm": {
+		"text": "Señaliza una zona de peligro: tú.",
+		"bonuses": {"vitality": 4, "strength": 2, "flat_hp": 45.0, "flat_armor": 18.0, "res_physical": 0.08, "res_tech": 0.08},
+	},
+	"bubble_wrap_vest": {
+		"text": "Amortigua desastres con un chasquido muy digno.",
+		"bonuses": {"vitality": 4, "white_magic": 4, "flat_hp": 48.0, "flat_armor": 16.0, "res_dark": 0.09, "res_physical": 0.07},
+	},
+	"barcode_ring": {
+		"text": "Todo golpe pasa por caja sin esperar turno.",
+		"bonuses": {"dexterity": 5, "crit_chance_bonus": 0.11, "attack_speed_bonus": 0.10, "move_speed_bonus": 12.0},
+	},
+	"rubber_duck_relic": {
+		"text": "Escucha en silencio y juzga con ojos de goma.",
+		"bonuses": {"intelligence": 4, "white_magic": 3, "dark_magic": 3, "bizarre_tech": 3, "cooldown_reduction_bonus": 0.10, "res_dark": 0.08, "res_tech": 0.08},
+	},
+}
 
 # Objetos de encargo de Juan: id, nombre, descripción (quest = true, MATERIAL, pila de 1)
 const QUEST_ITEMS: Array = [

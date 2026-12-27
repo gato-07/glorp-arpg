@@ -20,6 +20,9 @@ const RARITY_PRICE: Dictionary = {
 	GameEnums.ItemRarity.UNIQUE: 120,
 }
 
+## Lo que se encarece una pieza por nivel. Las Esquirlas por zona apenas cambian: no puede ir al
+## ritmo del poder del equipo.
+const PRICE_STEP: float = 0.07
 const SELL_RATIO: float = 0.2
 # Tope de escalado del precio de venta: garantiza que apostar en el dispensador (20 Esquirlas)
 # nunca sea rentable ni a niveles altos.
@@ -187,13 +190,22 @@ func get_buyback() -> Array[BuybackEntry]:
 	return buyback
 
 
+## Nivel del equipo que se vende (tienda, trastienda y dispensador): el de la zona más avanzada que ha
+## pisado el jugador, sin pasar del suyo. Subir de nivel sin avanzar no mejora el género.
+static func gear_level() -> int:
+	var best: int = ZoneRegistry.level_for("overworld", GameState.level)
+	for id: String in GameState.discovered_zones:
+		best = maxi(best, ZoneRegistry.level_for(id, GameState.level))
+	return clampi(best, 1, maxi(1, GameState.level))
+
+
 static func price_for(item: ItemInstance) -> int:
 	if item == null or item.base_data == null:
 		return 0
 	if item.is_consumable():
 		return item.base_data.shop_price if item.base_data.shop_price > 0 else POTION_PRICE
 	var base: float = float(RARITY_PRICE.get(item.rarity, 12))
-	return int(round(base * (1.0 + 0.05 * float(maxi(0, item.item_level - 1)))))
+	return int(round(base * (1.0 + PRICE_STEP * float(maxi(0, item.item_level - 1)))))
 
 
 ## Lo que paga Bibb por una unidad del objeto. 0 = no lo quiere (encargos y Esquirlas).
@@ -372,10 +384,11 @@ func _roll_offers() -> void:
 	for potion_id: String in POTION_IDS:
 		_add_offer(LootGenerator.create_instance(potion_id, GameEnums.ItemRarity.COMMON, 1, 1), true)
 
+	var gear_lvl: int = gear_level()
 	var tree_points: Dictionary = GameState.skill_tree.get_all_tree_points() if GameState.skill_tree != null else {}
 	var invested_trees: Array[String] = _invested_trees(tree_points)
 	var preferred_school: int = LootGenerator._dominant_school(tree_points)
-	var pool: Array[ItemData] = ItemDatabase.get_equippable_pool()
+	var pool: Array[ItemData] = ItemDatabase.get_equippable_pool(GameState.progress_tier())
 
 	var main_weapons: Array[ItemData] = []
 	var offhands: Array[ItemData] = []
@@ -414,10 +427,10 @@ func _roll_offers() -> void:
 		seen[picked.id] = true
 		used_styles[picked.attack_style] = true
 		var rarity: int = _roll_rarity(rng, i)
-		var lvl: int = GameState.level
+		var lvl: int = gear_lvl
 		# La cuarta arma puede tentar con un nivel superior (marcada en rojo con level_block).
 		if i == 3 and rng.randf() < 0.55:
-			lvl = GameState.level + rng.randi_range(1, 2)
+			lvl = gear_lvl + 1
 		var inst: ItemInstance = _make_gear_instance(picked, rarity, lvl, rng, preferred_school)
 		if invested_trees.has(picked.affinity_tree):
 			affinity_hits += 1
@@ -430,7 +443,7 @@ func _roll_offers() -> void:
 	var off_pick: ItemData = LootGenerator._pick_weighted_item(off_pool, rng, tree_points)
 	if off_pick != null:
 		seen[off_pick.id] = true
-		var inst: ItemInstance = _make_gear_instance(off_pick, _roll_rarity(rng, 4), GameState.level, rng, preferred_school)
+		var inst: ItemInstance = _make_gear_instance(off_pick, _roll_rarity(rng, 4), gear_lvl, rng, preferred_school)
 		if invested_trees.has(off_pick.affinity_tree):
 			affinity_hits += 1
 		gear_offers.append(_add_offer(inst, false))
@@ -446,7 +459,7 @@ func _roll_offers() -> void:
 			continue
 		seen[a_pick.id] = true
 		used_armor_slots[a_pick.equip_slot] = true
-		var inst: ItemInstance = _make_gear_instance(a_pick, _roll_rarity(rng, 5 + i), GameState.level, rng, preferred_school)
+		var inst: ItemInstance = _make_gear_instance(a_pick, _roll_rarity(rng, 5 + i), gear_lvl, rng, preferred_school)
 		if invested_trees.has(a_pick.affinity_tree):
 			affinity_hits += 1
 		gear_offers.append(_add_offer(inst, false))
@@ -462,7 +475,7 @@ func _roll_offers() -> void:
 			continue
 		seen[ac_pick.id] = true
 		used_acc_slots[ac_pick.equip_slot] = true
-		var inst: ItemInstance = _make_gear_instance(ac_pick, _roll_rarity(rng, 8 + i), GameState.level, rng, preferred_school)
+		var inst: ItemInstance = _make_gear_instance(ac_pick, _roll_rarity(rng, 8 + i), gear_lvl, rng, preferred_school)
 		if invested_trees.has(ac_pick.affinity_tree):
 			affinity_hits += 1
 		gear_offers.append(_add_offer(inst, false))
@@ -478,7 +491,7 @@ func _roll_offers() -> void:
 				has_unique = true
 		var inst: ItemInstance = null
 		if rarity == GameEnums.ItemRarity.UNIQUE:
-			inst = LootGenerator.generate_item(GameState.level, GameEnums.ItemRarity.UNIQUE, rng, tree_points, GameState.progress_tier())
+			inst = LootGenerator.generate_item(gear_lvl, GameEnums.ItemRarity.UNIQUE, rng, tree_points, GameState.progress_tier())
 		else:
 			var w_pool: Array[ItemData] = pool.filter(func(d: ItemData) -> bool: return not seen.has(d.id))
 			if not invested_trees.is_empty() and affinity_hits == 0:
@@ -490,9 +503,9 @@ func _roll_offers() -> void:
 			var w_pick: ItemData = LootGenerator._pick_weighted_item(w_pool, rng, tree_points)
 			if w_pick != null:
 				seen[w_pick.id] = true
-				var lvl: int = GameState.level
+				var lvl: int = gear_lvl
 				if is_showcase and w_pick.category == GameEnums.ItemCategory.WEAPON and rng.randf() < 0.30:
-					lvl = GameState.level + 1
+					lvl = gear_lvl + 1
 				inst = _make_gear_instance(w_pick, rarity, lvl, rng, preferred_school)
 				if invested_trees.has(w_pick.affinity_tree):
 					affinity_hits += 1

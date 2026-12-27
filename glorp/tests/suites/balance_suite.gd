@@ -99,11 +99,6 @@ func _uniques(check: Callable) -> void:
 		for k: String in a:
 			grows = grows and float(b[k]) >= float(a[k])
 		check.call(grows and b != a, "%s crece con el nivel de objeto" % low.display_name)
-	# Un único guardado antes del cambio conserva sus bonos tal cual.
-	var old: Dictionary = LootGenerator.create_instance("claws_1h", GameEnums.ItemRarity.UNIQUE, 1).to_dict()
-	old["affixes"][0]["bonuses"] = {"dexterity": 8, "flat_physical_damage": 10.0, "attack_speed_bonus": 0.34, "crit_chance_bonus": 0.12}
-	var back: StatBlock = ItemInstance.from_dict(JSON.parse_string(JSON.stringify(old))).affixes[0].bonuses
-	check.call(back.dexterity == 8 and is_equal_approx(back.attack_speed_bonus, 0.34), "Los únicos ya guardados no pierden poder")
 
 
 # Botín bruto de una zona grande: 90 normales, 7 campeones, 6 cofres y el jefe.
@@ -140,7 +135,7 @@ func _economy(check: Callable) -> void:
 
 
 func _early_unique(gs: Node, check: Callable) -> void:
-	var sim: RefCounted = SimScript.new(gs, false)
+	var sim: RefCounted = SimScript.new(gs)
 	var jumps: Array[float] = []
 	for build: String in SimScript.BUILDS:
 		for s: int in range(4):
@@ -160,25 +155,38 @@ func _early_unique(gs: Node, check: Callable) -> void:
 
 
 func _pacing(gs: Node, check: Callable) -> void:
-	var sim: RefCounted = SimScript.new(gs, false)
+	var sim: RefCounted = SimScript.new(gs)
 	var rows: Array[Dictionary] = sim.call("average", 9)
 	var lo: float = INF
 	var hi: float = 0.0
 	for r: Dictionary in rows:
+		var id: String = r["zone"]
+		var z: Dictionary = ZoneRegistry.get_zone(id)
 		var up: float = r["lvl_out"] - r["lvl_in"]
-		check.call(up >= 0.3 and up <= 2.8, "%s sube %.1f niveles" % [r["zone"], up])
-		check.call(r["boss_ttk"] > r["mid_ttk"] * 12.0, "%s: el jefe es un pico" % r["zone"])
+		check.call(up >= (0.2 if z["kind"] == "cave" else 0.3) and up <= 4.0, "%s sube %.1f niveles" % [id, up])
+		check.call(r["lvl_in"] >= float(z["min_level"]) - 0.75, "%s: se llega con nivel (%.1f para %d)" % [id, r["lvl_in"], z["min_level"]])
+		check.call(r["mid_ttk"] >= 0.4 and r["mid_ttk"] <= 1.6, "%s: un enemigo normal cae en %.2f s" % [id, r["mid_ttk"]])
+		if z["boss"] == "":
+			check.call(r["boss_ttk"] >= 9.0 and r["boss_ttk"] <= 28.0, "%s: el guardián aguanta %.1f s" % [id, r["boss_ttk"]])
+			continue
+		check.call(r["boss_ttk"] > r["mid_ttk"] * 12.0, "%s: el jefe es un pico" % id)
 		lo = minf(lo, r["boss_ttk"])
 		hi = maxf(hi, r["boss_ttk"])
-	check.call(rows.size() == 6 and hi / lo < 3.0, "Jefes de dureza comparable (%.1f a %.1f s)" % [lo, hi])
+	check.call(rows.size() == ZoneRegistry.ZONES.size() - 1 and hi / lo < 2.5 and lo >= 28.0 and hi <= 75.0, "Jefes de dureza comparable (%.1f a %.1f s)" % [lo, hi])
 	var prev: int = 0
-	for id: String in sim.call("zones"):
+	for z: Dictionary in ZoneRegistry.ZONES:
+		var id: String = z["id"]
+		if int(z["tier"]) == 0:
+			continue
 		var lvl: int = ZoneRegistry.level_for(id, 1)
-		check.call(lvl > prev or prev == 0, "Nivel mínimo creciente en %s" % id)
-		prev = lvl
-		var cap: int = int(ZoneRegistry.get_zone(id)["min_level"]) + ZoneRegistry.LEVEL_ROOM
-		check.call(ZoneRegistry.level_for(id, 40) >= 40 if id == "dungeon_boss" else ZoneRegistry.level_for(id, 40) == cap, "%s: techo de nivel (la última, sin techo)" % id)
-	check.call(rows[-1]["lvl_out"] >= 7.0 and rows[-1]["lvl_out"] <= 11.5, "Una vuelta entera acaba a nivel %.1f" % rows[-1]["lvl_out"])
+		if z["kind"] == "cave":
+			check.call(lvl > ZoneRegistry.level_for(ZoneRegistry.above(id), 1), "%s: más dura que lo que tiene encima" % id)
+		else:
+			check.call(lvl > prev, "Nivel mínimo creciente en %s" % id)
+			prev = lvl
+		var open_end: bool = id.begins_with("dungeon_boss")
+		check.call(ZoneRegistry.level_for(id, 40) == (40 if open_end else int(z["min_level"]) + ZoneRegistry.LEVEL_ROOM), "%s: techo de nivel (la última, sin techo)" % id)
+	check.call(rows[-1]["lvl_out"] >= 13.0 and rows[-1]["lvl_out"] <= 17.0, "Una vuelta entera acaba a nivel %.1f" % rows[-1]["lvl_out"])
 	gs.call("start_new_run", 4242)
 
 

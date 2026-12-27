@@ -35,7 +35,7 @@ static func lance(ctx: SkillContext) -> bool:
 	var dmg: float = (14.0 + ctx.stats.dark_damage * 1.35 + ctx.phys() * 0.35) * ctx.scale
 	var crit: bool = ctx.roll_crit()
 	dmg *= ctx.stats.crit_multiplier if crit else 1.0
-	var proj: Projectile = ctx.player.spawn_projectile(ctx.origin + ctx.aim * 9.0, ctx.aim, 240.0, dmg, DARK, "proj_void", 0.85, true, crit, maxf(0.10, ctx.stats.life_leech + 0.06))
+	var proj: Projectile = ctx.player.spawn_projectile(ctx.origin + ctx.aim * 9.0, ctx.aim, 240.0, dmg, DARK, "proj_void", 0.85, true, crit, ctx.stats.life_leech + 0.01)
 	var grow: Callable = Callable()
 	if mastered and proj != null:
 		# Maestría: cada enemigo atravesado afila la lanza para el siguiente.
@@ -56,7 +56,7 @@ static func entropy(ctx: SkillContext) -> bool:
 	for i: int in range(mini(6, struck.size())):
 		var at: Vector2 = struck[i].global_position + Vector2(0.0, -8.0)
 		VfxArcane.play(ctx.player, "wisp", at, {"to": ctx.origin - at, "salt": i})
-	ctx.leech(ctx.hit_area(here, ctx.node.range_px, dmg, DARK) * 0.14)
+	ctx.leech(ctx.hit_area(here, ctx.node.range_px, dmg, DARK) * 0.03)
 	if mastered:
 		ctx.cooldown_cut = minf(3.2, 0.8 * float(struck.size()))
 	ctx.shake(3.0)

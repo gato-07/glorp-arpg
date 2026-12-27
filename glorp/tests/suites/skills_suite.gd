@@ -231,15 +231,15 @@ func _test_cleric() -> void:
 		_cast("cleric_sanctuary")
 		await _secs(2.0)
 		var healed: float = (_gs.current_hp - 10.0) / _gs.computed_stats.max_hp
-		_ok(absf(healed - 0.02 * float(r + 1)) < 0.006, "Suelo cura %d%%/s (medido %.3f en 2s)" % [r + 1, healed])
+		_ok(absf(healed - 0.01 * float(r + 2)) < 0.004, "Suelo cura %.1f%%/s (medido %.3f en 2s)" % [0.5 * float(r + 2), healed])
 
 	await _reset({"cleric_martyr": 1})
 	_player.receive_damage(99999.0, PHYS)
-	_ok(is_equal_approx(_gs.current_hp, _gs.computed_stats.max_hp * 0.25), "Mártir deja al 25%")
-	_ok(is_equal_approx(_player._invuln_timer, 1.5) and _player.passives.last_stand_cd > 89.0, "Mártir: 1.5s invulnerable, 90s de recarga")
+	_ok(is_equal_approx(_gs.current_hp, _gs.computed_stats.max_hp * 0.20), "Mártir deja al 20%")
+	_ok(is_equal_approx(_player._invuln_timer, 1.5) and _player.passives.last_stand_cd > 119.0, "Mártir: 1.5s invulnerable, 120s de recarga")
 	await _reset({"cleric_martyr": 2})
 	_player.receive_damage(99999.0, PHYS)
-	_ok(is_equal_approx(_gs.current_hp, _gs.computed_stats.max_hp * 0.40), "Mártir rango 2 deja al 40%")
+	_ok(is_equal_approx(_gs.current_hp, _gs.computed_stats.max_hp * 0.30), "Mártir rango 2 deja al 30%")
 
 	await _reset({"cleric_retribution": 1})
 	var foe: Node2D = _dummy(Vector2(40.0, 0.0))
@@ -335,7 +335,7 @@ func _test_warlock() -> void:
 	_ok(_cast("warlock_entropy"), "Contrato lanza sin maná")
 	await _secs(0.2)
 	_ok(absf(_lost(e) / plain - 1.15) < 0.01, "Contrato: +15%% de daño (%.3f)" % (_lost(e) / plain))
-	_ok(_gs.current_hp < 100.0 and _gs.current_hp >= 69.9, "Contrato cobra 1.5 de Vida por punto")
+	_ok(_gs.current_hp < 100.0 and _gs.current_hp >= 59.4, "Contrato cobra 1.5 de Vida por punto")
 	_gs.current_mana = 0.0
 	_gs.current_hp = 5.0
 	_ok(not _cast("warlock_entropy") and _gs.current_hp >= 5.0, "Contrato nunca mata")
@@ -363,7 +363,7 @@ func _test_engineer() -> void:
 		await _reset({"eng_drone": r})
 		_cast("eng_drone")
 		await _secs(3.1)
-		_ok(is_equal_approx(_gs.current_shield, [6.0, 9.0, 12.0][r - 1]), "el Dron da su escudo a rango %d (%.1f)" % [r, _gs.current_shield])
+		_ok(is_equal_approx(_gs.current_shield, [4.0, 6.0, 8.0][r - 1]), "el Dron da su escudo a rango %d (%.1f)" % [r, _gs.current_shield])
 	_cast("eng_drone")
 	await _steps(2)
 	_ok(_tree.get_nodes_in_group("hornet_drones").size() == 1, "solo un Dron activo")
@@ -468,7 +468,7 @@ func _test_orc() -> void:
 	_cast("orc_totem")
 	await _secs(1.0)
 	var healed: float = (_gs.current_hp - 10.0) / _gs.computed_stats.max_hp
-	_ok(absf(healed - 0.02) < 0.004, "el Tótem cura 2%%/s (%.3f)" % healed)
+	_ok(absf(healed - 0.01) < 0.002, "el Tótem cura 1%%/s (%.3f)" % healed)
 	e.take_damage(100.0, PHYS)
 	_ok(absf(_lost(e) - 115.0) < 0.5, "el Tótem da +15% de daño")
 	_player.global_position = _base + Vector2(-140.0, 0.0)
@@ -483,13 +483,13 @@ func _test_orc() -> void:
 	_ok(not e.status.has_dot("bleed"), "sin crítico no hay hemorragia")
 	e.take_damage(100.0, PHYS, true)
 	await _secs(4.5)
-	_ok(absf(_lost(e) - 280.0) < 2.0, "la hemorragia hace el 80%% (%.1f)" % (_lost(e) - 200.0))
+	_ok(absf(_lost(e) - 320.0) < 2.0, "la hemorragia hace el 120%% (%.1f)" % (_lost(e) - 200.0))
 
 	await _reset({"orc_frenzy": 3})
 	for i: int in range(7):
 		_dummy(Vector2(40.0, 0.0), 1.0).take_damage(10.0, PHYS)
 	_ok(_player.passives.frenzy_stacks == 5, "Festín acumula hasta 5")
-	_ok(is_equal_approx(_player.passives.attack_speed_mult(), 1.4) and is_equal_approx(_player.passives.move_speed_mult(), 1.2), "Festín: +8% ataque y +4% movimiento por carga")
+	_ok(is_equal_approx(_player.passives.attack_speed_mult(), 1.3) and is_equal_approx(_player.passives.move_speed_mult(), 1.1), "Festín: +6% ataque y +2% movimiento por carga")
 	await _secs(5.2)
 	_ok(_player.passives.frenzy_stacks == 0, "Festín caduca a los 5s")
 

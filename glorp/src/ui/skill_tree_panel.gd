@@ -44,6 +44,16 @@ var _slot_icons: Array[TextureRect] = []
 var _slot_hint: Label
 var _drop_hover: int = -1
 
+# Reinicio de habilidades y confirmación dentro del propio panel
+var _respec_btn: Button
+var _respec_status_lbl: Label
+var _confirm_scrim: ColorRect
+var _confirm_body: Label
+var _confirm_cost: Label
+var _confirm_yes_btn: Button
+var _confirm_no_btn: Button
+var _respec_poll: float = 0.0
+
 
 class _SkillGraphCanvas:
 	extends Control
@@ -116,6 +126,7 @@ func _ready() -> void:
 
 	_build_ui()
 	_connect_signals()
+	visibility_changed.connect(_on_visibility_changed)
 	refresh()
 
 
@@ -124,6 +135,10 @@ func _exit_tree() -> void:
 		EventBus.skill_tree_changed.disconnect(refresh)
 	if EventBus.skill_slots_changed.is_connected(refresh):
 		EventBus.skill_slots_changed.disconnect(refresh)
+	if EventBus.shards_changed.is_connected(_on_shards_changed):
+		EventBus.shards_changed.disconnect(_on_shards_changed)
+	if EventBus.player_level_changed.is_connected(_on_level_changed):
+		EventBus.player_level_changed.disconnect(_on_level_changed)
 
 
 func _process(delta: float) -> void:
@@ -133,6 +148,17 @@ func _process(delta: float) -> void:
 	if _graph_canvas != null:
 		_graph_canvas.anim_time = _anim_time
 		_graph_canvas.queue_redraw()
+	_respec_poll -= delta
+	if _respec_poll <= 0.0:
+		_respec_poll = 0.25
+		_refresh_respec_state()
+
+
+func _input(event: InputEvent) -> void:
+	if visible and _confirm_scrim != null and _confirm_scrim.visible and event.is_action_pressed("pause"):
+		SoundManager.play_sfx("ui_click")
+		_hide_respec_confirm()
+		get_viewport().set_input_as_handled()
 
 
 func _connect_signals() -> void:
@@ -140,6 +166,28 @@ func _connect_signals() -> void:
 		EventBus.skill_tree_changed.connect(refresh)
 	if not EventBus.skill_slots_changed.is_connected(refresh):
 		EventBus.skill_slots_changed.connect(refresh)
+	if not EventBus.shards_changed.is_connected(_on_shards_changed):
+		EventBus.shards_changed.connect(_on_shards_changed)
+	if not EventBus.player_level_changed.is_connected(_on_level_changed):
+		EventBus.player_level_changed.connect(_on_level_changed)
+
+
+func _on_shards_changed(_shards: int) -> void:
+	if visible:
+		_refresh_respec_state()
+
+
+func _on_level_changed(_lvl: int, _xp: int, _next: int, _pts: int) -> void:
+	if visible:
+		_refresh_respec_state()
+
+
+func _on_visibility_changed() -> void:
+	if not visible:
+		_hide_respec_confirm()
+	else:
+		_respec_poll = 0.0
+		_refresh_respec_state()
 
 
 func _build_ui() -> void:
@@ -315,11 +363,12 @@ func _build_ui() -> void:
 	dvbox.add_child(_invest_btn)
 
 	_build_equip_bar(root)
+	_build_respec_confirm()
 
 
 func _build_equip_bar(root: VBoxContainer) -> void:
 	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 5)
+	bar.add_theme_constant_override("separation", 4)
 	root.add_child(bar)
 
 	_points_badge_panel = PanelContainer.new()
@@ -330,7 +379,7 @@ func _build_equip_bar(root: VBoxContainer) -> void:
 	_points_badge_panel.add_child(_points_label)
 
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(18.0, 0.0)
+	gap.custom_minimum_size = Vector2(6.0, 0.0)
 	bar.add_child(gap)
 
 	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
@@ -369,10 +418,108 @@ func _build_equip_bar(root: VBoxContainer) -> void:
 	_slot_hint = Label.new()
 	_slot_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_slot_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_slot_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_slot_hint.add_theme_font_size_override("font_size", 8)
+	_slot_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_slot_hint.clip_text = true
+	_slot_hint.add_theme_font_size_override("font_size", 7)
 	_slot_hint.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
 	bar.add_child(_slot_hint)
+
+	var respec_col := VBoxContainer.new()
+	respec_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	respec_col.add_theme_constant_override("separation", 1)
+	bar.add_child(respec_col)
+
+	_respec_btn = Button.new()
+	_respec_btn.name = "RespecSkillsButton"
+	_respec_btn.text = "Reiniciar"
+	_respec_btn.custom_minimum_size = Vector2(124.0, 18.0)
+	_respec_btn.add_theme_font_size_override("font_size", 8)
+	UiTheme.style_button(_respec_btn, UiTheme.TESLA_CYAN, false, 6, 1)
+	_respec_btn.pressed.connect(_on_respec_pressed)
+	respec_col.add_child(_respec_btn)
+
+	_respec_status_lbl = Label.new()
+	_respec_status_lbl.custom_minimum_size = Vector2(124.0, 9.0)
+	_respec_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_respec_status_lbl.clip_text = true
+	_respec_status_lbl.add_theme_font_size_override("font_size", 7)
+	_respec_status_lbl.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
+	respec_col.add_child(_respec_status_lbl)
+
+
+func _build_respec_confirm() -> void:
+	_confirm_scrim = ColorRect.new()
+	_confirm_scrim.name = "RespecConfirmOverlay"
+	_confirm_scrim.visible = false
+	_confirm_scrim.z_index = 1
+	_confirm_scrim.color = Color(0.015, 0.018, 0.032, 0.78)
+	_confirm_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_confirm_scrim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_confirm_scrim.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(292.0, 0.0)
+	card.add_theme_stylebox_override(
+		"panel",
+		UiTheme.make_ornate_panel(UiTheme.TESLA_CYAN, Color(0.052, 0.062, 0.098, 0.99), 12, 9)
+	)
+	center.add_child(card)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	card.add_child(vbox)
+
+	var heading := Label.new()
+	heading.text = "Reiniciar habilidades"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 11)
+	heading.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT)
+	vbox.add_child(heading)
+
+	vbox.add_child(UiTheme.make_divider(Color(0.26, 0.96, 0.90, 0.40)))
+
+	_confirm_body = Label.new()
+	_confirm_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_confirm_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_confirm_body.custom_minimum_size = Vector2(260.0, 0.0)
+	_confirm_body.add_theme_font_size_override("font_size", 8)
+	_confirm_body.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
+	vbox.add_child(_confirm_body)
+
+	_confirm_cost = Label.new()
+	_confirm_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_confirm_cost.add_theme_font_size_override("font_size", 9)
+	_confirm_cost.add_theme_color_override("font_color", UiTheme.TESLA_CYAN)
+	vbox.add_child(_confirm_cost)
+
+	var btns := HBoxContainer.new()
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	btns.add_theme_constant_override("separation", 8)
+	vbox.add_child(btns)
+
+	_confirm_yes_btn = Button.new()
+	_confirm_yes_btn.name = "RespecSkillsConfirmButton"
+	_confirm_yes_btn.text = "Confirmar"
+	_confirm_yes_btn.custom_minimum_size = Vector2(92.0, 21.0)
+	_confirm_yes_btn.add_theme_font_size_override("font_size", 9)
+	UiTheme.style_button(_confirm_yes_btn, UiTheme.TESLA_CYAN, true, 6, 2)
+	_confirm_yes_btn.pressed.connect(_on_confirm_respec_pressed)
+	btns.add_child(_confirm_yes_btn)
+
+	_confirm_no_btn = Button.new()
+	_confirm_no_btn.name = "RespecSkillsCancelButton"
+	_confirm_no_btn.text = "Cancelar"
+	_confirm_no_btn.custom_minimum_size = Vector2(82.0, 21.0)
+	_confirm_no_btn.add_theme_font_size_override("font_size", 9)
+	UiTheme.style_button(_confirm_no_btn, UiTheme.BRASS_BORDER, false, 6, 2)
+	_confirm_no_btn.pressed.connect(func() -> void:
+		SoundManager.play_sfx("ui_click")
+		_hide_respec_confirm()
+	)
+	btns.add_child(_confirm_no_btn)
 
 
 static func _make_icon() -> TextureRect:
@@ -475,7 +622,7 @@ func _refresh_slots() -> void:
 		var bright: bool = _drop_hover == i or (node != null and id == _selected_node_id)
 		_slot_cells[i].add_theme_stylebox_override("panel", _flat_box(border, Color(0.05, 0.058, 0.09, 0.98), 2 if bright else 1, 2))
 		_slot_icons[i].texture = PixelArtFactory.get_skill_icon(node.icon_id) if node != null else null
-	_slot_hint.text = "Clic en un hueco para colocar la elegida\nClic derecho para quitar" if can_place else "Arrastra aquí tus habilidades\nClic derecho para quitar"
+	_slot_hint.text = "Clic en un hueco para colocarla\nClic derecho para quitar" if can_place else "Arrastra aquí tus habilidades\nClic derecho para quitar"
 
 
 func _set_hover(id: String) -> void:
@@ -519,6 +666,83 @@ func refresh() -> void:
 	_rebuild_graph()
 	_refresh_detail_card()
 	_refresh_slots()
+	_refresh_respec_state()
+
+
+func _refresh_respec_state() -> void:
+	if _respec_btn == null:
+		return
+	var info: Dictionary = GameState.can_respec_skills()
+	var ok: bool = bool(info["ok"])
+	var spent: int = int(info["spent"])
+	var cost: int = int(info["cost"])
+	var reason: String = str(info["reason"])
+	if spent <= 0:
+		_respec_btn.text = "Reiniciar"
+		_respec_status_lbl.text = "Sin puntos gastados"
+		_respec_status_lbl.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
+	else:
+		_respec_btn.text = "Reiniciar · Gratis" if cost == 0 else "Reiniciar · %d Esq." % cost
+		if not ok:
+			var short_reason: String = reason
+			if reason.begins_with("Bloqueado:"):
+				short_reason = "Enemigos cerca"
+			elif reason.contains("jefe"):
+				short_reason = "En combate (jefe)"
+			elif reason.contains("combate") or reason.contains("caído"):
+				short_reason = "En combate"
+			_respec_status_lbl.text = short_reason
+			_respec_status_lbl.add_theme_color_override("font_color", Color("#FF94A0"))
+		elif cost == 0:
+			_respec_status_lbl.text = "1.er reinicio gratis"
+			_respec_status_lbl.add_theme_color_override("font_color", UiTheme.AETHER_GOLD)
+		else:
+			_respec_status_lbl.text = "Tienes %d Esq." % GameState.shards
+			_respec_status_lbl.add_theme_color_override("font_color", Color("#9BE8C8"))
+	_respec_btn.disabled = not ok
+	_respec_btn.tooltip_text = reason if not ok else ("Recupera %d %s" % [spent, "punto" if spent == 1 else "puntos"])
+	if _confirm_scrim != null and _confirm_scrim.visible and not ok:
+		_hide_respec_confirm()
+
+
+func _on_respec_pressed() -> void:
+	var info: Dictionary = GameState.can_respec_skills()
+	if not bool(info["ok"]):
+		SoundManager.play_sfx("shop_deny")
+		EventBus.toast_message.emit(str(info["reason"]), Color("#FF8A94"))
+		_refresh_respec_state()
+		return
+	SoundManager.play_sfx("ui_click")
+	var spent: int = int(info["spent"])
+	var cost: int = int(info["cost"])
+	var pts_txt: String = "1 punto de habilidad" if spent == 1 else "%d puntos de habilidad" % spent
+	_confirm_body.text = "Recuperarás %s.\nSe vaciarán las ranuras activas y efectos en curso." % pts_txt
+	if cost == 0:
+		_confirm_cost.text = "Coste: Gratis (primer reinicio hasta nv. %d)" % GameState.RESPEC_FREE_MAX_LEVEL
+		_confirm_cost.add_theme_color_override("font_color", Color("#7CFF9E"))
+	else:
+		_confirm_cost.text = "Coste: %d Esquirlas (tienes %d)" % [cost, GameState.shards]
+		_confirm_cost.add_theme_color_override("font_color", UiTheme.TESLA_CYAN)
+	_confirm_scrim.visible = true
+
+
+func _hide_respec_confirm() -> void:
+	if _confirm_scrim != null:
+		_confirm_scrim.visible = false
+
+
+func _on_confirm_respec_pressed() -> void:
+	var res: Dictionary = GameState.respec_skills()
+	_hide_respec_confirm()
+	if bool(res["ok"]):
+		SoundManager.play_sfx("emerald_chime")
+		var refunded: int = int(res["refunded"])
+		var msg: String = "Habilidades reiniciadas (+%d %s)" % [refunded, "punto" if refunded == 1 else "puntos"]
+		EventBus.toast_message.emit(msg, UiTheme.TESLA_CYAN)
+	else:
+		SoundManager.play_sfx("shop_deny")
+		EventBus.toast_message.emit(str(res["reason"]), Color("#FF8A94"))
+	refresh()
 
 
 static func _flat_box(border: Color, bg: Color, width: int, radius: int) -> StyleBoxFlat:

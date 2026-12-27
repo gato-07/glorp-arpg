@@ -17,7 +17,7 @@ enum State { OFFLINE, CONNECTING, CLIENT, HOST }
 const MAX_PLAYERS: int = 4
 const DEFAULT_PORT: int = 24847
 ## Sube al cambiar cualquier mensaje: dos versiones distintas no pueden jugar juntas.
-const PROTOCOL: int = 3
+const PROTOCOL: int = 4
 const ROOM_NAME_MAX: int = 24
 ## Si el puerto está ocupado (dos copias en el mismo equipo) se prueban los siguientes.
 const PORT_TRIES: int = 5

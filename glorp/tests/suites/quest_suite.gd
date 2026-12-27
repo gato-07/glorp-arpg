@@ -35,7 +35,7 @@ func _test_catalog_and_items() -> void:
 	for q: Dictionary in main:
 		bosses_seen[str(q["boss_type"])] = true
 		var shards: int = int(q["shards"])
-		_check.call(shards >= 60 and shards <= 120 and shards >= prev_shards, "Esquirlas en rango y crecientes: %s (%d)" % [q["id"], shards])
+		_check.call(shards >= 30 and shards <= 100 and shards >= prev_shards, "Esquirlas en rango y crecientes: %s (%d)" % [q["id"], shards])
 		prev_shards = shards
 		var xp_pct: float = float(q["xp_pct"])
 		_check.call(xp_pct >= 0.10 and xp_pct <= 0.15, "XP en 10-15%%: %s (%.2f)" % [q["id"], xp_pct])
@@ -142,9 +142,9 @@ func _test_full_chain_and_repeatables() -> void:
 		var xp_before: int = _gs.xp
 		var choices: Array[ItemInstance] = ql.get_reward_choices()
 		if bool(q["reward_choice"]):
-			_check.call(choices.size() == 3, "Cadena: %s ofrece 3 raros" % qid)
+			_check.call(choices.size() == 3, "Cadena: %s ofrece 3 objetos" % qid)
 			for ci: ItemInstance in choices:
-				_check.call(ci.rarity == GameEnums.ItemRarity.RARE and ci.item_level == _gs.level, "Cadena: premio raro al nivel del jugador")
+				_check.call(ci.rarity == QuestCatalog.reward_rarity(q) and ci.item_level == ZoneRegistry.level_for(str(q["zone_id"]), _gs.level), "Cadena: premio de %s con la rareza y el nivel de su zona" % qid)
 
 		var res: Dictionary = ql.turn_in(1 if choices.size() >= 2 else 0)
 		_check.call(bool(res["ok"]), "Cadena: entrega %s" % qid)
@@ -207,7 +207,7 @@ func _test_atomic_turn_in_full_inventory() -> void:
 	_check.call(bool(ok_res["ok"]) and ql.main_completed_count() == 1 and not ql.has_item("quest_sandwich"), "Entrega con el inventario lleno")
 	_check.call(_gs.inventory.get_item(Inventory.CAPACITY - 1) == ok_res["item"] and _gs.inventory.get_item(0) != null, "El premio ocupa el hueco y no pisa nada")
 	var reward_item: ItemInstance = ok_res["item"] as ItemInstance
-	_check.call(reward_item != null and reward_item.rarity == GameEnums.ItemRarity.RARE, "Entrega el objeto raro elegido")
+	_check.call(reward_item != null and reward_item.rarity == GameEnums.ItemRarity.MAGIC and reward_item.affixes.size() == 2, "Entrega el objeto mágico elegido")
 
 
 func _test_save_load_tolerance() -> void:

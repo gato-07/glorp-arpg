@@ -69,22 +69,22 @@ func _wealth() -> Dictionary:
 
 func _test_host_guest() -> bool:
 	var before: Dictionary = await _wealth()
-	# Lejos de todo lo demás, para que la E sea del compañero
 	var here: Vector2 = _probe.world().get_player().global_position
 	await _ask(_caro, "put", [here + Vector2(0.0, 160.0)])
 	await _ask(_beto, "put", [here + Vector2(20.0, 0.0)])
-	_check.call(await _sees(1, func(v: Dictionary) -> bool: return v["prompt"] == _beto), "Junto a un compañero aparece «[E] Comerciar»")
-	# El aviso sale en cuanto entra en alcance: hay que dejar que llegue a su sitio
 	_check.call(await _sees(1, func(_v: Dictionary) -> bool: return Net.remote(_caro).global_position.distance_to(here) > 120.0), "La otra invitada ya no está al lado")
 	_check.call(await _sees(1, func(_v: Dictionary) -> bool: return absf(Net.remote(_beto).global_position.distance_to(here) - 20.0) < 4.0), "Se le ve donde está")
-	var blocker := Node2D.new()
-	blocker.add_to_group("interactables")
-	_probe.world().add_actor(blocker)
-	blocker.global_position = here + Vector2(8.0, 0.0)
-	_check.call(not Net.trade.use_prompt(), "La E sigue siendo de lo que esté más cerca")
-	blocker.free()
-	_check.call(Net.trade.use_prompt(), "La E lo propone")
+	_check.call(not Net.trade.has_method("use_prompt") and not Net.remote(_beto).has_method("show_prompt"), "Comerciar ya no ofrece ni atiende la tecla E")
+	_probe.world().get_player().call("_try_interact")
+	await _tree.process_frame
+	await _tree.process_frame
+	_check.call(int((await _view(_beto))["asker"]) == 0 and not Net.trade.party.is_busy(), "Pulsar E junto a un compañero no inicia comercio")
+	_probe.trade_do("ask", _beto)
 	_check.call(await _sees(_beto, func(v: Dictionary) -> bool: return v["asker"] == 1 and v["notice"] and not v["window"]), "Al otro le sale el aviso, sin ventana")
+	await _ask(_beto, "trade_do", ["interact"])
+	await _tree.process_frame
+	await _tree.process_frame
+	_check.call(await _sees(_beto, func(v: Dictionary) -> bool: return v["asker"] == 1 and v["notice"] and not v["window"]), "Pulsar E tampoco acepta el aviso de comercio")
 	await _ask(_beto, "trade_do", ["answer", true])
 	var open: bool = await _sees(_beto, func(v: Dictionary) -> bool: return v["window"] and v["partner"] == 1) and await _sees(1, func(v: Dictionary) -> bool: return v["window"] and v["partner"] == _beto)
 	_check.call(open, "Se abre la ventana en los dos")

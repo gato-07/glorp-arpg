@@ -6,16 +6,23 @@ extends BossBrain
 func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 	match pattern:
 		"prism":
-			for i: int in range(5):
-				boss._queued_actions.append({
-					"delay": float(i) * 0.12, "kind": "aimed_proj", "speed": 158.0 if boss._phase2 else 142.0,
-					"damage": 12.0 + level() * 2.4, "dmg_type": GameEnums.DamageType.WHITE_MAGIC, "sprite": "proj_ice",
-				})
+			_volley(7 if boss._phase2 else 5, 0.0)
 		"star":
-			for wave: int in range(2):
-				ring_of(6, dir.angle() + PI / 6.0 * float(wave), 122.0 if boss._phase2 else 108.0, 12.0 + level() * 2.2, GameEnums.DamageType.WHITE_MAGIC, "proj_ice", float(wave) * 0.28)
+			# Mientras la estrella se abre, una losa de hielo te saca del sitio
+			boss._add_hazard(player_pos, 32.0, 0.95, hit(2.4), GameEnums.DamageType.WHITE_MAGIC, Color("#7CE8FF"))
+			for wave: int in range(3 if boss._phase2 else 2):
+				ring_of(8, dir.angle() + PI / 8.0 * float(wave), 126.0 if boss._phase2 else 112.0, hit(1.0), GameEnums.DamageType.WHITE_MAGIC, "proj_ice", float(wave) * 0.28)
 		"blink":
 			_blink(player_pos)
+			_volley(4 if boss._phase2 else 2, 0.60)
+
+
+func _volley(count: int, wait: float) -> void:
+	for i: int in range(count):
+		boss._queued_actions.append({
+			"delay": wait + float(i) * 0.14, "kind": "aimed_proj", "speed": 164.0 if boss._phase2 else 148.0,
+			"damage": hit(1.0), "dmg_type": GameEnums.DamageType.WHITE_MAGIC, "sprite": "proj_ice",
+		})
 
 
 func _blink(player_pos: Vector2) -> void:
@@ -34,7 +41,7 @@ func _blink(player_pos: Vector2) -> void:
 	boss.sfx("frost", -8.0)
 	for i: int in range(3):
 		var off: Vector2 = Vector2.ZERO if i == 0 else Vector2.from_angle(TAU / 3.0 * float(i) + randf_range(-0.3, 0.3)) * 42.0
-		boss._add_hazard(player_pos + off, 28.0, 0.92, 22.0 + level() * 2.5, GameEnums.DamageType.WHITE_MAGIC, Color("#7CE8FF"))
+		boss._add_hazard(player_pos + off, 28.0, 0.92, hit(2.4), GameEnums.DamageType.WHITE_MAGIC, Color("#7CE8FF"))
 
 
 func on_blast(_blown: Array[Dictionary]) -> void:

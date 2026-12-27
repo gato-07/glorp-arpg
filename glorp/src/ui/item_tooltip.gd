@@ -194,27 +194,55 @@ const _COMPARED: Array[Array] = [
 ]
 
 
+## Lo que cambia de verdad en la ficha del personaje al ponérselo, ya con sus atributos y todos los
+## bonos: [texto, delta] del daño de arma por segundo y por golpe. Vacío si no se puede calcular.
+static func real_change(item: ItemInstance, rivals: Array[ItemInstance]) -> Array[Array]:
+	var out: Array[Array] = []
+	var now: Equipment = GameState.equipment
+	if now == null or not item.is_equippable():
+		return out
+	var then := Equipment.new()
+	then.slots = now.slots.duplicate()
+	var slot: int = now.get_default_slot_for(item)
+	for s: int in then.slots:
+		if then.slots[s] != null and rivals.has(then.slots[s]):
+			then.slots[s] = null
+	then.slots[slot] = item
+	var a: ComputedStats = _sheet(now)
+	var b: ComputedStats = _sheet(then)
+	_push_delta(out, "DPS real", (b.min_damage + b.max_damage) * 0.5 * b.attack_speed - (a.min_damage + a.max_damage) * 0.5 * a.attack_speed, "", 0)
+	_push_delta(out, "Daño por golpe", (b.min_damage + b.max_damage - a.min_damage - a.max_damage) * 0.5, "", 0)
+	return out
+
+
+static func _sheet(eq: Equipment) -> ComputedStats:
+	var passive: StatBlock = GameState.skill_tree.get_total_passive_bonuses() if GameState.skill_tree != null else StatBlock.new()
+	passive.add_inplace(GameState.buffs.get_total())
+	return StatCalculator.compute(GameState.level, GameState.allocated_attrs, passive, eq.get_total_stat_bonuses(), eq.get_weapon_summary())
+
+
 ## Diferencias [texto, delta] de llevar item en vez de rivals.
 static func compare(item: ItemInstance, rivals: Array[ItemInstance]) -> Array[Array]:
 	var out: Array[Array] = []
 	var mine: StatBlock = item.get_total_bonuses()
 	var theirs := StatBlock.new()
 	var d: ItemData = item.base_data
-	var dmg: float = (d.base_min_damage + d.base_max_damage) * 0.5
-	var armor: float = d.base_armor + mine.flat_armor
+	var hit: Vector2 = item.damage_range()
+	var dmg: float = (hit.x + hit.y) * 0.5
+	var armor: float = item.armor() + mine.flat_armor
 	var speed: float = mine.attack_speed_bonus + (d.base_attack_speed if d.base_max_damage > 0.0 else 0.0)
 	var rival_armed: bool = false
 	for r: ItemInstance in rivals:
 		theirs.add_inplace(r.get_total_bonuses())
 		var hits: bool = r.base_data.base_max_damage > 0.0
-		dmg -= (r.base_data.base_min_damage + r.base_data.base_max_damage) * 0.5
-		armor -= r.base_data.base_armor
+		dmg -= (r.damage_range().x + r.damage_range().y) * 0.5
+		armor -= r.armor()
 		if hits and not rival_armed:
 			rival_armed = true
 			speed -= r.base_data.base_attack_speed
 	armor -= theirs.flat_armor
 	speed -= theirs.attack_speed_bonus
-	_push_delta(out, "Daño medio", dmg, "")
+	_push_delta(out, "Daño del arma", dmg, "")
 	_push_delta(out, "Armadura", armor, "")
 	# La velocidad base solo es comparable entre dos armas
 	if (d.base_max_damage > 0.0) == rival_armed:
@@ -244,7 +272,7 @@ func _fill_comparison(item: ItemInstance) -> void:
 	_add_line(_compare_box, "Si cambias", UiTheme.TEXT_MUTED)
 	for r: ItemInstance in rivals:
 		_add_line(_compare_box, r.display_name, GameEnums.rarity_color(r.rarity), 104.0)
-	var rows: Array[Array] = compare(item, rivals)
+	var rows: Array[Array] = real_change(item, rivals) + compare(item, rivals)
 	if rows.is_empty():
 		_add_line(_compare_box, "Sin diferencias", UiTheme.TEXT_MUTED)
 	for row: Array in rows:
@@ -310,6 +338,8 @@ func _pick_line_color(line_text: String, desc_text: String, is_last: bool) -> Co
 		return Color("#8CE8C4")
 	if line_text.begins_with("Restaura"):
 		return Color("#7CE88C")
+	if line_text.begins_with("DPS del arma") or line_text.begins_with("Total: "):
+		return UiTheme.AETHER_GOLD
 	if line_text.begins_with("Daño base") or line_text.begins_with("Armadura base"):
 		return UiTheme.TEXT_PARCHMENT
 	if line_text.begins_with("Cantidad"):

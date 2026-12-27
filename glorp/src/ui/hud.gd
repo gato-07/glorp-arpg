@@ -190,6 +190,25 @@ class _LiquidTube:
 		draw_rect(Rect2(w - 1.0, 0.0, 1.0, size.y), Color(1.0, 1.0, 1.0, 0.75))
 
 
+# Espera compartida de las pociones sobre una casilla del cinturón: cortina que baja y segundos.
+class _SipVeil:
+	extends Control
+
+	var slot: int = 0
+	var label: Label = null
+
+	func _process(_delta: float) -> void:
+		var item: ItemInstance = GameState.inventory.get_item(slot) if GameState.buffs.drink_wait > 0.0 else null
+		visible = item != null and item.base_data != null and item.base_data.shares_wait()
+		if visible:
+			label.text = str(ceili(GameState.buffs.drink_wait))
+			queue_redraw()
+
+	func _draw() -> void:
+		var h: float = roundf(size.y * clampf(GameState.buffs.drink_wait / ItemData.DRINK_WAIT, 0.0, 1.0))
+		draw_rect(Rect2(0.0, size.y - h, size.x, h), Color(0.02, 0.02, 0.04, 0.78))
+
+
 # Mejoras temporales: icono y cuenta atrás bajo el medallón de nivel.
 class _BuffStrip:
 	extends Control
@@ -299,6 +318,8 @@ func _process(delta: float) -> void:
 	party_strip.visible = not is_modal_open()
 	if quest_tracker != null:
 		quest_tracker.update_layout(is_modal_open(), minimap_overlay)
+	if minimap_overlay != null: # sin apagarlo: al cerrar el panel sigue donde estaba
+		minimap_overlay.modulate.a = 0.0 if is_modal_open() else 1.0
 	_toast_box.position.y = 4.0 if is_modal_open() and not _boss_container.visible else 42.0
 
 	var idx: int = _active_toasts.size() - 1
@@ -689,6 +710,14 @@ func _make_slot(parent: Control, r: Rect2, inset: float) -> Array:
 func _build_belt_slot(parent: Control, i: int, pos: Vector2) -> void:
 	var made: Array = _make_slot(parent, Rect2(pos, Vector2(BELT_SIZE, BELT_SIZE)), 2.0)
 	var bpanel: Panel = made[0]
+	var veil := _SipVeil.new()
+	veil.slot = i
+	veil.visible = false
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(veil, bpanel, Rect2(1.0, 1.0, BELT_SIZE - 2.0, BELT_SIZE - 2.0))
+	veil.label = _outlined(10, Color.WHITE)
+	veil.label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(veil.label, veil, Rect2(0.0, 1.0, BELT_SIZE - 2.0, BELT_SIZE - 2.0))
 	var hk: Label = _outlined(7, UiTheme.TEXT_MUTED, str(i + 1))
 	_place(hk, bpanel, Rect2(-1.0, -3.0, 8.0, 10.0))
 	var cnt: Label = _outlined(8, UiTheme.TEXT_PARCHMENT)

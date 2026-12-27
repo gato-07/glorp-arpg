@@ -29,7 +29,7 @@ glorp-arpg/
     │   ├── entities/          # Player (7 estilos de arma + 12 skills), ShadowCloneEntity, TurretEntity, BossEntity (6 bosses, un cerebro por jefe en bosses/), Enemy, Projectile (boomerang), LootDrop, WorldInteractable
     │   ├── net/               # Cooperativo: Net (autoload), NetWorld, RemotePlayer, NetFx, SkillGhosts, RoomCode, LanDiscovery, PortMapper, NetBridge, RoomBeacon, NetTunnel
     │   ├── world/             # WorldRoot (partículas por bioma + VFX + bosses por zona), ZoneRenderer (props animados + halos aditivos), FloatingText
-    │   └── ui/                # UiTheme, TitleScreen, HUD (toggle mute + estilo arma), SkillTreePanel (6 árboles), InventoryPanel, CharacterPanel, MinimapOverlay, WaypointModal (7 zonas), CodexPanel, ZoneTransition, ItemTooltip
+    │   └── ui/                # UiTheme, TitleScreen, HUD (toggle mute + estilo arma), SkillTreePanel (6 árboles), InventoryPanel, CharacterPanel, MinimapOverlay, WaypointModal (zonas y cavernas), CodexPanel, ZoneTransition, ItemTooltip
     └── tests/
         └── run_tests.gd       # Suite unitaria e integración headless
 ```
@@ -52,6 +52,7 @@ La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `
 ## Lobby, comercio y maestra
 
 - `hub` (48×32): bazar de **Bibb Tresbolsas** (`Kind.MERCHANT` → `ShopPanel`) y patio de **Orvelia, la Séptima Mano** (`Kind.TRAINER` → `TrainerPanel`, único lugar donde se gastan puntos de atributo).
+- **Reinicios por Esquirlas:** atributos en `TrainerPanel` y habilidades en `SkillTreePanel` (`GameState.respec_attributes` y `respec_skills`). El primero de cada uno es gratis hasta el nivel 5. **Una habilidad con estado propio debe limpiarse en `respec_skills`.**
 - Cámara de la **Sala cooperativa** al noreste (`Kind.ROOM` → `RoomPanel`, arte en `room_art.gd`): crear, buscar en la red local o entrar con código.
 - Cocina de **Moraga** al suroeste (`Kind.COOK` y la mesa redonda, `Kind.TABLE`). Ver «Cocina».
 - Diálogo: hablar con un NPC emite `EventBus.dialog_requested(id)` → viñeta `DialogBox`, cuyas opciones emiten `shop_requested` / `trainer_requested`. Textos según contexto en `src/core/npc/npc_dialogue.gd`; voces en `npc_voice.gd`.
@@ -92,25 +93,31 @@ La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `
 
 `Corte (SWING)`, `Estocada (THRUST)`, `Proyectil (PROJECTILE)`, `Escopeta (BURST_SHOT)`, `Rayo (BEAM)`, `Búmeran (BOOMERANG)` e `Impacto Sísmico (NOVA_SLAM)`. Los drops y afijos se ponderan según los puntos invertidos en cada árbol de habilidad.
 
-- **Ritmo:** `1 / stats.attack_speed` segundos entre golpes, con tope de 2,8 por segundo. La reducción de espera solo afecta a las habilidades. El daño sale en `HeroMotion.STRIKE_AT` del gesto (`Player._strike`), no al pulsar.
+- **Ritmo:** `1 / stats.attack_speed` segundos entre golpes, con tope de 2,3 por segundo. La reducción de espera solo afecta a las habilidades. El daño sale en `HeroMotion.STRIKE_AT` del gesto (`Player._strike`), no al pulsar.
 - **Peso:** `StatCalculator.ATTACK_WEIGHT` lleva al golpe de arma lo que suman atributos y bonos; `physical_damage` es la base de las habilidades y no lo lleva.
 - **Armas de fuego:** `ItemData.firearm` elige una fila de `ProjectileTuning.FIREARMS` (pistola, rifle, escopeta o cañón); fogonazo, casquillo y balas en `src/world/firearm_fx.gd`.
 - **Nivel:** solo las armas lo exigen (`ItemInstance.level_block`). Una que ya se llevaba puesta se conserva.
 
-## Las 7 Zonas y sus 6 Jefes
+## Zonas, cavernas y jefes
 
-Fuente única: `ZoneRegistry.ZONES` (orden = progreso, `tier` 0 a 6). Nombres y textos de las dos zonas nuevas son **provisionales** hasta definir el mundo.
+Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el tipo: `main` (con jefe), `mid` (de paso) y `cave` (caverna de su `parent`). Las dos últimas heredan un tier y tienen **guardián** en vez de jefe. Los nombres de zonas de paso, cavernas y guardianes son **provisionales**, igual que los de la Ciénaga y el Osario, hasta definir el mundo.
 
-| Tier | Zona | Tamaño | Jefe |
-| --- | --- | --- | --- |
-| 0 | Bastión de Petrichor (`hub`) | `48×32` | — (Lobby) |
-| 1 | Páramo de Esporas (`overworld`) | `132×100` | **Matriarca Fúngica** (`boss_matriarch`) |
-| 2 | Forja Cenicienta (`ashen_foundry`) | `144×112` | **Coloso de Escoria** (`boss_colossus`) |
-| 3 | Páramo Cristalino (`crystal_glacier`) | `148×112` | **Serafín Criogénico** (`boss_seraph`) |
-| 4 | Ciénaga Voltaica (`volt_marsh`) | `140×108` | **Anguila Madre** (`boss_eel`) |
-| 5 | Osario Mecánico (`bone_clockwork`) | `140×112` | **Relojero de Hueso** (`boss_bonewright`) |
-| 6 | Catedral de la Bobina Oscura (`dungeon_boss`) | `128×100` | **Arconte Crono-Viscoso** (`boss_archon`) |
+| Tier | Nivel | Zona | Tamaño | Jefe o guardián | Cavernas |
+| --- | --- | --- | --- | --- | --- |
+| 0 | — | Bastión de Petrichor (`hub`) | `48×32` | — (Lobby) | — |
+| 1 | 1–4 | Páramo de Esporas (`overworld`) | `156×118` | **Matriarca Fúngica** (`boss_matriarch`) | 1 |
+| 2 | 3–6 | Forja Cenicienta (`ashen_foundry`) | `172×132` | **Coloso de Escoria** (`boss_colossus`) | 2 |
+| 2 | 5–8 | Paso de la Escarcha Negra (`ashfrost_pass`) | de paso | Vigía de la Escarcha | — |
+| 3 | 6–9 | Páramo Cristalino (`crystal_glacier`) | `176×132` | **Serafín Criogénico** (`boss_seraph`) | 1 |
+| 4 | 8–11 | Ciénaga Voltaica (`volt_marsh`) | `166×128` | **Anguila Madre** (`boss_eel`) | 2 |
+| 4 | 10–13 | Vías Anegadas (`drowned_rails`) | de paso | Guardagujas Hundido | — |
+| 5 | 11–14 | Osario Mecánico (`bone_clockwork`) | `166×132` | **Relojero de Hueso** (`boss_bonewright`) | 1 |
+| 6 | 13+ | Catedral de la Bobina Oscura (`dungeon_boss`) | `152×118` | **Arconte Crono-Viscoso** (`boss_archon`) | 2 |
 
+- **Nivel:** `ZoneRegistry.level_for` acompaña al jugador solo entre `min_level` y tres más. La última zona y sus cavernas no tienen techo.
+- **Portales y bocas:** `ZoneLinks.apply` los enlaza según el orden del registro; un generador no necesita saber cuál es su vecina. Las principales marcan su boca con `ZoneBuilder.cave_site`.
+- **Cavernas:** ids `<zona>_cave` y `<zona>_cave2`, un solo generador (`zone_cave.gd`) con un estilo por zona. Solo se entra por su boca o por un portal abierto dentro (`Expedition.can_enter`). No tienen lugares de interés ni punto de control.
+- **Guardián:** un campeón con ficha en el registro y un ataque de `Enemy.GUARDIAN_MOVES`. Premio seguro para cada jugador.
 - Añadir una zona: entrada en `ZoneRegistry`, generador en `src/core/world/zones/`, suelo en `biome_floors.gd`, decorado en `biome_art.gd`, tema en `music_themes.gd`, tema de su jefe en `boss_scores/` y motivo en `zone_transition.gdshader`.
 - `TileType.GAP` (agua, lava, foso) no se pisa pero deja pasar disparos. Los peligros del suelo están en `ZoneHazards`.
 - Los enemigos a más de 700 px se duermen (`WorldRoot._update_enemy_sleep`). En un test con el jugador lejos, pon `_sleep_timer` alto.
@@ -131,9 +138,13 @@ Fuente única: `ZoneRegistry.ZONES` (orden = progreso, `tier` 0 a 6). Nombres y 
 ## Equilibrio
 
 - **Legendarios:** `LegendaryOdds` (probabilidad por fuente y zona, más mala suerte acumulada, que se guarda). `min_tier` de cada único limita desde qué zona cae; sus bonos escalan con el nivel del objeto.
-- **Dureza:** `ZoneDifficulty` multiplica vida y daño por zona, después de `setup()`. Es el sitio para ajustar la dificultad.
+- **Objetos:** `ItemScaling` da el tamaño a daño, armadura y bonos según nivel, ranura y rareza; el catálogo solo marca proporciones. El nivel de lo que cae sale de la **zona** (`LootGenerator.drop_level`), no del jugador. Las piezas guardadas sin `"v"` son de la escala anterior y se rehacen al cargar.
+- **Curación:** todo lo continuo (robo de vida, auras, tótems) pasa por `Player.apply_leech`, con un tope del 3 % de la vida por segundo. En pelea la regeneración queda en el 5 %. Las pociones curan en 3,5 s y comparten 10 s de espera.
+- **Velocidad:** ataque y movimiento suman todo en una sola curva (`StatCalculator.attack_rate` y `move_rate`): nunca multipliques la velocidad por fuera.
+- **Árboles:** `SkillTuning.BALANCE` ajusta el daño de cada uno. Se mide con `tests/tools/run_tree_bench.gd`.
+- **Dureza:** `ZoneDifficulty` multiplica vida y daño por zona, después de `setup()`. Es el sitio para ajustar la dificultad. Los jefes van aparte: sus golpes se miden en vida de un personaje de su nivel (`boss_hit`, y `BOSS_DAMAGE` por zona). `catch_up` da más experiencia a quien va por debajo del nivel de la zona.
 - **Proyectiles:** quien dispara da su velocidad base; `ProjectileTuning` la ajusta por tipo, zona y velocidad del jugador, conservando el alcance.
-- **Simulador:** `--script res://tests/tools/run_balance_sim.gd -- 9 quick` (unos 20 s; sin `quick` añade las comparaciones). Sus tablas de enemigos y jefes son copias: actualízalas si cambian las fórmulas.
+- **Simulador:** `--script res://tests/tools/run_balance_sim.gd -- 9 quick` (unos 10 s; sin `quick` añade las comparaciones). Recorre también zonas de paso y cavernas. Sus tablas de enemigos y jefes son copias: actualízalas si cambian las fórmulas.
 
 ## Maestrías
 
@@ -154,7 +165,7 @@ P2P con ENet: uno abre la sala (anfitrión) y los demás se conectan a él; los 
 - `skill_ghosts.gd`: entidades que perduran. **Una `SkillEntity` nueva necesita su fila en `SkillGhosts.TYPES`** con las variables que usa su dibujo; `net_fx_suite` lanza todas las activas y avisa si falta alguna. Su `_draw` debe usar `owner_node()`, no `player_node()`.
 - Todo lo que llega se valida por tipo, tamaño y rango. Nada de rutas ni objetos de Godot por la red; las piezas de un trato viajan como datos y se rehacen con el catálogo (`TradeItem`).
 - Reglas: +60 % de vida por compañero (jefes +80 %), experiencia para todos, botín propio de cada uno, quien cae se levanta a los 6 s en la entrada y, si caen todos, vuelven al Bastión. En sala no hay pausa.
-- Comercio (`src/core/trade/`, `net_trade.gd` = `Net.trade`, `trade_panel.gd`): el anfitrión arbitra siempre, también entre dos invitados. Lo ofrecido queda reservado (`GameState.reserved`): quien quite algo del inventario debe mirar `GameState.reserved_of(item)`. Cualquier cambio retira los dos «Aceptar» y obliga a esperar 1,5 s.
+- Comercio (`src/core/trade/`, se propone desde el panel de sala o el botón junto al nombre; `net_trade.gd` = `Net.trade`, `trade_panel.gd`): el anfitrión arbitra siempre, también entre dos invitados. Lo ofrecido queda reservado (`GameState.reserved`): quien quite algo del inventario debe mirar `GameState.reserved_of(item)`. Cualquier cambio retira los dos «Aceptar» y obliga a esperar 1,5 s.
 - Cierre del trato en dos fases: (1) cada equipo comprueba que ve lo mismo (resumen idéntico) y que le cabe, **aparta** lo suyo, guarda y vota; (2) el anfitrión apunta la decisión, guarda y la comunica; cada uno entrega o recupera y guarda. Un corte antes de la decisión lo cancela todo. Un corte después no cambia nada: lo apartado sigue en la partida (`TradeJournal`) y se resuelve al volver a coincidir con ese anfitrión. Si nunca vuelve, se queda apartado: antes perder que duplicar.
 - Red local: puerto UDP 24847 (o 24849, 24851…) y anuncio por UDP 24848.
 - Internet (`net_bridge.gd`): el código de sala es un secreto al azar. De él salen un tema y unas claves; anfitrión e invitado se dejan ahí sus direcciones, cifradas, en brókeres MQTT públicos (`room_beacon.gd`). `net_tunnel.gd` averigua la dirección pública por STUN, abre camino desde los dos lados a la vez y lleva los paquetes de ENet por él. El bróker no ve la partida.

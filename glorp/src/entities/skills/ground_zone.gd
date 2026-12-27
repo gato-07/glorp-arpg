@@ -36,9 +36,7 @@ func _step(delta: float) -> void:
 		global_position = global_position.move_toward(player.global_position, follow_speed * delta)
 	if heal_ratio_per_sec > 0.0 and player != null and player.global_position.distance_to(global_position) <= radius:
 		var amount: float = GameState.computed_stats.max_hp * heal_ratio_per_sec * delta
-		if GameState.current_hp < GameState.computed_stats.max_hp:
-			_heal_shown += amount
-		player.apply_leech(amount)
+		_heal_shown += player.apply_leech(amount)
 	_tick -= delta
 	if _tick > 0.0:
 		return

@@ -373,7 +373,7 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 			shadow.scale = Vector2(1.15, 0.85)
 		elif BiomeArt.has_sprite(prop_id):
 			shadow.scale = Vector2(float(tex.get_width()) / 22.0, 0.95)
-			shadow.visible = prop_id != "prop_lily"
+			shadow.visible = prop_id != "prop_lily" and prop_id != "prop_sunken_gear"
 		elif solid.x > 0.0:
 			shadow.scale = Vector2(solid.x / 14.0, 1.0)
 		prop_sprite.add_child(shadow)
@@ -497,6 +497,27 @@ func _attach_prop_glows(
 			_add_glow(prop_sprite, "SkullHalo", Color(1.0, 0.66, 0.24), Color(1.0, 0.94, 0.70), 11.0, 0.18, 6.0, 0.18, phase_seed, false, Vector2(0.0, -tex_height * 0.66))
 		"prop_ribcage":
 			_add_glow(prop_sprite, "RibFloorGlow", Color(0.92, 0.52, 0.16), Color(1.0, 0.84, 0.50), 48.0, 0.26, 4.2, 0.24, phase_seed, true, Vector2.ZERO)
+
+		"prop_frost_brazier":
+			_add_glow(prop_sprite, "FrostBrazierFloor", Color(0.88, 0.44, 0.18), Color(0.68, 0.92, 1.0), 38.0, 0.26, 4.6, 0.18, phase_seed, true, Vector2.ZERO)
+			_add_glow(prop_sprite, "FrostBrazierHalo", Color(1.0, 0.52, 0.20), Color(1.0, 0.90, 0.62), 13.0, 0.20, 6.2, 0.22, phase_seed, false, Vector2(0.0, -tex_height * 0.62))
+		"prop_ice_ember":
+			_add_glow(prop_sprite, "IceEmberFloor", Color(0.32, 0.68, 0.94), Color(1.0, 0.66, 0.30), 40.0, 0.28, 3.8, 0.20, phase_seed, true, Vector2.ZERO)
+			_add_glow(prop_sprite, "IceEmberCore", Color(1.0, 0.54, 0.20), Color(1.0, 0.92, 0.68), 11.0, 0.22, 5.2, 0.24, phase_seed, false, Vector2(0.0, -tex_height * 0.50))
+		"prop_frozen_chimney":
+			_add_glow(prop_sprite, "ChimneyFloor", Color(0.45, 0.68, 0.88), Color(0.86, 0.95, 1.0), 42.0, 0.16, 2.6, 0.12, phase_seed, true, Vector2.ZERO)
+		"prop_ash_cairn":
+			_add_glow(prop_sprite, "CairnFloor", Color(0.90, 0.46, 0.20), Color(0.82, 0.92, 1.0), 28.0, 0.18, 3.2, 0.16, phase_seed, true, Vector2.ZERO)
+		"prop_dead_signal":
+			_add_glow(prop_sprite, "SignalFloor", Color(0.32, 0.72, 0.60), Color(0.94, 0.82, 0.44), 34.0, 0.22, 7.2, 0.34, phase_seed, true, Vector2.ZERO)
+			_add_glow(prop_sprite, "SignalLamp", Color(0.44, 0.86, 0.72), Color(1.0, 0.94, 0.72), 12.0, 0.24, 8.8, 0.38, phase_seed, false, Vector2(0.0, -tex_height * 0.76))
+		"prop_cave_shroom":
+			_add_glow(prop_sprite, "CaveShroomFloor", Color(0.24, 0.78, 0.56), Color(0.68, 1.0, 0.86), 34.0, 0.26, 2.8, 0.16, phase_seed, true, Vector2.ZERO)
+		"prop_cave_crystal":
+			_add_glow(prop_sprite, "CaveCrystalFloor", Color(0.24, 0.64, 0.96), Color(0.82, 0.98, 1.0), 36.0, 0.26, 3.2, 0.14, phase_seed, true, Vector2.ZERO)
+		"prop_cave_torch":
+			_add_glow(prop_sprite, "CaveTorchFloor", Color(0.96, 0.54, 0.16), Color(1.0, 0.88, 0.52), 48.0, 0.34, 6.2, 0.20, phase_seed, true, Vector2.ZERO)
+			_add_glow(prop_sprite, "CaveTorchFlame", Color(1.0, 0.60, 0.20), Color(1.0, 0.95, 0.68), 14.0, 0.24, 7.8, 0.24, phase_seed, false, Vector2(0.0, -tex_height * 0.74))
 
 		"prop_arch":
 			var arch_shimmer: _PropGlow = _PropGlow.new(

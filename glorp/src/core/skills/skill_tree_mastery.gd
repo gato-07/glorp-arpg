@@ -12,7 +12,7 @@ const PHYS: int = GameEnums.DamageType.PHYSICAL
 static func register_all() -> void:
 	# CLÉRIGO
 	_early("cleric_guard", "cleric", "Voto de Represalia",
-		"Guardia de 1/1.25/1.5s que bloquea todo golpe. Cada bloqueo devuelve un estallido de luz, aturde 0.6s y da 6/8/10% de tu Vida como escudo.",
+		"Guardia de 1/1.25/1.5s que bloquea todo golpe. Cada bloqueo devuelve un estallido de luz, aturde 0.6s y da 4/5/6% de tu Vida como escudo (hasta 3 veces).",
 		"cleric_aegis", WHITE, 78.0)
 	_mastery("cleric_chalice", "cleric", "Cáliz Rebosante",
 		"La curación que sobra con la Vida llena se convierte en escudo: 30/45/60% de lo desperdiciado.",
@@ -37,7 +37,7 @@ static func register_all() -> void:
 		"Marca 6s al enemigo junto al cursor. Al vencer o morir estalla: daño base más 35/45/55% de todo lo que sufrió marcado.",
 		"warlock_lance", DARK, 190.0)
 	_mastery("warlock_misery", "warlock", "Miseria Compuesta",
-		"Haces 5/8/11% más daño por cada mal distinto del enemigo: estigma, quemadura, veneno y hemorragia.",
+		"Haces 2/3.5/5% más daño por cada mal distinto del enemigo: estigma, quemadura, veneno y hemorragia.",
 		"warlock_harvest", DARK, "misery")
 	_capstone("warlock_avatar", "warlock", "Avatar del Umbral",
 		"8s transformado: tus golpes hacen 20/30/40% más y un aura drena a los cercanos para curarte. Pierdes 2% de Vida por segundo. Cada muerte lo alarga 0.5s.",
@@ -48,7 +48,7 @@ static func register_all() -> void:
 		"Lanza un arpón: trae al primer enemigo y lo aturde 0.6/0.8/1s. Si se clava en un muro o un jefe, te arrastra a ti.",
 		"eng_tesla", TECH, 170.0)
 	_mastery("eng_hive", "engineer", "Protocolo Colmena",
-		"Haces 3/5/7% más daño por cada aparato activo: torretas, drones, minas y vallas. Cuenta hasta 5.",
+		"Haces 2/3/4% más daño por cada aparato activo: torretas, drones, minas y vallas. Cuenta hasta 5.",
 		"eng_swarm", TECH, "hive")
 	_capstone("eng_fence", "engineer", "Valla Tesla",
 		"Levanta 7s una valla eléctrica cruzada ante ti: electrocuta (daño 100/125/150%) y rechaza a quien la toca, y detiene los proyectiles enemigos.",
@@ -73,7 +73,7 @@ static func register_all() -> void:
 		"Cada golpe que recibes te da 4/6/8% de daño durante 5s. Acumula hasta 5.",
 		"orc_bloodfury", PHYS, "grudge")
 	_capstone("orc_undying", "orc", "Negarse a Morir",
-		"Durante 5/6/7s tu Vida no baja de 1. Al acabar ruges: devuelves 60/80/100% del daño sufrido a los cercanos y curas 15% de Vida.",
+		"Durante 5/6/7s tu Vida no baja de 1. Al acabar ruges: devuelves 60/80/100% del daño sufrido a los cercanos y curas 10% de Vida.",
 		"orc_totem", PHYS, 84.0)
 
 

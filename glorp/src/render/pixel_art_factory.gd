@@ -159,7 +159,7 @@ static func _resolve_sprite_id(sprite_id: String) -> String:
 ## Suelo completo de la zona. Las baldosas quedan en FloorPainter; el mapa compuesto solo se guarda
 ## para las dos últimas zonas, porque una zona grande ocupa ~17 MB.
 static func build_zone_floor_texture(zone: ZoneData) -> ImageTexture:
-	var key: String = "%s:%d:%d:%dx%d" % [zone.id, zone.zone_type, zone.zone_seed, zone.width, zone.height]
+	var key: String = "%s:%d:%d:%d:%dx%d" % [zone.id, zone.zone_type, 1 if zone.underground else 0, zone.zone_seed, zone.width, zone.height]
 	if not _floors.has(key):
 		_floors[key] = ImageTexture.create_from_image(FloorPainter.paint(zone))
 		if _floors.size() > 2:

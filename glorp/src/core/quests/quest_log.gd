@@ -6,6 +6,7 @@ extends RefCounted
 const MAX_HISTORY: int = 30
 const REPEAT_OFFER_COUNT: int = 3
 const REWARD_CHOICES: int = 3
+const REPEAT_CHOICE_EVERY: int = 3
 
 var active_id: String = ""
 ## Ids de encargos de la cadena principal ya cumplidos (set: id -> true).
@@ -17,7 +18,7 @@ var _active_repeatable: Dictionary = {}
 ## Historial reciente de encargos cumplidos (cadena y repetibles) para el diario.
 var history: Array[Dictionary] = []
 
-# Opciones de objeto raro cacheadas para el encargo activo actual (evita cambiar al abrir/cerrar).
+# Opciones de premio cacheadas para el encargo activo actual (evita cambiar al abrir/cerrar).
 var _choices_key: String = ""
 var _reward_choices: Array[ItemInstance] = []
 
@@ -123,9 +124,6 @@ func _sanitize_repeatable(raw: Dictionary, expected_id: String) -> Dictionary:
 	var item_id: String = str(tpl["item_id"])
 	if ItemDatabase.get_item_data(item_id) == null:
 		return {}
-	var shards_val: int = int(tpl["shards"])
-	if raw.get("shards") is int or raw.get("shards") is float:
-		shards_val = clampi(int(raw["shards"]), 60, 120)
 	return {
 		"id": expected_id,
 		"tpl_id": tpl_id,
@@ -134,7 +132,7 @@ func _sanitize_repeatable(raw: Dictionary, expected_id: String) -> Dictionary:
 		"item_id": item_id,
 		"boss_type": str(tpl["boss_type"]),
 		"zone_id": str(tpl["zone_id"]),
-		"shards": shards_val,
+		"shards": int(tpl["shards"]), # el premio es el de hoy, no el que se guardó
 		"xp_pct": float(tpl["xp_pct"]),
 		"reward_choice": bool(raw.get("reward_choice", false)),
 		"skill_point": 0,
@@ -263,7 +261,7 @@ func available_quests() -> Array[Dictionary]:
 		var pick_idx: int = rng.randi_range(0, pool.size() - 1)
 		var tpl: Dictionary = pool[pick_idx]
 		pool.remove_at(pick_idx)
-		var offer: Dictionary = _build_repeatable_offer(tpl, repeat_count, i)
+		var offer: Dictionary = _build_repeatable_offer(tpl, repeat_count)
 		if active_tpl != "" and str(tpl["tpl_id"]) == active_tpl:
 			offer = _active_repeatable.duplicate()
 		out.append(offer)
@@ -280,10 +278,11 @@ func available_quests() -> Array[Dictionary]:
 	return out
 
 
-func _build_repeatable_offer(tpl: Dictionary, rep_idx: int, slot_idx: int) -> Dictionary:
+func _build_repeatable_offer(tpl: Dictionary, rep_idx: int) -> Dictionary:
 	var qid: String = "%s_%d" % [str(tpl["tpl_id"]), rep_idx]
-	# Cada 2 encargos repetibles (o jefes de tier alto) incluye elección de 1 de 3 raros.
-	var gives_choice: bool = ((rep_idx + slot_idx) % 2 == 0)
+	# Uno de cada tres repetibles deja elegir objeto, y le toca a la terna entera: no hay una oferta
+	# mejor que repetir siempre.
+	var gives_choice: bool = rep_idx % REPEAT_CHOICE_EVERY == REPEAT_CHOICE_EVERY - 1
 	return {
 		"id": qid,
 		"tpl_id": str(tpl["tpl_id"]),
@@ -292,7 +291,7 @@ func _build_repeatable_offer(tpl: Dictionary, rep_idx: int, slot_idx: int) -> Di
 		"item_id": str(tpl["item_id"]),
 		"boss_type": str(tpl["boss_type"]),
 		"zone_id": str(tpl["zone_id"]),
-		"shards": clampi(int(tpl["shards"]), 60, 120),
+		"shards": int(tpl["shards"]),
 		"xp_pct": float(tpl["xp_pct"]),
 		"reward_choice": gives_choice,
 		"skill_point": 0,
@@ -334,32 +333,35 @@ func abandon() -> bool:
 	return true
 
 
-## Experiencia que entrega ese encargo al nivel actual (10-15 % de xp_to_next).
+## Experiencia que entrega ese encargo: parte de lo que cuesta subir un nivel al de su zona.
 func xp_reward_for(quest: Dictionary) -> int:
-	var pct: float = clampf(float(quest.get("xp_pct", 0.12)), 0.10, 0.15)
-	return maxi(10, int(round(float(GameState.xp_to_next) * pct)))
+	var at: int = mini(QuestCatalog.reward_level(quest, GameState.level), GameState.level)
+	return maxi(10, int(round(float(GameState._xp_threshold_for_level(at)) * clampf(float(quest.get("xp_pct", 0.10)), 0.0, 0.15))))
 
 
-## Genera (y guarda en caché mientras dure el encargo) 3 objetos raros a elegir con el nivel del jugador.
+## Genera (y guarda en caché mientras dure el encargo) 3 objetos a elegir, del nivel y el
+## tier de la zona del encargo.
 func get_reward_choices(quest: Dictionary = {}) -> Array[ItemInstance]:
 	var q: Dictionary = quest if not quest.is_empty() else get_active_quest()
 	if q.is_empty() or not bool(q.get("reward_choice", false)):
 		return []
-	var key: String = "%s:%d:%d:%d" % [str(q["id"]), repeat_count, GameState.run_seed, GameState.level]
+	var item_level: int = QuestCatalog.reward_level(q, GameState.level)
+	var key: String = "%s:%d:%d:%d" % [str(q["id"]), repeat_count, GameState.run_seed, item_level]
 	if key == _choices_key and _reward_choices.size() == REWARD_CHOICES:
 		return _reward_choices
 
 	_choices_key = key
 	_reward_choices.clear()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([GameState.run_seed, str(q["id"]), repeat_count, GameState.level, "juan_reward"])
+	rng.seed = hash([GameState.run_seed, str(q["id"]), repeat_count, item_level, "juan_reward"])
 	var tree_pts: Dictionary = GameState.skill_tree.get_all_tree_points() if GameState.skill_tree != null else {}
-	var tier: int = GameState.progress_tier()
+	var rarity: int = QuestCatalog.reward_rarity(q)
+	var affixes: int = QuestCatalog.RARE_AFFIXES if rarity == GameEnums.ItemRarity.RARE else QuestCatalog.MAGIC_AFFIXES
 	var seen: Dictionary = {}
 	for _i: int in range(REWARD_CHOICES):
 		var item: ItemInstance = null
 		for _try: int in range(8):
-			item = LootGenerator.generate_item(GameState.level, GameEnums.ItemRarity.RARE, rng, tree_pts, tier)
+			item = LootGenerator.generate_item(item_level, rarity, rng, tree_pts, QuestCatalog.reward_tier(q), affixes)
 			if item != null and item.base_data != null and not seen.has(item.base_data.id):
 				break
 		if item != null:
@@ -400,7 +402,7 @@ func turn_in(chosen_reward_idx: int = 0) -> Dictionary:
 	if chosen_item != null:
 		GameState.inventory.set_item(item_slot, chosen_item)
 
-	var reward_shards: int = int(q.get("shards", 60))
+	var reward_shards: int = int(q.get("shards", 0))
 	var reward_xp: int = xp_reward_for(q)
 	var reward_sp: int = 0
 	var is_rep: bool = bool(q.get("repeatable", false))

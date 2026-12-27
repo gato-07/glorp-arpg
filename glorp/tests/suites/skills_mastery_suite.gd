@@ -27,7 +27,7 @@ func _test_mastery_cleric_mage() -> void:
 		_ok(_cast("cleric_guard"), "Voto se lanza (rango %d)" % r)
 		_player.receive_damage(40.0, PHYS)
 		_ok(_gs.current_hp == hp and _lost(e) > 0.0 and e.status.is_frozen(), "Voto bloquea y contraataca (rango %d)" % r)
-		_ok(is_equal_approx(_gs.current_shield, _gs.computed_stats.max_hp * [0.06, 0.08, 0.10][r - 1]), "Voto da su escudo (rango %d)" % r)
+		_ok(is_equal_approx(_gs.current_shield, _gs.computed_stats.max_hp * [0.04, 0.05, 0.06][r - 1]), "Voto da su escudo (rango %d)" % r)
 		await _secs([1.0, 1.25, 1.5][r - 1] + 0.1)
 		_gs.current_shield = 0.0
 		_player.receive_damage(40.0, PHYS)
@@ -194,7 +194,7 @@ func _test_mastery_ninja_orc() -> void:
 		await _secs(float(4 + r) - 0.2)
 		_ok(_lost(e) == 0.0, "el rugido espera al final")
 		await _secs(0.4)
-		_ok(_lost(e) > 1000.0 and _gs.current_hp >= _gs.computed_stats.max_hp * 0.15, "el rugido devuelve el daño y cura (%.0f)" % _lost(e))
+		_ok(_lost(e) > 1000.0 and _gs.current_hp >= _gs.computed_stats.max_hp * 0.10, "el rugido devuelve el daño y cura (%.0f)" % _lost(e))
 	for id: String in ["ninja_swap", "ninja_thousand", "warlock_debt"]:
 		await _reset({id: 1})
 		var mana: float = _gs.current_mana
@@ -204,6 +204,7 @@ func _test_mastery_ninja_orc() -> void:
 func _test_mastery_passives() -> void:
 	for r: int in [1, 2, 3]:
 		await _reset({"cleric_chalice": r})
+		_player.passives.heal_room = 1.0 # el tope por segundo se prueba en healing_suite
 		_player.apply_leech(100.0)
 		_ok(absf(_gs.current_shield - minf([30.0, 45.0, 60.0][r - 1], _gs.computed_stats.max_hp * 0.65)) < 0.1, "Cáliz convierte lo sobrante (rango %d, %.1f)" % [r, _gs.current_shield])
 
@@ -219,7 +220,7 @@ func _test_mastery_passives() -> void:
 		e.status.apply_dot("poison", 0.0, 5.0, PHYS)
 		e.status.apply_dot("burn", 0.0, 5.0, PHYS)
 		e.take_damage(100.0, PHYS)
-		_ok(absf(_lost(e) - 100.0 - 2.0 * [5.0, 8.0, 11.0][r - 1]) < 0.5, "Miseria Compuesta suma por mal (rango %d)" % r)
+		_ok(absf(_lost(e) - 100.0 - 2.0 * [2.0, 3.5, 5.0][r - 1]) < 0.5, "Miseria Compuesta suma por mal (rango %d)" % r)
 
 		await _reset({"eng_hive": r, "eng_mines": 1, "eng_drone": 1, "eng_turret": 1, "eng_fence": 1})
 		for id: String in ["eng_mines", "eng_drone", "eng_turret", "eng_fence"]:
@@ -228,7 +229,7 @@ func _test_mastery_passives() -> void:
 		_ok(_player.passives.active_devices() == 5, "Colmena cuenta hasta 5")
 		e = _dummy(Vector2(-140.0, 0.0))
 		e.take_damage(100.0, PHYS)
-		_ok(absf(_lost(e) - 100.0 - 5.0 * [3.0, 5.0, 7.0][r - 1]) < 0.5, "Protocolo Colmena (rango %d, %.1f)" % [r, _lost(e)])
+		_ok(absf(_lost(e) - 100.0 - 5.0 * [2.0, 3.0, 4.0][r - 1]) < 0.5, "Protocolo Colmena (rango %d, %.1f)" % [r, _lost(e)])
 
 		await _reset({"ninja_first_cut": r})
 		e = _dummy(Vector2(50.0, 0.0), 1000.0)

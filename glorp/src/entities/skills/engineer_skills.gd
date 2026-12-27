@@ -114,7 +114,7 @@ static func drone(ctx: SkillContext) -> bool:
 	var d := HornetDrone.new()
 	d.life = 14.0 + PlayerPassives.overclock_extra_time()
 	d.damage = (6.0 + ctx.stats.tech_damage * 0.75) * ctx.scale
-	d.shield_per_pulse = ctx.by_rank([6.0, 9.0, 12.0]) * ctx.power
+	d.shield_per_pulse = ctx.by_rank([4.0, 6.0, 8.0]) * ctx.power
 	d.interceptor = GameState.is_mastered("eng_drone")
 	ctx.deploy(d, ctx.player.global_position + Vector2(-14.0, -4.0))
 	VfxForge.play("charge", ctx.player.global_position, {"follow": ctx.player, "aim": Vector2.UP, "radius": 16.0, "life": 0.2, "ramp": "gold"})

@@ -4,10 +4,16 @@ extends RefCounted
 ## y plantillas repetibles sin fin al terminarla.
 
 const MAX_SKILL_POINTS_IN_CHAIN: int = 2
+## Desde esta zona Juan da raros; antes, mágicos con sus dos afijos.
+const RARE_FROM_TIER: int = 3
+const RARE_AFFIXES: int = 3
+const MAGIC_AFFIXES: int = 2
 
 ## Cadena principal en orden de progreso por zonas.
-## xp_pct: fracción de GameState.xp_to_next (0.10..0.15).
-## reward_choice: si es true, al entregar se elige 1 de 3 objetos raros generados con LootGenerator.
+## Todo el premio sale de la ZONA del encargo, no de quien lo entrega: hacerlo tarde no lo mejora.
+## xp_pct: fracción de lo que cuesta subir un nivel al nivel de esa zona.
+## reward_choice: si es true, al entregar se elige 1 de 3 objetos (mágicos en las dos primeras zonas,
+## raros de 3 afijos después), siempre por debajo de lo que garantiza el jefe de la zona.
 ## skill_point: puntos de habilidad extra (máximo 2 en toda la cadena).
 const MAIN_QUESTS: Array[Dictionary] = [
 	{
@@ -19,8 +25,8 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"boss_type": "boss_matriarch",
 		"zone_id": "overworld",
 		"req_tier": 1,
-		"shards": 60,
-		"xp_pct": 0.12,
+		"shards": 30,
+		"xp_pct": 0.10,
 		"reward_choice": true,
 		"skill_point": 0,
 	},
@@ -33,8 +39,8 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"boss_type": "boss_matriarch",
 		"zone_id": "overworld",
 		"req_tier": 1,
-		"shards": 68,
-		"xp_pct": 0.12,
+		"shards": 34,
+		"xp_pct": 0.10,
 		"reward_choice": false,
 		"skill_point": 0,
 	},
@@ -47,8 +53,8 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"boss_type": "boss_colossus",
 		"zone_id": "ashen_foundry",
 		"req_tier": 2,
-		"shards": 75,
-		"xp_pct": 0.13,
+		"shards": 42,
+		"xp_pct": 0.11,
 		"reward_choice": true,
 		"skill_point": 0,
 	},
@@ -61,8 +67,8 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"boss_type": "boss_colossus",
 		"zone_id": "ashen_foundry",
 		"req_tier": 2,
-		"shards": 82,
-		"xp_pct": 0.13,
+		"shards": 48,
+		"xp_pct": 0.11,
 		"reward_choice": false,
 		"skill_point": 0,
 	},
@@ -75,8 +81,8 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"boss_type": "boss_seraph",
 		"zone_id": "crystal_glacier",
 		"req_tier": 3,
-		"shards": 90,
-		"xp_pct": 0.14,
+		"shards": 56,
+		"xp_pct": 0.12,
 		"reward_choice": false,
 		"skill_point": 1,
 	},
@@ -89,8 +95,8 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"boss_type": "boss_eel",
 		"zone_id": "volt_marsh",
 		"req_tier": 4,
-		"shards": 96,
-		"xp_pct": 0.14,
+		"shards": 64,
+		"xp_pct": 0.13,
 		"reward_choice": true,
 		"skill_point": 0,
 	},
@@ -103,8 +109,8 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"boss_type": "boss_eel",
 		"zone_id": "volt_marsh",
 		"req_tier": 4,
-		"shards": 102,
-		"xp_pct": 0.14,
+		"shards": 70,
+		"xp_pct": 0.13,
 		"reward_choice": false,
 		"skill_point": 0,
 	},
@@ -117,8 +123,8 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"boss_type": "boss_bonewright",
 		"zone_id": "bone_clockwork",
 		"req_tier": 5,
-		"shards": 108,
-		"xp_pct": 0.15,
+		"shards": 78,
+		"xp_pct": 0.14,
 		"reward_choice": true,
 		"skill_point": 0,
 	},
@@ -131,8 +137,8 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"boss_type": "boss_bonewright",
 		"zone_id": "bone_clockwork",
 		"req_tier": 5,
-		"shards": 114,
-		"xp_pct": 0.15,
+		"shards": 84,
+		"xp_pct": 0.14,
 		"reward_choice": false,
 		"skill_point": 0,
 	},
@@ -145,7 +151,7 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"boss_type": "boss_archon",
 		"zone_id": "dungeon_boss",
 		"req_tier": 6,
-		"shards": 120,
+		"shards": 100,
 		"xp_pct": 0.15,
 		"reward_choice": true,
 		"skill_point": 1,
@@ -161,8 +167,8 @@ const REPEATABLE_TEMPLATES: Array[Dictionary] = [
 		"item_id": "quest_sandwich",
 		"boss_type": "boss_matriarch",
 		"zone_id": "overworld",
-		"shards": 78,
-		"xp_pct": 0.12,
+		"shards": 18,
+		"xp_pct": 0.04,
 	},
 	{
 		"tpl_id": "rep_colossus",
@@ -171,8 +177,8 @@ const REPEATABLE_TEMPLATES: Array[Dictionary] = [
 		"item_id": "quest_bulb",
 		"boss_type": "boss_colossus",
 		"zone_id": "ashen_foundry",
-		"shards": 86,
-		"xp_pct": 0.12,
+		"shards": 24,
+		"xp_pct": 0.05,
 	},
 	{
 		"tpl_id": "rep_seraph",
@@ -181,8 +187,8 @@ const REPEATABLE_TEMPLATES: Array[Dictionary] = [
 		"item_id": "quest_keys",
 		"boss_type": "boss_seraph",
 		"zone_id": "crystal_glacier",
-		"shards": 94,
-		"xp_pct": 0.13,
+		"shards": 30,
+		"xp_pct": 0.05,
 	},
 	{
 		"tpl_id": "rep_eel",
@@ -191,8 +197,8 @@ const REPEATABLE_TEMPLATES: Array[Dictionary] = [
 		"item_id": "quest_charger",
 		"boss_type": "boss_eel",
 		"zone_id": "volt_marsh",
-		"shards": 102,
-		"xp_pct": 0.13,
+		"shards": 36,
+		"xp_pct": 0.06,
 	},
 	{
 		"tpl_id": "rep_bonewright",
@@ -201,8 +207,8 @@ const REPEATABLE_TEMPLATES: Array[Dictionary] = [
 		"item_id": "quest_battery",
 		"boss_type": "boss_bonewright",
 		"zone_id": "bone_clockwork",
-		"shards": 110,
-		"xp_pct": 0.14,
+		"shards": 42,
+		"xp_pct": 0.06,
 	},
 	{
 		"tpl_id": "rep_archon",
@@ -211,8 +217,8 @@ const REPEATABLE_TEMPLATES: Array[Dictionary] = [
 		"item_id": "quest_mug",
 		"boss_type": "boss_archon",
 		"zone_id": "dungeon_boss",
-		"shards": 120,
-		"xp_pct": 0.15,
+		"shards": 50,
+		"xp_pct": 0.07,
 	},
 ]
 
@@ -233,6 +239,24 @@ static func get_repeatable_template(tpl_id: String) -> Dictionary:
 		if str(tpl["tpl_id"]) == tpl_id:
 			return tpl
 	return {}
+
+
+## Nivel de lo que se recibe: el de la zona, como mucho el que tiene cuando la visita el jugador.
+static func reward_level(quest: Dictionary, player_level: int) -> int:
+	return ZoneRegistry.level_for(str(quest.get("zone_id", "overworld")), player_level)
+
+
+static func reward_tier(quest: Dictionary) -> int:
+	return maxi(1, ZoneRegistry.tier_of(str(quest.get("zone_id", "overworld"))))
+
+
+static func reward_rarity(quest: Dictionary) -> int:
+	return GameEnums.ItemRarity.RARE if reward_tier(quest) >= RARE_FROM_TIER else GameEnums.ItemRarity.MAGIC
+
+
+## Lo que se lee en los paneles: «1 de 3 objetos raros de nivel 9».
+static func reward_text(quest: Dictionary, player_level: int) -> String:
+	return "1 de 3 objetos %s de nivel %d" % ["raros" if reward_rarity(quest) == GameEnums.ItemRarity.RARE else "mágicos", reward_level(quest, player_level)]
 
 
 static func boss_name_for(boss_type: String) -> String:

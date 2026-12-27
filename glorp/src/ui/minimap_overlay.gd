@@ -44,6 +44,7 @@ func _ready() -> void:
 	_title_label.position = Vector2(6.0, 3.0)
 	_title_label.text = "Mapa"
 	_goal_label = _make_label(7, UiTheme.TEXT_PARCHMENT)
+	_goal_label.add_theme_constant_override("line_spacing", 0) # con dos líneas no pisa el marco
 	_goal_label.position = Vector2(6.0, MAP_HEIGHT - GOAL_HEIGHT - 1.0)
 
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -63,6 +64,10 @@ func _make_label(font_size: int, color: Color) -> Label:
 	l.clip_text = true
 	add_child(l)
 	return l
+
+
+func _goal_height() -> float:
+	return GOAL_HEIGHT * float(_goal_label.text.count("\n") + 1) if _goal_label.text != "" else 0.0
 
 
 ## Tab: oculto, esquina, grande, oculto.
@@ -91,7 +96,7 @@ func _set_large(on: bool) -> void:
 	position = LARGE_POS if on else _corner_pos
 	_title_label.size.x = size.x - 12.0
 	_goal_label.size.x = size.x - 12.0
-	_goal_label.position.y = size.y - GOAL_HEIGHT - 1.0
+	_update_title()
 	queue_redraw()
 
 
@@ -107,7 +112,12 @@ func _process(delta: float) -> void:
 
 
 func _update_title() -> void:
-	_goal_label.text = memory.objective() if memory != null else ""
+	var goal: String = memory.objective() if memory != null else ""
+	# En la esquina no cabe entero: lo de la caverna baja a otra línea
+	if not _large and goal.contains(" · Caverna"):
+		goal = goal.replace(" · Caverna", "\nCaverna")
+	_goal_label.text = goal
+	_goal_label.position.y = size.y - _goal_height() - 1.0
 	if zone_ref == null:
 		_title_label.text = "Mapa"
 		return
@@ -132,9 +142,10 @@ func _draw() -> void:
 	if zw <= 0 or zh <= 0:
 		return
 
-	var inner := Rect2(4.0, HEADER_HEIGHT + 3.0, size.x - 8.0, size.y - HEADER_HEIGHT - 8.0 - (GOAL_HEIGHT if _goal_label.text != "" else 0.0))
+	var inner := Rect2(4.0, HEADER_HEIGHT + 3.0, size.x - 8.0, size.y - HEADER_HEIGHT - 8.0 - _goal_height())
 	var fit: float = minf(inner.size.x / float(zw), inner.size.y / float(zh))
-	var cell: int = clampi(floori(fit), 2, 5 if _large else 4)
+	# De medio en medio píxel: en el mapa grande las zonas mayores deben verse enteras
+	var cell: float = clampf(floorf(fit * 2.0) * 0.5, 1.0, 5.0) if _large else clampf(floorf(fit), 2.0, 4.0)
 
 	var player_tile := Vector2i(int(zw * 0.5), int(zh * 0.5))
 	var has_player: bool = (player_ref != null and is_instance_valid(player_ref))
@@ -146,8 +157,8 @@ func _draw() -> void:
 	var origin_y: float = _scroll_origin(inner.position.y, inner.size.y, zh, cell, player_tile.y)
 
 	_refresh_map(player_tile)
-	var shown: Rect2 = inner.intersection(Rect2(origin_x, origin_y, float(zw * cell), float(zh * cell)))
-	draw_texture_rect_region(_map_tex, shown, Rect2((shown.position - Vector2(origin_x, origin_y)) / float(cell), shown.size / float(cell)))
+	var shown: Rect2 = inner.intersection(Rect2(origin_x, origin_y, float(zw) * cell, float(zh) * cell))
+	draw_texture_rect_region(_map_tex, shown, Rect2((shown.position - Vector2(origin_x, origin_y)) / cell, shown.size / cell))
 
 	# Cofres vistos y sin abrir (dorado)
 	for ch: Vector2i in zone_ref.chests:
@@ -191,11 +202,18 @@ func _draw() -> void:
 		draw_rect(Rect2(gp.x - 2.0, gp.y - 3.0, 5.0, 7.0), Color("#DFF2FF"), true)
 		draw_rect(Rect2(gp.x - 1.0, gp.y - 2.0, 3.0, 5.0), Color("#2F7FE8"), true)
 
-	# Jefe: aspa roja, gris cuando ya ha caído
-	var boss_tile: Vector2i = zone_ref.boss_spawn
-	if boss_tile.x >= 0 and boss_tile.y >= 0:
+	# Boca de la caverna, o de la planta siguiente: solo si ya se ha visto
+	var mouth: Vector2i = zone_ref.cave_tile
+	if mouth.x >= 0 and zone_ref.is_explored(mouth.x, mouth.y):
+		var icon: Texture2D = CaveMouth.mark(Color("#8A8798") if memory != null and memory.cave == ZoneMemory.Cave.EXPLORED else Color("#FFF0C8"))
+		var mp := _pinned(_tile_center(origin_x, origin_y, mouth, cell), inner)
+		draw_texture(icon, (mp - icon.get_size() * 0.5).round())
+
+	# Jefe o guardián: aspa roja o dorada, gris cuando ya ha caído. Bajo tierra hay que encontrarlo
+	var boss_tile: Vector2i = zone_ref.boss_spawn if zone_ref.boss_spawn.x >= 0 else zone_ref.guardian_tile
+	if boss_tile.x >= 0 and (not zone_ref.underground or zone_ref.is_explored(boss_tile.x, boss_tile.y)):
 		var bp := _pinned(_tile_center(origin_x, origin_y, boss_tile, cell), inner)
-		var cross: Color = Color("#77747F") if memory != null and memory.boss_dead else Color("#FF4C5E")
+		var cross: Color = Color("#77747F") if memory != null and memory.chief_dead() else (Color("#FF4C5E") if zone_ref.boss_spawn.x >= 0 else Enemy.GUARDIAN_GOLD)
 		draw_rect(Rect2(bp.x - 3.0, bp.y - 3.0, 6.0, 6.0), Color(cross.darkened(0.3), 0.40), true)
 		draw_line(bp + Vector2(-2.5, -2.5), bp + Vector2(2.5, 2.5), cross, 1.0)
 		draw_line(bp + Vector2(-2.5, 2.5), bp + Vector2(2.5, -2.5), cross, 1.0)
@@ -224,11 +242,11 @@ func _get_zone_height() -> int:
 	return zone_ref.height if zone_ref != null else 0
 
 
-func _scroll_origin(from: float, span: float, tiles: int, cell: int, focus: int) -> float:
-	var total: float = float(tiles * cell)
+func _scroll_origin(from: float, span: float, tiles: int, cell: float, focus: int) -> float:
+	var total: float = float(tiles) * cell
 	if total <= span:
 		return from + floorf((span - total) * 0.5)
-	return from + clampf(floorf(span * 0.5) - float(focus * cell), floorf(span - total), 0.0)
+	return from + clampf(floorf(span * 0.5) - floorf(float(focus) * cell), floorf(span - total), 0.0)
 
 
 ## Lo que queda fuera del recuadro se pega al borde: así siempre se sabe hacia dónde está.
@@ -273,8 +291,8 @@ func _tile_color(tile_val: int) -> Color:
 	return Color(0.0, 0.0, 0.0, 0.0)
 
 
-func _tile_center(ox: float, oy: float, tile: Vector2i, cell: int) -> Vector2:
-	return Vector2(ox + float(tile.x * cell) + float(cell) * 0.5, oy + float(tile.y * cell) + float(cell) * 0.5)
+func _tile_center(ox: float, oy: float, tile: Vector2i, cell: float) -> Vector2:
+	return Vector2(ox, oy) + (Vector2(tile) + Vector2(0.5, 0.5)) * cell
 
 
 func _extract_tile(raw: Variant) -> Vector2i:

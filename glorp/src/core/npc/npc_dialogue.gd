@@ -194,6 +194,10 @@ const LINES: Dictionary = {
 		"train_white_magic": ["Una luz pequeña basta, si no la escondes. Si parpadea, dale un golpecito."],
 		"train_dark_magic": ["Mira al abismo, si has de hacerlo. Pero no le des tu dirección."],
 		"train_bizarre_tech": ["¿Milagro o aparato? Si hace ruido, aparato. Si te pide perdón, no lo sé."],
+		"respec": [
+			"Deshacer lo aprendido duele menos que insistir en ello. Vuelve a empezar, viajero.",
+			"He soltado tus viejos nudos. Te sobran manos, o te faltan: ya lo veremos.",
+		],
 		"empty": [
 			"No queda en ti fuerza que moldear. Sal, viajero. Mide tu voluntad con almas más vastas que la tuya… y vuelve.",
 			"Aún no. Busca a los grandes que duermen tras el portal. Lo que guardan te hará crecer.",

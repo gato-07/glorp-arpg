@@ -59,7 +59,7 @@ func trip() -> Dictionary:
 	if m == null: # entre dos mundos
 		return {}
 	return {
-		"mine": GameState.expedition, "host": Net.world.world_expedition(), "pois": w.pois.net_state(), "boss_dead": m.boss_dead, "cleared": m.cleared,
+		"mine": GameState.expedition, "host": Net.world.world_expedition(), "pois": w.pois.net_state(), "boss_dead": m.boss_dead, "cleared": m.cleared, "guardian_dead": m.guardian_dead,
 		"portal": w.expedition.portal, "chests": Net.world.opened_chests().size(), "gate": get_tree().get_nodes_in_group("town_portal").size(), "buffs": GameState.computed_stats.max_hp,
 		"shards": GameState.shards, "own_chests": GameState.opened_chests.size(),
 	}
@@ -194,7 +194,7 @@ func trade_view() -> Dictionary:
 	var hud: HUD = world().get("_hud") as HUD
 	return {
 		"state": p.state, "partner": p.partner, "mine": p.wire(), "my_shards": p.my_shards, "theirs": p.their_items, "their_shards": p.their_shards,
-		"my_ok": p.my_ok, "their_ok": p.their_ok, "ready": p.can_accept(), "asker": Net.trade.asker, "prompt": Net.trade.prompt_peer, "id": Net.my_id(),
+		"my_ok": p.my_ok, "their_ok": p.their_ok, "ready": p.can_accept(), "asker": Net.trade.asker, "id": Net.my_id(),
 		"window": hud.trade_panel.visible, "notice": hud.trade_notice.visible, "shards": GameState.shards, "pending": GameState.trades.pending.size(), "bag": bag(),
 	}
 
@@ -224,6 +224,8 @@ func trade_do(op: String, value: Variant = null, qty: int = -1) -> String:
 			Net.trade.party.set_accepted(true)
 		"cancel":
 			Net.trade.party.cancel()
+		"interact":
+			world().get_player().call("_try_interact")
 	return ""
 
 
@@ -278,3 +280,22 @@ static func wait_until(tree: SceneTree, cond: Callable, seconds: float) -> bool:
 			return true
 		await tree.process_frame
 	return false
+
+
+# --- Cavernas ---------------------------------------------------------------------------
+
+## Cruza la boca que lleva a esa zona, como con la E.
+func cross_mouth(to: String) -> bool:
+	for n: Node in get_tree().get_nodes_in_group("cave_mouths"):
+		if (n as CaveMouth).target_zone == to:
+			(n as CaveMouth).activate(world().get_player())
+			return true
+	return false
+
+
+func guardian() -> Dictionary:
+	for n: Node in get_tree().get_nodes_in_group("enemies"):
+		var e: Enemy = n as Enemy
+		if e != null and e.is_guardian() and not e.is_queued_for_deletion():
+			return {"puppet": e.puppet, "max": e.max_hp, "name": str(ZoneRegistry.guardian_of(world().current_zone.id).get("name", ""))}
+	return {}

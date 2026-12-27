@@ -110,8 +110,9 @@ func _test_level_one_damage() -> void:
 	for id: String in ["iron_blade_1h", "greatsword_2h", "war_axe_orc_2h", "claws_1h", "scrap_shotgun_2h"]:
 		var d: ItemData = ItemDatabase.get_item_data(id)
 		var s: ComputedStats = _stats_with(id, 1)
-		var old_hit: float = (d.base_min_damage + d.base_max_damage) * 0.5 / 2.7 + float(s.attributes.strength) * 1.8 + s.attributes.flat_physical_damage \
-			+ s.white_damage * 0.22 + s.dark_damage * 0.35 + s.tech_damage * 0.30
+		# Reparto actual por escuela. Los bonos pesan lo que dice ItemScaling: más a dos manos y en lentas.
+		var extra: float = float(s.attributes.strength) * 1.8 * 0.80 + s.attributes.flat_physical_damage * 0.80 + s.white_damage * 0.45 + s.dark_damage * 0.40 + s.tech_damage * 0.40
+		var old_hit: float = (d.base_min_damage + d.base_max_damage) * 0.5 / 2.7 + extra * ItemScaling.bonus_weight(d.base_attack_speed, d.handedness == GameEnums.WeaponHandedness.TWO_HAND)
 		var old_rate: float = clampf(d.base_attack_speed + float(s.attributes.dexterity) * 0.012 + s.attributes.attack_speed_bonus, 0.5, 3.5) / (0.34 * (1.0 - s.cooldown_reduction))
 		var before: float = old_hit * minf(old_rate, 1.0 / 0.14)
 		var now: float = (s.min_damage + s.max_damage) * 0.5 * s.attack_speed
@@ -142,7 +143,7 @@ func _test_skill_table() -> void:
 	_ok(actives.size() == 36 and SkillTuning.ACTIVES.size() == 36 and OLD_WAITS.size() == 36, "las 36 activas están en la tabla")
 	for n: Variant in actives:
 		var row: Array = SkillTuning.ACTIVES.get(n.id, [0.0, 0.0, 0.0])
-		_ok(is_equal_approx(n.cooldown, row[0]) and is_equal_approx(n.mana_cost, row[1]) and is_equal_approx(n.damage_multiplier, row[2]), "%s usa los números de la tabla" % n.id)
+		_ok(is_equal_approx(n.cooldown, row[0]) and is_equal_approx(n.mana_cost, row[1]) and is_equal_approx(n.damage_multiplier, float(row[2]) * float(SkillTuning.BALANCE.get(n.id, 1.0))), "%s usa los números de la tabla" % n.id)
 		var slower: float = float(row[0]) / float(OLD_WAITS[n.id])
 		if UTILITY.has(n.id):
 			_ok(slower >= 1.2 and slower <= 1.35, "%s: la espera sube x%.2f" % [n.id, slower])

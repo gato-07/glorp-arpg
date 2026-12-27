@@ -2,7 +2,7 @@ class_name WarTotem
 extends SkillEntity
 ## Tótem de Guerra. Con maestría (stomp_damage > 0) pisotea el suelo cada STOMP_EVERY segundos.
 
-const HEAL_RATIO: float = 0.02
+const HEAL_RATIO: float = 0.01
 const STOMP_EVERY: float = 2.5
 const STOMP_AIR: float = 0.30
 const DROP_TIME: float = 0.18

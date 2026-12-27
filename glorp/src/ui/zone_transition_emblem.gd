@@ -73,8 +73,14 @@ func _draw() -> void:
 				_draw_bone_emblem(scale_step)
 			6:
 				_draw_dungeon_emblem(scale_step)
-			_:
+			7:
 				_draw_death_emblem(scale_step)
+			8:
+				_draw_ashfrost_emblem(scale_step)
+			9:
+				_draw_rails_emblem(scale_step)
+			_:
+				_draw_cave_emblem(scale_step)
 
 
 func _draw_portal_sparks() -> void:
@@ -306,3 +312,90 @@ func _draw_death_emblem(sc: float) -> void:
 	# Fosa nasal y grieta en la frente
 	_cell(CENTER + Vector2(-1.0, 1.0), Vector2(2.0, 3.0), void_col)
 	_px_line(CENTER + Vector2(2.0, -12.0), CENTER + Vector2(-1.0, -6.0), crimson, 1.0)
+
+
+# 8: Paso de la Escarcha Negra - Brasa viva encerrada en cristal de escarcha y basalto
+func _draw_ashfrost_emblem(sc: float) -> void:
+	var dark := Color("#0C0F17")
+	var basalt := Color("#394050")
+	var frost := Color("#88B8D4")
+	var ice := Color("#DFF6FF")
+	var ember := Color("#FF7D38")
+	var hot := Color("#FFE89C")
+	var r: int = int(roundf(16.0 * sc))
+	_px_circle(CENTER, r + 4, dark, true)
+	# Cristal partido de basalto con borde escarchado
+	for y: int in range(-r, r + 1):
+		var hw: int = r - absi(y)
+		_cell(Vector2(CENTER.x - float(hw), CENTER.y + float(y)), Vector2(float(hw * 2 + 1), 1.0), basalt)
+		if hw <= 2 or absi(y) == r:
+			_cell(Vector2(CENTER.x - float(hw), CENTER.y + float(y)), Vector2(float(hw * 2 + 1), 1.0), ice)
+		else:
+			_cell(Vector2(CENTER.x - float(hw), CENTER.y + float(y)), Vector2(2.0, 1.0), ice)
+			_cell(Vector2(CENTER.x + float(hw - 1), CENTER.y + float(y)), Vector2(2.0, 1.0), frost)
+	# Núcleo de brasa atrapada que palpita
+	var beat: int = 1 if sin(anim_time * 8.0) > 0.0 else 0
+	_px_circle(CENTER, 5 + beat, ember, true)
+	_px_circle(CENTER, 2 + beat, hot, true)
+	# Puntas de escarcha cruzadas
+	for i: int in range(4):
+		var a: float = float(i) * TAU / 4.0 + PI * 0.25
+		_px_line(CENTER + Vector2(cos(a), sin(a)) * 6.0, CENTER + Vector2(cos(a), sin(a)) * float(r + 2), ice, 1.0)
+	# Copos de ceniza y chispas
+	for i: int in range(8):
+		var t: float = fposmod(anim_time * 1.1 + float(i) * 0.13, 1.0)
+		var sx: float = CENTER.x + 16.0 - t * 32.0
+		var sy: float = CENTER.y - 14.0 + t * 28.0 + sin(float(i) * 2.1) * 6.0
+		_cell(Vector2(sx, sy), Vector2.ONE, ember if i % 3 == 0 else ice)
+
+
+# 9: Vías Anegadas - Rueda ferroviaria con raíles cruzados y semáforo parpadeante
+func _draw_rails_emblem(sc: float) -> void:
+	var dark := Color("#081418")
+	var steel := Color("#7E8A94")
+	var rust := Color("#8B5434")
+	var sig := Color("#6FC2A8")
+	var amber := Color("#E8B85A")
+	var r: int = int(roundf(16.0 * sc))
+	_px_circle(CENTER, r + 4, dark, true)
+	# Raíles en aspa
+	_px_line(CENTER + Vector2(-14.0, -10.0) * sc, CENTER + Vector2(14.0, 10.0) * sc, rust, 3.0)
+	_px_line(CENTER + Vector2(-14.0, -10.0) * sc, CENTER + Vector2(14.0, 10.0) * sc, steel, 1.0)
+	_px_line(CENTER + Vector2(-14.0, 10.0) * sc, CENTER + Vector2(14.0, -10.0) * sc, rust, 3.0)
+	_px_line(CENTER + Vector2(-14.0, 10.0) * sc, CENTER + Vector2(14.0, -10.0) * sc, steel, 1.0)
+	# Aro de rueda ferroviaria girando despacio
+	_px_circle(CENTER, r - 3, steel, false)
+	var spin: float = anim_time * 0.9
+	for i: int in range(6):
+		var a: float = spin + float(i) * TAU / 6.0
+		_px_line(CENTER, CENTER + Vector2(cos(a), sin(a)) * float(r - 4), rust, 1.0)
+	# Lente de semáforo parpadeante en el centro
+	var blink: bool = int(anim_time * 6.0) % 3 != 0
+	_px_circle(CENTER, 4, dark, true)
+	_px_circle(CENTER, 3, sig if blink else amber, true)
+	_cell(CENTER - Vector2.ONE, Vector2.ONE, Color("#E8FFF8"))
+
+
+# 10: Bajar a la caverna - Arco de roca y peldaños hacia la oscuridad con motas del bioma madre
+func _draw_cave_emblem(sc: float) -> void:
+	var dark := Color("#07060C")
+	var rock_dk := Color("#2B2736")
+	var rock_hi := Color("#6D667D")
+	var r: int = int(roundf(17.0 * sc))
+	_px_circle(CENTER, r + 3, dark, true)
+	_px_circle(CENTER, r, rock_dk, true)
+	_px_circle(CENTER, r, rock_hi, false)
+	# Boca negra en arco
+	_px_circle(CENTER + Vector2(0.0, 2.0), r - 5, dark, true)
+	# Escalones descendiendo hacia el fondo
+	for i: int in range(5):
+		var w_step: float = float(14 - i * 2) * sc
+		var sy: float = CENTER.y + (float(i) * 2.6 - 2.0) * sc
+		var col: Color = rock_hi.darkened(float(i) * 0.16)
+		_cell(Vector2(CENTER.x - w_step * 0.5, sy), Vector2(w_step, 2.0), col)
+	# Destellos de mineral / esporas del color de acento de la zona madre
+	for i: int in range(6):
+		var a: float = float(i) * TAU / 6.0 + anim_time * 0.7
+		var p: Vector2 = CENTER + Vector2(cos(a), sin(a)) * float(r - 2)
+		var lit: bool = (int(anim_time * 5.0) + i) % 2 == 0
+		_cell(p, Vector2(2.0, 2.0) if lit else Vector2.ONE, accent if lit else accent.darkened(0.35))

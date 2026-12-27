@@ -33,7 +33,7 @@ static func _open(ctx: SkillContext, pose: String, time: float, squash: Vector2)
 static func aegis(ctx: SkillContext) -> bool:
 	var mastered: bool = _open(ctx, "cast", 0.36, Vector2(0.88, 1.18))
 	ctx.sfx("cleric_heal", 0.05, -6.5)
-	GameState.add_shield((26.0 + float(ctx.rank) * 12.0 + ctx.attr("white_magic") * 3.5) * ctx.power)
+	GameState.add_shield((20.0 + float(ctx.rank) * 10.0 + ctx.attr("white_magic") * 1.6) * ctx.power)
 	var here: Vector2 = ctx.player.global_position
 	var radius: float = ctx.node.range_px
 	if mastered:
@@ -66,7 +66,7 @@ static func _ward(ctx: SkillContext, radius: float) -> void:
 		VfxArcane.play(ctx.player, "ward_pop", proj.global_position, {"to": ctx.origin - proj.global_position})
 		proj.queue_free()
 		gained += 1
-	GameState.add_shield(ctx.stats.max_hp * 0.04 * float(mini(gained, WARD_MAX)))
+	GameState.add_shield(ctx.stats.max_hp * 0.02 * float(mini(gained, WARD_MAX)))
 
 
 static func _shield_full(ctx: SkillContext) -> bool:
@@ -132,7 +132,7 @@ static func sanctuary(ctx: SkillContext) -> bool:
 	zone.damage = (4.0 + ctx.stats.white_damage * 0.35) * ctx.scale
 	zone.damage_type = WHITE
 	zone.color = LIGHT
-	zone.heal_ratio_per_sec = ctx.by_rank([0.02, 0.03, 0.04]) * ctx.power
+	zone.heal_ratio_per_sec = ctx.by_rank([0.015, 0.02, 0.025]) * ctx.power
 	zone.mastered = mastered
 	zone.follow_speed = 45.0 if mastered else 0.0
 	ctx.deploy(zone, ctx.player.global_position)
@@ -147,7 +147,7 @@ static func guard(ctx: SkillContext) -> bool:
 	g.mastered = _open(ctx, "shoot", g.life * 0.6, Vector2(1.10, 0.92))
 	g.radius = ctx.node.range_px
 	g.damage = (16.0 + ctx.stats.white_damage * 1.5) * ctx.scale
-	g.shield_ratio = ctx.by_rank([0.06, 0.08, 0.10]) * ctx.power
+	g.shield_ratio = ctx.by_rank([0.04, 0.05, 0.06]) * ctx.power
 	ctx.deploy(g, ctx.player.global_position)
 	ctx.sfx("cleric_heal", 0.10, -8.0)
 	return true

@@ -9,12 +9,7 @@ const NAME_MAX: int = 48
 const EFFECT_MAX: int = 160
 const MAX_AFFIXES: int = 5
 const SHARD_ID: String = "glorp_shard"
-const DRAWBACK_ID: String = "bizarre_drawback"
-## Topes que tuvieron estos bonos: las piezas de entonces siguen siendo buenas.
-const OLD_CAPS: Dictionary = {"attack_speed_bonus": 0.40, "cooldown_reduction_bonus": 0.18}
-
-## id de afijo -> AffixData del catálogo (construir la lista entera es caro)
-static var _affixes: Dictionary = {}
+const DRAWBACK_ID: String = ItemScaling.DRAWBACK_ID
 
 
 ## "" si se puede ofrecer; si no, el motivo.
@@ -69,17 +64,24 @@ static func clean(raw: Variant) -> Dictionary:
 	var qty: int = _whole(d.get("qty"), 1, maxi(1, base.max_stack))
 	if rarity < 0 or level < 0 or qty < 0 or not d.get("affixes") is Array:
 		return {}
+	# Pieza de la escala anterior (un trato pendiente de otra versión): se rehace antes de medirla.
+	if not d.has("v"):
+		if (d["affixes"] as Array).size() > MAX_AFFIXES + 1 or not (d["affixes"] as Array).all(_is_affix.bind(base, level)):
+			return {}
+		d = ItemInstance.from_dict({"id": base.id, "name": Net.clean_text(d.get("name"), NAME_MAX), "rarity": rarity, "level": level, "qty": qty,
+			"unique": Net.clean_text(d.get("unique"), EFFECT_MAX), "look": maxi(0, _whole(d.get("look"), 0, 0x7FFFFFFF)), "affixes": d["affixes"]}).to_dict()
 	var raw_affixes: Array = d["affixes"]
 	var gear: bool = base.category in [GameEnums.ItemCategory.WEAPON, GameEnums.ItemCategory.ARMOR, GameEnums.ItemCategory.ACCESSORY]
 	# La pega de una pieza de saldo va aparte: no ocupa sitio de bono.
 	var extra: int = 1 if rarity == GameEnums.ItemRarity.RARE else 0
 	if raw_affixes.size() > (_affix_limit(rarity) + extra if gear else 0):
 		return {}
-	var tpl: Dictionary = _unique_of(base) if rarity == GameEnums.ItemRarity.UNIQUE else {}
+	var tpl: Dictionary = ItemDatabase.unique_template_for(base.id) if rarity == GameEnums.ItemRarity.UNIQUE else {}
+	var count: int = raw_affixes.filter(func(r: Variant) -> bool: return not (r is Dictionary and (r as Dictionary).get("id") is String and r["id"] == DRAWBACK_ID)).size()
 	var affixes: Array = []
 	var used: Dictionary = {}
 	for r: Variant in raw_affixes:
-		var a: Dictionary = _clean_affix(r, base, rarity, level, tpl)
+		var a: Dictionary = _clean_affix(r, base, rarity, level, tpl, count)
 		if a.is_empty() or used.has(a["id"]):
 			return {}
 		used[a["id"]] = true
@@ -91,7 +93,16 @@ static func clean(raw: Variant) -> Dictionary:
 		"id": base.id, "name": shown if gear and shown != "" else base.display_name, "rarity": rarity, "level": level, "qty": qty,
 		"unique": Net.clean_text(d.get("unique"), EFFECT_MAX) if rarity == GameEnums.ItemRarity.UNIQUE else "",
 		"look": maxi(0, _whole(d.get("look"), 0, 0x7FFFFFFF)), "affixes": affixes,
+		"v": ItemScaling.VERSION,
 	}
+
+
+# Bono de la escala anterior: números finitos y dentro de lo que daba el juego entonces.
+static func _is_affix(raw: Variant, base: ItemData, level: int) -> bool:
+	if not raw is Dictionary or not (raw as Dictionary).get("id") is String or not (raw as Dictionary).get("bonuses") is Dictionary:
+		return false
+	return (raw["bonuses"] as Dictionary).values().all(func(v: Variant) -> bool: return (v is int or v is float) and is_finite(float(v))) \
+		and ItemScaling.old_fits(raw["bonuses"], raw["id"], base, level)
 
 
 static func _affix_limit(rarity: int) -> int:
@@ -112,23 +123,9 @@ static func _whole(v: Variant, lo: int, hi: int) -> int:
 	return -1
 
 
-static func _unique_of(base: ItemData) -> Dictionary:
-	for t: Dictionary in ItemDatabase.get_unique_templates():
-		if str(t["base_id"]) == base.id:
-			return t
-	return {}
-
-
-static func _known(id: String) -> AffixData:
-	if _affixes.is_empty():
-		for a: AffixData in AffixDatabase.get_prefixes() + AffixDatabase.get_suffixes():
-			_affixes[a.id] = a
-	return _affixes.get(id) as AffixData
-
-
 # Nombre, escuela y resumen salen del catálogo; de fuera solo se aceptan los números, y ninguno por
-# encima de lo que podría tocar a ese nivel (con las fórmulas de hoy o las de la primera versión).
-static func _clean_affix(raw: Variant, base: ItemData, rarity: int, level: int, tpl: Dictionary) -> Dictionary:
+# encima de lo que podría tocar a ese nivel, con esa rareza y ese número de afijos.
+static func _clean_affix(raw: Variant, base: ItemData, rarity: int, level: int, tpl: Dictionary, count: int) -> Dictionary:
 	if not raw is Dictionary or not (raw as Dictionary).get("id") is String or not (raw as Dictionary).get("bonuses") is Dictionary:
 		return {}
 	var id: String = (raw as Dictionary)["id"]
@@ -144,14 +141,13 @@ static func _clean_affix(raw: Variant, base: ItemData, rarity: int, level: int, 
 	elif id == "unique_affix":
 		if tpl.is_empty():
 			return {}
-		var two_hand: bool = base.handedness == GameEnums.WeaponHandedness.TWO_HAND
-		known = LootGenerator._make_unique_affix(tpl, level, two_hand)
-		limit = AffixDatabase.scale_block(tpl["bonuses"] as StatBlock, maxf(1.0, LootGenerator.unique_scale(level)) * (LootGenerator.TWO_HAND_MULT if two_hand else 1.0))
+		known = LootGenerator._make_unique_affix(tpl, level, base)
+		limit = known.bonuses
 	else:
-		known = _known(id)
-		if known == null:
+		known = AffixDatabase.by_id(id)
+		if known == null or rarity == GameEnums.ItemRarity.COMMON:
 			return {}
-		limit = AffixDatabase.scale_block(known.bonuses, 1.25 * maxf(1.0 + 0.14 * float(level + 1), AffixDatabase.level_scale(level + 2)))
+		limit = ItemScaling.affix_bonuses(known.bonuses, base, rarity, level, count, 1.0)
 	var top: Dictionary = limit.to_dict()
 	var given: Dictionary = (raw as Dictionary)["bonuses"]
 	if given.size() > top.size():
@@ -161,7 +157,7 @@ static func _clean_affix(raw: Variant, base: ItemData, rarity: int, level: int, 
 		var v: Variant = given[key]
 		if not key is String or not top.has(key) or not (v is int or v is float) or not is_finite(float(v)):
 			return {}
-		var most: float = maxf(float(top[key]), float(OLD_CAPS.get(key, 0.0)))
+		var most: float = float(top[key])
 		if float(v) < minf(0.0, most) - 0.0011 or float(v) > maxf(0.0, most) + 0.0011:
 			return {}
 		# El JSON del guardado baila el último decimal; así el resumen no depende de eso.

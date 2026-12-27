@@ -5,6 +5,8 @@ extends SkillEntity
 const LIGHT: Color = Color("#FFF3A8")
 const RIPOSTE_TIME: float = 4.0
 const RIPOSTE_BONUS: float = 0.50
+## Bloqueos que dan escudo en cada guardia: una lluvia de esporas no lo llena.
+const SHIELD_BLOCKS: int = 3
 
 var radius: float = 78.0
 var damage: float = 20.0
@@ -12,6 +14,7 @@ var shield_ratio: float = 0.06
 var mastered: bool = false
 
 var _flash: float = 0.0
+var _blocks: int = 0
 
 
 func _start() -> void:
@@ -38,7 +41,9 @@ func _step(delta: float) -> void:
 
 func on_block() -> void:
 	_flash = 1.0
-	GameState.add_shield(GameState.computed_stats.max_hp * shield_ratio)
+	_blocks += 1
+	if _blocks <= SHIELD_BLOCKS:
+		GameState.add_shield(GameState.computed_stats.max_hp * shield_ratio)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		(enemy.get("status") as StatusEffects).apply_freeze(0.6)
 		strike_direct(enemy, damage, GameEnums.DamageType.WHITE_MAGIC)

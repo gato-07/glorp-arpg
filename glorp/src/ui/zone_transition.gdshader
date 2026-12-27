@@ -2,8 +2,9 @@ shader_type canvas_item;
 
 // Transiciones de pantalla completa en rejilla de 640x360 (sin antialias ni degradados suaves).
 // u_motif: 0=hub, 1=overworld, 2=ashen_foundry, 3=crystal_glacier,
-//          4=volt_marsh, 5=bone_clockwork, 6=dungeon_boss, 7=death
-// u_kind:  0=portal, 1=waypoint, 2=death
+//          4=volt_marsh, 5=bone_clockwork, 6=dungeon_boss, 7=death,
+//          8=ashfrost_pass, 9=drowned_rails, 10=cave
+// u_kind:  0=portal, 1=waypoint, 2=death, 3=cave
 // u_phase: 0=closing, 1=covered, 2=revealing
 
 uniform int u_motif = 0;
@@ -456,6 +457,111 @@ void eval_death(vec2 uv, vec2 aspect, float p, float b, out float cov_val, out v
 	}
 }
 
+// --- 8: ASHFROST PASS (Paso de la Escarcha Negra) - Ventisca de ceniza, basalto y brasas heladas ---
+void eval_ashfrost(vec2 uv, float p, float b, out float cov_val, out vec3 col) {
+	// Barrido diagonal de ventisca helada y ceniza
+	float diag = uv.x * 0.62 + uv.y * 0.38;
+	vec3 vor = voronoi(uv * vec2(12.0, 7.0) + vec2(-u_time * 0.14, u_time * 0.08));
+	float gust = fbm(uv * vec2(9.0, 5.0) + vec2(-u_time * 0.6, u_time * 0.3)) * 0.16;
+	if (u_phase == 2) {
+		cov_val = clamp((1.0 - diag) * 0.64 + vor.z * 0.28 + 0.04, 0.02, 0.96);
+	} else {
+		cov_val = clamp(diag * 0.78 + gust + vor.x * 0.10 - 0.04, 0.02, 0.96);
+	}
+
+	vec3 c_basalt = vec3(0.055, 0.067, 0.098);
+	vec3 c_ash    = vec3(0.165, 0.188, 0.235);
+	vec3 c_frost  = vec3(0.420, 0.545, 0.655);
+	vec3 c_ice    = vec3(0.745, 0.885, 0.960);
+	vec3 c_ember  = vec3(0.950, 0.480, 0.210);
+	vec3 c_hot    = vec3(1.000, 0.910, 0.580);
+
+	float rock = fbm(uv * vec2(13.0, 8.0));
+	float crack = 1.0 - smoothstep(0.0, 0.10, vor.y);
+	float pulse = 0.5 + 0.5 * sin(u_time * 3.6 + vor.z * 14.0);
+	col = quantize5(rock * 0.55 + vor.z * 0.28, b, c_basalt, c_ash, c_ash, c_frost, c_ice);
+
+	// Grietas con brasas atrapadas bajo escarcha
+	if (crack > 0.35 && vor.z > 0.42) {
+		col = (crack * pulse > 0.65) ? c_hot : c_ember;
+	} else if (vor.y < 0.04) {
+		col = c_ice;
+	}
+
+	float front_dist = p - cov_val;
+	if (p < 0.99 && front_dist >= 0.0 && front_dist < 0.040) {
+		col = (front_dist < 0.015) ? c_ice : c_ember;
+	}
+}
+
+// --- 9: DROWNED RAILS (Vias Anegadas) - Agua turbia sobre traviesas y railes convergentes ---
+void eval_rails(vec2 uv, float p, float b, out float cov_val, out vec3 col) {
+	float wave =
+		sin(uv.x * 14.0 + u_time * 4.2) * 0.036 +
+		sin(uv.x * 29.0 - u_time * 6.5) * 0.018;
+	cov_val = clamp((1.0 - uv.y) * 0.88 + wave + 0.04, 0.02, 0.96);
+
+	vec3 c_deep  = vec3(0.035, 0.075, 0.090);
+	vec3 c_murk  = vec3(0.075, 0.165, 0.190);
+	vec3 c_teal  = vec3(0.145, 0.310, 0.325);
+	vec3 c_rust  = vec3(0.455, 0.280, 0.175);
+	vec3 c_steel = vec3(0.580, 0.635, 0.675);
+	vec3 c_sig   = vec3(0.435, 0.760, 0.660);
+	vec3 c_amber = vec3(0.910, 0.720, 0.350);
+
+	float n = vnoise(vec2(uv.x * 16.0 + u_time * 0.9, uv.y * 10.0));
+	col = quantize5(n * 0.42 + (1.0 - uv.y) * 0.16, b, c_deep, c_murk, c_teal, c_teal, c_sig);
+
+	// Via en perspectiva hacia el centro superior (traviesas + dos railes de acero)
+	float persp = mix(0.28, 1.0, clamp(uv.y, 0.05, 1.0));
+	float dx = abs(uv.x - 0.5) / persp;
+	float tie_band = step(0.56, fract(uv.y * 14.0 / persp * 0.45));
+	if (dx < 0.24 && tie_band > 0.5) {
+		col = mix(c_deep, c_rust, 0.55);
+	}
+	float rail_d = abs(dx - 0.16);
+	if (rail_d < 0.018) {
+		col = (rail_d < 0.007) ? c_steel : c_rust;
+	}
+
+	float front_dist = p - cov_val;
+	if (p < 0.99 && front_dist >= 0.0 && front_dist < 0.042) {
+		col = (front_dist < 0.016) ? c_amber : c_sig;
+	}
+}
+
+// --- 10: CAVE (Bajar a la caverna) - Pozo de roca concentrico y peldanos hacia la penumbra ---
+void eval_cave(vec2 uv, vec2 aspect, float p, float b, out float cov_val, out vec3 col) {
+	vec2 c = (uv - vec2(0.5, 0.5)) * aspect;
+	float r = length(c);
+	float ang = atan(c.y, c.x);
+	vec2 dir = vec2(cos(ang), sin(ang));
+	float jag = fbm(dir * 3.2 + vec2(r * 3.0, 1.7)) * 0.18;
+	cov_val = clamp(1.0 - (r + jag) / 1.10, 0.02, 0.96);
+
+	vec3 c_pit   = vec3(0.024, 0.020, 0.036);
+	vec3 c_rock0 = vec3(0.075, 0.068, 0.095);
+	vec3 c_rock1 = vec3(0.145, 0.135, 0.175);
+	vec3 c_rock2 = vec3(0.240, 0.225, 0.275);
+	vec3 c_glow  = mix(c_rock2, u_accent.rgb, 0.80);
+
+	// Anillos de roca escalonada que sugieren bajar por un pozo
+	float step_ring = fract(r * 9.0 + u_time * 0.65);
+	float ridge = step(0.84, step_ring) * smoothstep(0.12, 0.65, r);
+	vec3 vor = voronoi(uv * vec2(10.0, 6.0));
+	float vein = (1.0 - smoothstep(0.0, 0.08, vor.y)) * smoothstep(0.25, 0.80, r);
+	float pulse = 0.5 + 0.5 * sin(u_time * 2.8 + vor.z * 10.0);
+	col = quantize5(r * 0.28 + ridge * 0.34 + vor.z * 0.16, b, c_pit, c_rock0, c_rock1, c_rock2, c_glow);
+	if (vein * pulse > 0.58) {
+		col = c_glow;
+	}
+
+	float front_dist = p - cov_val;
+	if (p < 0.99 && front_dist >= 0.0 && front_dist < 0.042) {
+		col = (front_dist < 0.015) ? c_glow : c_rock2;
+	}
+}
+
 void fragment() {
 	if (u_progress <= 0.001) {
 		discard;
@@ -484,8 +590,14 @@ void fragment() {
 		eval_bone(uv, aspect, p, b, cov_val, col);
 	} else if (u_motif == 6) {
 		eval_dungeon(uv, aspect, p, b, cov_val, col);
-	} else {
+	} else if (u_motif == 7) {
 		eval_death(uv, aspect, p, b, cov_val, col);
+	} else if (u_motif == 8) {
+		eval_ashfrost(uv, p, b, cov_val, col);
+	} else if (u_motif == 9) {
+		eval_rails(uv, p, b, cov_val, col);
+	} else {
+		eval_cave(uv, aspect, p, b, cov_val, col);
 	}
 
 	// Modulacion segun kind: portal (vortice desde la posicion del jugador) vs waypoint (columna de luz)

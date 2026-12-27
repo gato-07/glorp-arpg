@@ -31,6 +31,10 @@ var room_tile: Vector2i = Vector2i(-1, -1)
 var cook_tile: Vector2i = Vector2i(-1, -1)
 var table_tile: Vector2i = Vector2i(-1, -1)
 var juan_tile: Vector2i = Vector2i(-1, -1)
+## Boca de la caverna de esta zona (o de la planta siguiente, dentro de una caverna).
+var cave_tile: Vector2i = Vector2i(-1, -1)
+## Caverna: mismo bioma que su zona principal (zone_type), pero bajo tierra y a oscuras.
+var underground: bool = false
 var portals: Array[Dictionary] = []
 var enemy_packs: Array[Dictionary] = []
 var chests: Array[Vector2i] = []
@@ -39,6 +43,8 @@ var pois: Array[Dictionary] = []
 var props: Array[Dictionary] = []
 var boss_spawn: Vector2i = Vector2i(-1, -1)
 var boss_type: String = ""
+## Guardián de las zonas sin jefe; quién es lo dice ZoneRegistry.guardian_of().
+var guardian_tile: Vector2i = Vector2i(-1, -1)
 var boss_room_rect: Rect2i = Rect2i()
 ## Peligros de suelo: {"tile": Vector2i, "kind": String, "phase": float}
 var hazards: Array[Dictionary] = []

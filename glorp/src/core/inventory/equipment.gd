@@ -205,12 +205,14 @@ func _is_attack_weapon(item: ItemInstance) -> bool:
 	)
 
 
+## Lo que aportan las armas y la armadura puestas, ya escalado por el nivel de cada pieza.
+## `bonus_weight` multiplica lo que atributos y bonos suman a cada golpe (ver ItemScaling).
 func get_weapon_summary() -> Dictionary:
 	var total_armor: float = 0.0
 	for slot_key: Variant in slots.keys():
 		var equipped: ItemInstance = slots.get(slot_key, null) as ItemInstance
 		if equipped != null and equipped.base_data != null:
-			total_armor += equipped.base_data.base_armor
+			total_armor += equipped.armor()
 
 	var main_item: ItemInstance = get_item(GameEnums.EquipSlot.MAIN_HAND)
 	var off_item: ItemInstance = get_item(GameEnums.EquipSlot.OFF_HAND)
@@ -222,6 +224,7 @@ func get_weapon_summary() -> Dictionary:
 			"min_damage": 11.0,
 			"max_damage": 19.0,
 			"attack_speed": 1.15,
+			"bonus_weight": 1.0,
 			"armor": total_armor,
 			"dual_wield": false,
 			"two_hand": false,
@@ -235,10 +238,12 @@ func get_weapon_summary() -> Dictionary:
 		and main_weapon.base_data.handedness == GameEnums.WeaponHandedness.TWO_HAND
 	):
 		var m_two: ItemData = main_weapon.base_data
+		var two_hit: Vector2 = main_weapon.damage_range()
 		return {
-			"min_damage": m_two.base_min_damage,
-			"max_damage": m_two.base_max_damage,
+			"min_damage": two_hit.x,
+			"max_damage": two_hit.y,
 			"attack_speed": m_two.base_attack_speed,
+			"bonus_weight": ItemScaling.bonus_weight(m_two.base_attack_speed, true),
 			"armor": total_armor,
 			"dual_wield": false,
 			"two_hand": true,
@@ -250,10 +255,13 @@ func get_weapon_summary() -> Dictionary:
 	if main_weapon != null and off_weapon != null:
 		var m_data: ItemData = main_weapon.base_data
 		var o_data: ItemData = off_weapon.base_data
+		var hit: Vector2 = main_weapon.damage_range() + off_weapon.damage_range() * ItemScaling.DUAL_SHARE
 		return {
-			"min_damage": m_data.base_min_damage + o_data.base_min_damage * 0.65,
-			"max_damage": m_data.base_max_damage + o_data.base_max_damage * 0.65,
+			"min_damage": hit.x,
+			"max_damage": hit.y,
 			"attack_speed": (m_data.base_attack_speed + o_data.base_attack_speed) * 0.5,
+			# 0,15: lo que acelera llevar dos armas (StatCalculator)
+			"bonus_weight": ItemScaling.bonus_weight((m_data.base_attack_speed + o_data.base_attack_speed) * 0.5 + 0.15, true),
 			"armor": total_armor,
 			"dual_wield": true,
 			"two_hand": false,
@@ -264,10 +272,12 @@ func get_weapon_summary() -> Dictionary:
 
 	var active_weapon: ItemInstance = main_weapon if main_weapon != null else off_weapon
 	var a_data: ItemData = active_weapon.base_data
+	var one_hit: Vector2 = active_weapon.damage_range()
 	return {
-		"min_damage": a_data.base_min_damage,
-		"max_damage": a_data.base_max_damage,
+		"min_damage": one_hit.x,
+		"max_damage": one_hit.y,
 		"attack_speed": a_data.base_attack_speed,
+		"bonus_weight": ItemScaling.bonus_weight(a_data.base_attack_speed, false),
 		"armor": total_armor,
 		"dual_wield": false,
 		"two_hand": false,

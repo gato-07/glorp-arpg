@@ -4,8 +4,8 @@ extends RefCounted
 ## duración de siempre; Projectile.setup() las pasa por aquí. El alcance (velocidad x duración) se
 ## conserva: si algo vuela más rápido, dura menos.
 
-## Velocidad base del jugador sin equipo (StatCalculator: 108 + 1,2 x 6 de destreza).
-const PLAYER_BASE_SPEED: float = 115.0
+## Velocidad base del jugador sin equipo (StatCalculator.BASE_MOVE); con todo encima llega a 145.
+const PLAYER_BASE_SPEED: float = 108.0
 
 ## Carácter de cada proyectil del jugador, clon, torreta y drones.
 const PLAYER_MULT: Dictionary = {

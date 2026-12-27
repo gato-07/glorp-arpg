@@ -321,16 +321,25 @@ func _effective_cooldown(base_cd: float) -> float:
 ## Guerra y Festín de Cráneos pasan por la misma curva que el equipo.
 func attack_interval() -> float:
 	var stats: ComputedStats = GameState.computed_stats
-	var raw: float = stats.attack_speed_raw if stats != null else 1.0
-	if _warcry_timer > 0.0:
-		raw *= 1.25
-	return 1.0 / StatCalculator.attack_rate(raw * passives.attack_speed_mult())
+	if stats == null:
+		return 1.0
+	var fury: float = passives.attack_speed_mult() * (1.25 if _warcry_timer > 0.0 else 1.0)
+	return 1.0 / StatCalculator.attack_rate(stats.attack_speed_base, stats.attack_speed_extra, fury)
+
+
+## Velocidad al andar ahora mismo, con las mejoras temporales dentro de la misma curva.
+func walk_speed() -> float:
+	var stats: ComputedStats = GameState.computed_stats
+	if stats == null:
+		return StatCalculator.BASE_MOVE
+	var haste: float = passives.move_speed_mult()
+	return stats.move_speed if haste == 1.0 else StatCalculator.move_rate(stats.move_extra, haste)
 
 
 func get_phys_damage_mult() -> float:
 	var mult: float = GameState.get_blood_fury_damage_mult()
 	if _warcry_timer > 0.0:
-		mult *= 1.35
+		mult *= 1.25
 	return mult
 
 
@@ -521,8 +530,7 @@ func _physics_process(delta: float) -> void:
 		_dash_timer = maxf(0.0, _dash_timer - delta)
 		velocity = _dash_dir * DASH_SPEED
 	else:
-		var spd: float = GameState.computed_stats.move_speed if GameState.computed_stats != null else 110.0
-		velocity = input_vec * spd * passives.move_speed_mult() + _body_push
+		velocity = input_vec * walk_speed() + _body_push
 		if input_vec.length_squared() > 0.01:
 			_facing = input_vec.normalized()
 
@@ -824,7 +832,7 @@ func _tick_passive_regen(delta: float) -> void:
 		return
 	var changed: bool = false
 	if GameState.current_hp > 0.0 and GameState.current_hp < stats.max_hp:
-		GameState.current_hp = minf(stats.max_hp, GameState.current_hp + stats.hp_regen * delta)
+		GameState.current_hp = minf(stats.max_hp, GameState.current_hp + stats.hp_regen * passives.regen_share() * delta)
 		changed = true
 	if GameState.current_mana < stats.max_mana:
 		GameState.current_mana = minf(stats.max_mana, GameState.current_mana + stats.mana_regen * delta)
@@ -1324,8 +1332,11 @@ func _try_cast_dash() -> void:
 	SoundManager.play_sfx("dash", 0.08, -7.5)
 
 	var stats: ComputedStats = GameState.computed_stats
-	var white_attr: float = float(stats.attributes.white_magic) if stats != null else 5.0
-	GameState.add_shield(10.0 + white_attr * 2.2)
+	# El Impulso protege, pero no en cada zancada
+	if passives.dash_shield_cd <= 0.0:
+		passives.dash_shield_cd = PlayerPassives.DASH_SHIELD_WAIT
+		var white_attr: float = float(stats.attributes.white_magic) if stats != null else 5.0
+		GameState.add_shield(8.0 + white_attr)
 
 	var wr: Node = _get_world_root()
 	if wr != null and wr.has_method("spawn_burst"):
@@ -1730,15 +1741,31 @@ func trigger_chain_lightning(origin_target: Node2D, dmg: float, max_jumps: int) 
 	return struck
 
 
-func apply_leech(heal_amount: float) -> void:
+## Toda la curación continua (robo de vida, auras, suelos, tótem, almas) entra por aquí y comparte
+## un tope por segundo: da igual a cuántos enemigos golpees. Devuelve la Vida ganada de verdad.
+func apply_leech(heal_amount: float) -> float:
 	var stats: ComputedStats = GameState.computed_stats
-	if stats == null or heal_amount <= 0.0:
-		return
-	heal_amount *= passives.arcane.heal_mult()
-	passives.overheal(GameState.current_hp + heal_amount - stats.max_hp)
-	if GameState.current_hp >= stats.max_hp:
-		return
-	GameState.current_hp = minf(stats.max_hp, GameState.current_hp + heal_amount)
+	if stats == null or heal_amount <= 0.0 or GameState.current_hp <= 0.0:
+		return 0.0
+	heal_amount = minf(heal_amount * passives.arcane.heal_mult(), passives.heal_room * stats.max_hp)
+	var gained: float = minf(heal_amount, maxf(0.0, stats.max_hp - GameState.current_hp))
+	var spilled: float = heal_amount - gained
+	if not passives.overheal(spilled):
+		spilled = 0.0
+	passives.heal_room = maxf(0.0, passives.heal_room - (gained + spilled) / stats.max_hp)
+	if gained > 0.0:
+		_gain_hp(gained)
+	return gained
+
+
+## Curación única de una habilidad con espera larga: no pasa por el tope por segundo.
+func heal_burst(ratio: float) -> void:
+	_gain_hp(GameState.computed_stats.max_hp * ratio)
+
+
+func _gain_hp(amount: float) -> void:
+	var stats: ComputedStats = GameState.computed_stats
+	GameState.current_hp = minf(stats.max_hp, GameState.current_hp + amount)
 	EventBus.player_vitals_changed.emit(
 		GameState.current_hp,
 		stats.max_hp,
@@ -1749,20 +1776,16 @@ func apply_leech(heal_amount: float) -> void:
 
 
 func _use_belt(belt_idx: int) -> void:
-	var prev_hp: float = GameState.current_hp
-	var prev_mana: float = GameState.current_mana
-	if GameState.use_belt_slot(belt_idx):
-		var hp_gain: int = int(round(GameState.current_hp - prev_hp))
-		var mp_gain: int = int(round(GameState.current_mana - prev_mana))
-		if hp_gain > 0:
-			EventBus.floating_text_requested.emit(global_position + Vector2(0.0, -18.0), "+%d Vida" % hp_gain, Color("#7CFF9E"))
-		elif mp_gain > 0:
-			EventBus.floating_text_requested.emit(global_position + Vector2(0.0, -18.0), "+%d Maná" % mp_gain, Color("#63B3FF"))
+	var item: ItemInstance = GameState.inventory.get_item(belt_idx)
+	var data: ItemData = item.base_data if item != null else null
+	if GameState.use_belt_slot(belt_idx) and data != null:
+		if data.heal_hp > 0.0:
+			EventBus.floating_text_requested.emit(global_position + Vector2(0.0, -18.0), "+%d Vida poco a poco" % roundi(data.heal_hp), Color("#7CFF9E"))
+		elif data.restore_mana > 0.0:
+			EventBus.floating_text_requested.emit(global_position + Vector2(0.0, -18.0), "+%d Maná poco a poco" % roundi(data.restore_mana), Color("#63B3FF"))
 
 
 func _try_interact() -> void:
-	if Net.trade.use_prompt(): # solo si un compañero está más cerca que cualquier otra cosa
-		return
 	var best_inter: Node2D = null
 	var best_inter_dist: float = INTERACT_RANGE
 	for node: Node in get_tree().get_nodes_in_group("interactables"):
@@ -1819,6 +1842,10 @@ func receive_damage(raw_amount: float, damage_type: int) -> void:
 	var taken: float = GameState.damage_player(raw_amount * passives.incoming_mult(), damage_type)
 	if taken <= 0.0:
 		return
+	# Cuanto más duele, más respiro deja: dos impactos a la vez no se suman.
+	var weight: float = taken / GameState.computed_stats.max_hp
+	_invuln_timer = 0.55 if weight >= 0.20 else (0.35 if weight >= 0.08 else 0.18)
+	passives.fight_timer = PlayerPassives.FIGHT_TIME
 	passives.hold_undying(taken)
 	passives.after_damaged(shield_before)
 	SoundManager.play_sfx("player_hurt", 0.08, -6.0)

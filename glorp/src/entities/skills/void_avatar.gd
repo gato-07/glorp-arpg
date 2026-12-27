@@ -4,11 +4,11 @@ extends SkillEntity
 
 const TICK: float = 0.5
 const DRAIN_PER_SEC: float = 0.02
-const AURA_HEAL: float = 0.25
+const AURA_HEAL: float = 0.12
 const MAX_LIFE: float = 14.0
 const EXTEND: float = 0.5
 const RIP_RANGE: float = 20.0
-const RIP_HEAL: float = 0.03
+const RIP_HEAL: float = 0.02
 
 var radius: float = 58.0
 var damage: float = 5.0

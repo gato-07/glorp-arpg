@@ -18,10 +18,10 @@ static func register_all() -> void:
 		"Un pilar de luz cae sobre el cursor tras 0.4s: 100/125/150% de daño y aturde 0.8s.",
 		2, "cleric_hammer", WHITE, 190.0)
 	_passive("cleric_martyr", "cleric", "Reliquia del Mártir",
-		"Un golpe mortal no te mata: recuperas 25/40% de la Vida y eres invulnerable 1.5s. Se recarga en 90/60s.",
+		"Un golpe mortal no te mata: recuperas 20/30% de la Vida y eres invulnerable 1.5s. Se recarga en 120/90s.",
 		3, 2, "cleric_retribution", WHITE, "last_stand")
 	_active("cleric_sanctuary", "cleric", "Suelo Sacrosanto",
-		"Consagra el suelo 6s: dentro recuperas 2/3/4% de Vida por segundo y los enemigos arden en luz.",
+		"Consagra el suelo 6s: dentro recuperas 1.5/2/2.5% de Vida por segundo y los enemigos arden en luz.",
 		3, "cleric_judgment", WHITE, 58.0)
 
 	# MAGO
@@ -63,7 +63,7 @@ static func register_all() -> void:
 		"Torretas y drones disparan 25/50% más rápido y duran 2/4s más.",
 		3, 2, "eng_plating", TECH, "overclock")
 	_active("eng_drone", "engineer", "Dron Avispón",
-		"Un dron te escolta 14s: dispara al enemigo cercano y te da 6/9/12 de escudo cada 3s.",
+		"Un dron te escolta 14s: dispara al enemigo cercano y te da 4/6/8 de escudo cada 3s.",
 		3, "eng_mines", TECH, 150.0)
 
 	# NINJA
@@ -82,16 +82,16 @@ static func register_all() -> void:
 
 	# ORCO
 	_passive("orc_bleed", "orc", "Hacha Carnicera",
-		"Tus críticos físicos abren una hemorragia: 40/60/80% del golpe como daño extra en 4s.",
+		"Tus críticos físicos abren una hemorragia: 60/90/120% del golpe como daño extra en 4s.",
 		2, 3, "orc_thick_skin", PHYS, "bleed")
 	_active("orc_leap", "orc", "Salto Demoledor",
 		"Saltas hasta el cursor sin recibir daño y aplastas la zona (daño 100/125/150%): empuja y ralentiza 50% durante 2/2.5/3s.",
 		2, "orc_warcry", PHYS, 140.0)
 	_passive("orc_frenzy", "orc", "Festín de Cráneos",
-		"Cada muerte da 4/6/8% de vel. de ataque y 2/3/4% de movimiento durante 5s. Acumula hasta 5.",
+		"Cada muerte da 3/4.5/6% de vel. de ataque y 1/1.5/2% de movimiento durante 5s. Acumula hasta 5; rinde menos cuanto más rápido vas.",
 		3, 3, "orc_bleed", PHYS, "kill_frenzy")
 	_active("orc_totem", "orc", "Tótem de Guerra",
-		"Clava un tótem 10s. Cerca de él haces 15/25/35% más daño y recuperas 2% de Vida por segundo.",
+		"Clava un tótem 10s. Cerca de él haces 15/25/35% más daño y recuperas 1% de Vida por segundo.",
 		3, "orc_leap", PHYS, 84.0)
 
 

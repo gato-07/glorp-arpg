@@ -7,7 +7,6 @@ func _init() -> void:
 
 func _go() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
-	var legacy: bool = args.has("legacy")
 	var n: int = 90
 	for a: String in args:
 		if a.is_valid_int():
@@ -15,10 +14,10 @@ func _go() -> void:
 	var gs: Node = root.get_node("GameState")
 	root.get_node("SoundManager").set("muted", true)
 	var script: GDScript = load("res://tests/tools/balance_sim.gd") as GDScript
-	var sim: RefCounted = script.new(gs, legacy)
+	var sim: RefCounted = script.new(gs)
 	var t0: int = Time.get_ticks_msec()
 	var normal: Array[Dictionary] = sim.call("average", n)
-	script.call("print_table", "ANTES" if legacy else "DESPUÉS", normal)
+	script.call("print_table", "Partida completa", normal)
 	if args.has("quick"): # solo la tabla principal
 		quit()
 		return

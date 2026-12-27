@@ -79,11 +79,18 @@ func _test_buses(sm: Node, check: Callable) -> void:
 
 func _test_composer(check: Callable) -> void:
 	var themes: Dictionary = (load("res://src/core/audio/music_themes.gd") as GDScript).get_script_constant_map()["THEMES"]
-	for id: String in ["title", "hub", "overworld", "ashen_foundry", "crystal_glacier", "volt_marsh", "bone_clockwork", "dungeon_boss", "boss"]:
+	for id: String in [
+		"title", "hub", "overworld", "ashen_foundry", "ashfrost_pass", "crystal_glacier",
+		"volt_marsh", "drowned_rails", "bone_clockwork", "dungeon_boss", "boss",
+		"cave", "cave_overworld", "cave_ashen_foundry", "cave_crystal_glacier",
+		"cave_volt_marsh", "cave_bone_clockwork", "cave_dungeon_boss",
+	]:
 		check.call(themes.has(id), "Tema %s definido" % id)
-	var next: Dictionary = (load("res://src/core/audio/music_manager.gd") as GDScript).get_script_constant_map()["NEXT_THEMES"]
+	var mm_script: GDScript = load("res://src/core/audio/music_manager.gd") as GDScript
+	var next: Dictionary = mm_script.get_script_constant_map()["NEXT_THEMES"]
 	for z: Dictionary in ZoneRegistry.ZONES:
-		check.call(themes.has(z["id"]) and next.has(z["id"]), "%s tiene tema propio" % z["name"])
+		var tid: String = str(mm_script.call("theme_for_zone", str(z["id"])))
+		check.call(themes.has(tid) and next.has(tid), "%s resuelve a tema valido (%s)" % [z["name"], tid])
 	var scores: Dictionary = (load("res://src/core/audio/boss_scores.gd") as GDScript).get_script_constant_map()["SCORES"]
 	for id: String in next:
 		check.call(themes.has(id) and (next[id] as Array).all(func(n: String) -> bool: return themes.has(n) or scores.has(n)), "Temas siguientes de %s" % id)
@@ -97,6 +104,33 @@ func _test_composer(check: Callable) -> void:
 			ok = ok and (not s.has("melody") or (t["melody"] as Dictionary).has(s["melody"]))
 		check.call(ok, "Tema %s: secciones consistentes" % id)
 		check.call(float(steps) * 15.0 / float(t["bpm"]) >= 30.0, "Tema %s dura al menos 30 s" % id)
+
+	# Renderizar temas nuevos (dos zonas intermedias y dos variantes de caverna) y comprobar señal, bucle y memoria
+	var composer: GDScript = load("res://src/core/audio/music_composer.gd") as GDScript
+	var cave_hashes: Dictionary = {}
+	for tid: String in ["ashfrost_pass", "drowned_rails", "cave_overworld", "cave_ashen_foundry"]:
+		var t0: int = Time.get_ticks_msec()
+		var wav: AudioStreamWAV = composer.new().call("render", tid, 7) as AudioStreamWAV
+		var ms: int = Time.get_ticks_msec() - t0
+		check.call(wav != null and wav.stereo and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD, "%s: WAV estereo en bucle (%d ms)" % [tid, ms])
+		if wav == null:
+			continue
+		var pcm: PackedByteArray = wav.data
+		check.call(pcm.size() > 2_000_000 and pcm.size() < 6_000_000, "%s: tamaño en rango (%.2f MB)" % [tid, float(pcm.size()) / 1048576.0])
+		var peak: int = 0
+		var jump: int = 0
+		var last: int = pcm.decode_s16(0)
+		for i: int in range(0, pcm.size(), 16):
+			var v: int = pcm.decode_s16(i)
+			peak = maxi(peak, absi(v))
+			jump = maxi(jump, absi(v - last))
+			last = v
+		check.call(peak > 6000 and peak < 32000, "%s: señal sin recorte (pico %d)" % [tid, peak])
+		var seam: int = absi(pcm.decode_s16(pcm.size() - 4) - pcm.decode_s16(0))
+		check.call(seam <= jump, "%s: bucle sin salto (%d vs %d)" % [tid, seam, jump])
+		if tid.begins_with("cave_"):
+			cave_hashes[pcm.slice(0, 4096).hex_encode().md5_text()] = true
+	check.call(cave_hashes.size() == 2, "Las variantes de caverna suenan distintas por zona madre")
 
 
 func _test_tavern(check: Callable) -> void:
@@ -204,6 +238,16 @@ func _test_music_manager(tree: SceneTree, check: Callable) -> void:
 			check.call(str(mm.get("current_theme")) == z["boss"], "%s: suena su tema" % z["boss_name"])
 			bus.emit_signal("boss_defeated", z["boss_name"])
 			check.call(str(mm.get("current_theme")) == z["id"], "%s: al vencer vuelve su zona" % z["boss_name"])
+	# Zonas intermedias y cavernas cambian al tema esperado
+	bus.emit_signal("zone_changed", "ashfrost_pass", "Escarcha Negra")
+	check.call(str(mm.get("current_theme")) == "ashfrost_pass", "ashfrost_pass usa su tema propio")
+	bus.emit_signal("zone_changed", "drowned_rails", "Vías Anegadas")
+	check.call(str(mm.get("current_theme")) == "drowned_rails", "drowned_rails usa su tema propio")
+	bus.emit_signal("zone_changed", "ashen_foundry_cave", "Galerías de Escoria")
+	check.call(str(mm.get("current_theme")) == "cave_ashen_foundry", "Caverna usa tema de caverna de su zona madre")
+	bus.emit_signal("zone_changed", "ashen_foundry_cave2", "Fondo de Escoria")
+	check.call(str(mm.get("current_theme")) == "cave_ashen_foundry", "Segunda planta comparte tema de caverna con la primera")
+	bus.emit_signal("zone_changed", "dungeon_boss", "Catedral")
 	limit = Time.get_ticks_msec() + 30000
 	bus.emit_signal("boss_spawned", "X", "", 1.0, 1.0)
 	while str(mm.get("playing_theme")) != "boss_archon" and Time.get_ticks_msec() < limit:

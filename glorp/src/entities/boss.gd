@@ -17,6 +17,9 @@ const STAGGER_TIME: float = 0.75
 const STAGGER_COOLDOWN: float = 9.0
 ## Vida (fracción) que hay que quitarle de golpe para que se tambalee; la cuenta se enfría sola.
 const STAGGER_POISE: float = 0.11
+## Segunda fase: ataca más seguido y se mueve más deprisa.
+const PHASE2_WAIT: float = 0.70
+const PHASE2_SPEED: float = 1.35
 
 var boss_type: String = "boss_archon"
 var boss_name: String = "Arconte Crono-Viscoso"
@@ -591,7 +594,7 @@ func _physics_process(delta: float) -> void:
 		move_dir = Vector2.ZERO
 	elif _hold_timer > 0.0 or _release_timer > 0.0:
 		move_dir *= 0.45 if FLOATERS.has(boss_type) else 0.0
-	velocity = move_dir * (move_speed * (1.28 if _phase2 else 1.0)) * time_scale
+	velocity = move_dir * (move_speed * (PHASE2_SPEED if _phase2 else 1.0)) * time_scale
 	move_and_slide()
 	_animate(delta, move_dir.length())
 
@@ -605,7 +608,7 @@ func _physics_process(delta: float) -> void:
 		_windup_total = _windup_timer
 		_hold_timer = 0.0
 		_release_timer = 0.0
-		_attack_timer = float(spec[2]) * (0.76 if _phase2 else 1.0)
+		_attack_timer = float(spec[2]) * (PHASE2_WAIT if _phase2 else 1.0)
 
 
 func _stand(delta: float) -> void:
@@ -932,7 +935,7 @@ func _fall(mine: bool) -> void:
 	_clear_field()
 	var death_pos: Vector2 = global_position
 	SoundManager.play_sfx("boss_die", 0.03, -3.5)
-	GameState.gain_xp(xp_reward)
+	GameState.gain_foe_xp(xp_reward, boss_level)
 	if mine:
 		EventBus.enemy_killed_by_player.emit(death_pos)
 		var passives: PlayerPassives = PlayerPassives.of(get_tree())

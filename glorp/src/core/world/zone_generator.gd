@@ -5,6 +5,7 @@ extends RefCounted
 
 static func generate_zone(zone_id: String, seed_value: int = 1337) -> ZoneData:
 	var zone: ZoneData = _trace(zone_id, seed_value)
+	ZoneLinks.apply(zone)
 	PoiPlacer.place(zone)
 	return zone
 
@@ -23,6 +24,12 @@ static func _trace(zone_id: String, seed_value: int) -> ZoneData:
 			return ZoneClockwork.build(seed_value)
 		"dungeon_boss":
 			return ZoneDungeon.build(seed_value)
+		"ashfrost_pass":
+			return ZoneAshfrost.build(seed_value)
+		"drowned_rails":
+			return ZoneRails.build(seed_value)
+	if ZoneRegistry.is_cave(zone_id):
+		return ZoneCave.build(zone_id, seed_value)
 	return _generate_hub(seed_value)
 
 

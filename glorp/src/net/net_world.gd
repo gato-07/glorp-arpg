@@ -173,6 +173,8 @@ func _ask_travel(zone_id: String, tag: String) -> void:
 func _propose_travel(peer_id: int, zone_id: String, tag: String) -> void:
 	if not _countdown.is_empty() or not _queued.is_empty() or ZoneRegistry.get_zone(zone_id).is_empty() or tag == "respawn":
 		return
+	if not Expedition.can_enter(GameState.current_zone_id, zone_id, tag):
+		return
 	if tag == Expedition.PORTAL_TAG and not root().expedition.portal_links(GameState.current_zone_id, zone_id):
 		return
 	if Net.party_size() < 2:
@@ -302,7 +304,7 @@ func _describe(foe: Node2D) -> Array:
 	if boss != null:
 		return [boss.net_id, true, boss.boss_type, boss.boss_level, false, boss.max_hp, boss.hp, boss.global_position, -1]
 	var e: Enemy = foe as Enemy
-	return [e.net_id, false, e.enemy_type, e.enemy_level, e.is_champion, e.max_hp, e.hp, e.global_position, int(e.get_meta("poi", -1))]
+	return [e.net_id, false, e.enemy_type, e.enemy_level, e.is_champion, e.max_hp, e.hp, e.global_position, WorldRoot.GUARDIAN if e.is_guardian() else int(e.get_meta("poi", -1))]
 
 
 ## Enemigo por su número de red, o null.

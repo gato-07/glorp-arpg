@@ -823,9 +823,10 @@ func _refresh_bizarre_detail(offers: Array[BizarreMarket.Offer]) -> void:
 			_detail_lines.add_child(UiTheme.make_divider(Color(0.70, 0.42, 1.0, 0.32)))
 			var info: String = "Base: %s (%s)" % [base.display_name, GameEnums.slot_name(base.equip_slot)]
 			if base.base_max_damage > 0.0:
-				info += "\nDaño base: %d-%d · Vel. %.2f" % [int(round(base.base_min_damage)), int(round(base.base_max_damage)), base.base_attack_speed]
+				var hit: Vector2 = ItemScaling.damage_range(base, MerchantStock.gear_level())
+				info += "\nDaño base: %d-%d · Vel. %.2f" % [int(hit.x), int(hit.y), base.base_attack_speed]
 			elif base.base_armor > 0.0:
-				info += "\nArmadura base: %d" % int(round(base.base_armor))
+				info += "\nArmadura base: %d" % int(ItemScaling.armor(base, MerchantStock.gear_level()))
 			var blbl := ShopViews.make_label(info, 8, UiTheme.ARCANE_BLUE)
 			blbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_detail_lines.add_child(blbl)

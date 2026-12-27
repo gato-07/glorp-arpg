@@ -24,7 +24,9 @@ func _world_entries() -> Array[Dictionary]:
 func _test_world_entries_and_sprites() -> void:
 	_check.call(not CodexData.CATEGORIES.is_empty() and CodexData.CATEGORIES[0] == "Mundo", "Mundo es la primera categoría del códice")
 	var worlds: Array[Dictionary] = _world_entries()
-	_check.call(worlds.size() == 5, "Mundo tiene exactamente 5 fichas (%d)" % worlds.size())
+	_check.call(worlds.size() == 8, "Mundo tiene exactamente 8 fichas (%d)" % worlds.size())
+	for zid: String in ["world_ashfrost_pass", "world_drowned_rails", "world_caves"]:
+		_check.call(not CodexData.get_entry(zid).is_empty(), "Ficha provisional '%s' existe" % zid)
 	for e: Dictionary in worlds:
 		var eid: String = str(e["id"])
 		var sid: String = str(e["sprite"])
@@ -100,6 +102,7 @@ func _test_mouse_click_rebuilds(tree: SceneTree) -> void:
 
 	var tabs: HBoxContainer = panel.get("_tabs_row") as HBoxContainer
 	var cards: GridContainer = panel.get("_cards_grid") as GridContainer
+	var scroll: ScrollContainer = panel.get("_scroll") as ScrollContainer
 	_check.call(tabs.get_child_count() == CodexData.CATEGORIES.size(), "Pestañas: existen las %d categorías" % CodexData.CATEGORIES.size())
 	for ti: int in range(tabs.get_child_count()):
 		var tbtn: Control = tabs.get_child(ti) as Control
@@ -119,10 +122,15 @@ func _test_mouse_click_rebuilds(tree: SceneTree) -> void:
 			return str(e["category"]) == category
 		)
 		if entries.size() > 1:
-			await _click_control(tree, cards.get_child(entries.size() - 1) as Control)
+			var last_card: Control = cards.get_child(entries.size() - 1) as Control
+			scroll.ensure_control_visible(last_card)
+			await tree.process_frame
+			await _click_control(tree, last_card)
 		for j: int in range(entries.size()):
 			var expected_id: String = str(entries[j]["id"])
 			var card: Control = cards.get_child(j) as Control
+			scroll.ensure_control_visible(card)
+			await tree.process_frame
 			await _click_control(tree, card)
 			_check.call(str(panel.get("_selected_id")) == expected_id, "Ratón: selecciona ficha '%s'" % expected_id)
 			_check.call(cards.get_child_count() == entries.size(), "Ratón: sin fichas duplicadas tras '%s'" % expected_id)

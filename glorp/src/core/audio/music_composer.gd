@@ -65,6 +65,8 @@ func render(theme_id: String, seed_value: int) -> AudioStreamWAV:
 		_apply_room(float(_theme["room"]))
 	if _theme.has("ambience"):
 		_add_tavern(float(_theme["ambience"]))
+	if _theme.has("cave_ambience"):
+		_add_cave_ambience(float(_theme["cave_ambience"]))
 	if abort:
 		return null
 	var wav: AudioStreamWAV = _master()
@@ -920,6 +922,47 @@ func _add_tavern(amount: float) -> void:
 	var mug: PackedFloat32Array = _voice("bell", 1870.0, 1.0, 1.31, 0.12, [0.001, 0.09, 0.0, 0.05], 5000.0, 2500.0, 0.1, 0.8, 0.0)
 	for _c: int in range(int(seconds / 11.0)):
 		_mix(mug, _rng.randi_range(0, _len - 1), amount * 0.9, _rng.randf_range(-0.8, 0.8), 0.0)
+
+
+# Corriente grave de galería y gotas sueltas con eco, sin costura en el bucle.
+func _add_cave_ambience(amount: float) -> void:
+	var l: PackedFloat32Array = _left
+	var r: PackedFloat32Array = _right
+	var lp_l: float = 0.0
+	var lp_r: float = 0.0
+	var turn: float = TAU / float(_len)
+	var mod_l: float = 0.0
+	var mod_r: float = 0.0
+	var old_l: float = 0.0
+	var old_r: float = 0.0
+	for i: int in range(0, _len - 3, 4):
+		if i % 64 == 0:
+			var t: float = float(i) * turn
+			mod_l = (0.55 + 0.30 * sin(t * 7.0) + 0.15 * sin(t * 19.0 + 0.8)) * amount
+			mod_r = (0.55 + 0.30 * sin(t * 9.0 + 1.4) + 0.15 * sin(t * 23.0 + 2.1)) * amount
+		lp_l += 0.045 * (_rng.randf_range(-1.0, 1.0) - lp_l)
+		lp_r += 0.045 * (_rng.randf_range(-1.0, 1.0) - lp_r)
+		var v_l: float = lp_l * mod_l
+		var v_r: float = lp_r * mod_r
+		var s_l: float = (v_l - old_l) * 0.25
+		var s_r: float = (v_r - old_r) * 0.25
+		for k: int in range(4):
+			old_l += s_l
+			old_r += s_r
+			l[i + k] += old_l
+			r[i + k] += old_r
+	# Gotas de agua resonantes con ligero barrido ascendente
+	var seconds: float = float(_len) / float(SR)
+	var drop_count: int = maxi(4, int(seconds * 0.32))
+	for d: int in range(drop_count):
+		var f0: float = _rng.randf_range(620.0, 1180.0)
+		var drop: PackedFloat32Array = _drum_tone(0.11, f0 * 0.82, f0 * 1.24, 18.0, 8.5, 0.0, 0.02)
+		var at: int = _rng.randi_range(0, _len - 1)
+		var pan: float = _rng.randf_range(-0.75, 0.75)
+		_mix(drop, at, amount * _rng.randf_range(0.7, 1.4), pan, 0.0)
+		# Pequeño eco manual de la gota dentro de la galería
+		_mix(drop, at + int(0.26 * SR), amount * 0.45, -pan * 0.7, 0.0)
+		_mix(drop, at + int(0.54 * SR), amount * 0.22, pan * 0.5, 0.0)
 
 
 # Nivel uniforme entre temas, saturacion suave y conversion a PCM de 16 bits.

@@ -13,6 +13,7 @@ func run(tree: SceneTree, check: Callable) -> void:
 	_hero_options(check)
 	_hero_frames(check)
 	_creatures(check)
+	_biome_props_and_floors(check)
 	await _in_world(tree, check)
 	tree.root.get_node("GameState").call("start_new_run", 777)
 
@@ -120,6 +121,65 @@ func _creatures(check: Callable) -> void:
 		check.call(looks.size() == BossMotion.patterns(id).size(), "%s: cada ataque se anuncia con una postura distinta" % id)
 	check.call(CreatureArt.windup_frame(0.0) == 0 and CreatureArt.windup_frame(1.0) == CreatureArt.RELEASE_FRAME - 1, "La anticipación acaba justo antes del golpe")
 	check.call(CreatureArt.release_frame(0.0) == CreatureArt.RELEASE_FRAME and CreatureArt.release_frame(1.0) == CreatureArt.ACTION_FRAMES - 1, "El golpe arranca en su frame")
+
+
+func _biome_props_and_floors(check: Callable) -> void:
+	var new_ids: Array[String] = [
+		"prop_frost_brazier", "prop_ice_ember", "prop_frozen_chimney", "prop_frost_girder",
+		"prop_ash_cairn", "prop_basalt_shard", "decal_ash_drift",
+		"prop_rail_cart", "prop_dead_signal", "prop_twisted_rail", "prop_rail_buffer",
+		"prop_sunken_gear", "prop_bone_pile", "decal_rail_ties",
+		"prop_stalagmite", "prop_cave_shroom", "prop_cave_crystal",
+		"prop_cave_roots", "prop_cave_bones", "prop_cave_torch",
+		"cave_mouth_overworld", "cave_mouth_ashen_foundry", "cave_mouth_crystal_glacier",
+		"cave_mouth_volt_marsh", "cave_mouth_bone_clockwork", "cave_mouth_dungeon_boss",
+		"cave_exit", "cave_down",
+	]
+	for id: String in new_ids:
+		var spr: Texture2D = PixelArtFactory.get_sprite(id)
+		var frames: Array[Texture2D] = PixelArtFactory.get_animation_frames(id, "idle")
+		var used: Rect2i = spr.get_image().get_used_rect() if spr != null else Rect2i()
+		var expected: int = int(BiomeArt.FRAMES[id])
+		var anim_ok: bool = frames.size() == expected and (expected <= 1 or frames[0].get_image().get_data() != frames[expected / 2].get_image().get_data())
+		check.call(spr != null and used.get_area() > 60 and anim_ok, "BiomeArt '%s': sprite no vacío y %d frames" % [id, expected])
+
+	# Suelos nuevos y variantes subterráneas distintas de su superficie
+	var floor_hashes: Dictionary = {}
+	for zt: int in [
+		GameEnums.ZoneType.OVERWORLD, GameEnums.ZoneType.ASHEN_FOUNDRY, GameEnums.ZoneType.CRYSTAL_GLACIER,
+		GameEnums.ZoneType.VOLT_MARSH, GameEnums.ZoneType.BONE_CLOCKWORK, GameEnums.ZoneType.DUNGEON_BOSS,
+		GameEnums.ZoneType.ASHFROST_PASS, GameEnums.ZoneType.DROWNED_RAILS,
+	]:
+		var surf := _mini_zone("surf_%d" % zt, zt, false)
+		var img_s: Image = FloorPainter.paint(surf)
+		var hs: String = img_s.get_data().hex_encode().md5_text()
+		floor_hashes[hs] = true
+		if zt != GameEnums.ZoneType.ASHFROST_PASS and zt != GameEnums.ZoneType.DROWNED_RAILS:
+			var cave := _mini_zone("cave_%d" % zt, zt, true)
+			var img_c: Image = FloorPainter.paint(cave)
+			var hc: String = img_c.get_data().hex_encode().md5_text()
+			check.call(hc != hs, "Suelo de caverna (%d) distinto de su superficie" % zt)
+			floor_hashes[hc] = true
+	check.call(floor_hashes.size() == 14, "Los 8 biomas y las 6 cavernas generan 14 suelos distintos (%d)" % floor_hashes.size())
+
+
+func _mini_zone(zid: String, ztype: int, underground: bool) -> ZoneData:
+	var z := ZoneData.new()
+	z.id = zid
+	z.zone_type = ztype
+	z.underground = underground
+	z.zone_seed = 42
+	z.init_buffers(12, 10, ZoneData.TileType.WALL)
+	for y: int in range(2, 8):
+		for x: int in range(2, 10):
+			z.set_tile(x, y, ZoneData.TileType.FLOOR)
+	for x: int in range(2, 10):
+		z.set_tile(x, 5, ZoneData.TileType.PATH)
+	z.set_tile(5, 4, ZoneData.TileType.ACCENT)
+	z.set_tile(6, 4, ZoneData.TileType.ACCENT)
+	z.set_tile(8, 6, ZoneData.TileType.GAP)
+	z.set_tile(9, 6, ZoneData.TileType.GAP)
+	return z
 
 
 func _wait(tree: SceneTree, seconds: float) -> void:

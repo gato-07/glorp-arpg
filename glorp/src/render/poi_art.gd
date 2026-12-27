@@ -13,20 +13,46 @@ const COUNT: int = 4
 const BIOMES: Dictionary = {
 	"overworld": {"stone": Color("#77715f"), "trim": Color("#5f8f4a"), "glow": Color("#7cff9e")},
 	"ashen_foundry": {"stone": Color("#5e4c4a"), "trim": Color("#a4532c"), "glow": Color("#ff8a3c")},
+	"ashfrost_pass": {"stone": Color("#5c6372"), "trim": Color("#86aec4"), "glow": Color("#ff944d")},
 	"crystal_glacier": {"stone": Color("#7c92ae"), "trim": Color("#b9e6f5"), "glow": Color("#a6f0ff")},
 	"volt_marsh": {"stone": Color("#58644c"), "trim": Color("#8a5a30"), "glow": Color("#c8f046")},
+	"drowned_rails": {"stone": Color("#595c57"), "trim": Color("#8a5738"), "glow": Color("#6fc2a8")},
 	"bone_clockwork": {"stone": Color("#b4a27e"), "trim": Color("#b98a3c"), "glow": Color("#ffb347")},
 	"dungeon_boss": {"stone": Color("#524a6c"), "trim": Color("#7a6cae"), "glow": Color("#b46bff")},
+	"cave": {"stone": Color("#524d58"), "trim": Color("#746b7d"), "glow": Color("#8fd8ff")},
 }
 
 static var _cache: Dictionary = {}
+
+
+static func _cave_parent(biome: String) -> String:
+	if biome.ends_with("_cave2"):
+		return biome.trim_suffix("_cave2")
+	if biome.ends_with("_cave"):
+		return biome.trim_suffix("_cave")
+	return ""
+
+
+static func _palette_for(biome: String) -> Dictionary:
+	if BIOMES.has(biome):
+		return BIOMES[biome] as Dictionary
+	var parent: String = _cave_parent(biome)
+	if parent != "" and BIOMES.has(parent):
+		var base: Dictionary = BIOMES[parent] as Dictionary
+		var cave_base: Dictionary = BIOMES["cave"] as Dictionary
+		return {
+			"stone": (cave_base["stone"] as Color).lerp((base["stone"] as Color).darkened(0.28), 0.45),
+			"trim": (base["trim"] as Color).darkened(0.18),
+			"glow": base["glow"] as Color,
+		}
+	return BIOMES["overworld"] as Dictionary
 
 
 static func frames(kind: String, variant: String, biome: String, stage: int) -> Array[Texture2D]:
 	var key: String = "%s:%s:%s:%d" % [kind, variant, biome, stage]
 	if not _cache.has(key):
 		var made: Array[Texture2D] = []
-		var b: Dictionary = BIOMES.get(biome, BIOMES["overworld"])
+		var b: Dictionary = _palette_for(biome)
 		for f: int in range(1 if stage == PoiDirector.DONE else COUNT):
 			made.append(ImageTexture.create_from_image(_draw(kind, variant, biome, b, stage, f)))
 		_cache[key] = made
@@ -128,6 +154,15 @@ static func _dress(img: Image, biome: String, b: Dictionary, glow: Color, f: int
 				PixelBrush.rect(img, x, G - 1 - x % 3, 3, 2 + x % 3, Color("#2c2226"))
 			for i: int in range(3):
 				PixelBrush.px(img, 7 + i * 19, G - 1, glow if (f + i) % 4 < 2 else Color("#a4361c"))
+		"ashfrost_pass":
+			# Basalto escarchado y brasas atrapadas en hielo junto al pedestal
+			for st: Vector3i in [Vector3i(5, 8, 1), Vector3i(45, 9, -1)]:
+				PixelBrush.rect(img, st.x, G - st.y, 4, st.y, Color("#3a4150"))
+				PixelBrush.rect(img, st.x, G - st.y, 3, 2, trim[2])
+				PixelBrush.px(img, st.x + 1, G - st.y, Color("#dff6ff"))
+			PixelBrush.blob(img, 9.0, G - 1.0, 4.0, 2.0, trim)
+			PixelBrush.px(img, 7, G - 2, glow if f % 2 == 0 else Color("#b8431c"))
+			PixelBrush.px(img, 46, G - 3, glow if f % 2 == 1 else Color("#b8431c"))
 		"crystal_glacier":
 			for s: Vector3 in [Vector3(5, 9, 1), Vector3(9, 5, 0), Vector3(46, 11, 1), Vector3(42, 5, 0)]:
 				PixelBrush.line(img, Vector2(s.x, G), Vector2(s.x + s.z, G - s.y), trim[2], 2)
@@ -137,6 +172,14 @@ static func _dress(img: Image, biome: String, b: Dictionary, glow: Color, f: int
 				PixelBrush.line(img, Vector2(r.x, G), Vector2(r.x + r.z, G - r.y), Color("#4f7038"))
 				PixelBrush.rect(img, int(r.x + r.z), G - int(r.y) - 2, 2, 3, trim[2])
 			PixelBrush.px(img, 5 + f % 3, G - 15, glow)
+		"drowned_rails":
+			# Traviesas rotas, trozo de raíl oxidado y pequeño engranaje húmedo
+			PixelBrush.rect(img, 4, G - 2, 8, 2, Color("#4c3a2a"))
+			PixelBrush.line(img, Vector2(6, G), Vector2(4, G - 9), Color("#6d7780"), 2)
+			PixelBrush.line(img, Vector2(6, G), Vector2(4, G - 9), trim[2], 1)
+			PixelBrush.blob(img, 45.0, G - 1.0, 4.5, 2.0, PixelBrush.ramp(Color("#38543d")))
+			_gear(img, Vector2(46, G - 4), 3.2, trim, f)
+			PixelBrush.px(img, 5, G - 9, glow if f % 2 == 0 else Color("#e8b85a"))
 		"bone_clockwork":
 			PixelBrush.blob(img, 6.0, G - 2.0, 3.5, 3.0, PixelBrush.ramp(Color("#e8d9b0")))
 			PixelBrush.px(img, 5, G - 2, PixelBrush.INK)
@@ -146,6 +189,22 @@ static func _dress(img: Image, biome: String, b: Dictionary, glow: Color, f: int
 			for s: int in [-1, 1]:
 				PixelBrush.line(img, Vector2(26 + s * 24, G), Vector2(26 + s * 17, G - 3), trim[1], 2)
 				PixelBrush.px(img, 26 + s * (18 + f), G - 2, glow)
+		_:
+			# Cavernas ("cave" y cualquier "<zona>_cave[2]"): estalagmitas y rastro mineral del bioma madre
+			var rock: Array[Color] = PixelBrush.ramp(Color("#46424d"))
+			for st: Vector3i in [Vector3i(5, 10, 0), Vector3i(9, 6, 0), Vector3i(46, 11, 0), Vector3i(42, 6, 0)]:
+				PixelBrush.line(img, Vector2(st.x, G), Vector2(st.x, G - st.y), rock[1], 3)
+				PixelBrush.line(img, Vector2(st.x - 1, G), Vector2(st.x - 1, G - st.y + 1), rock[2], 1)
+			var parent: String = _cave_parent(biome)
+			if parent == "overworld" or parent == "volt_marsh":
+				PixelBrush.rect(img, 7, G - 5, 2, 4, Color("#dcd2b4"))
+				PixelBrush.blob(img, 8.0, G - 6.0, 3.0, 2.0, PixelBrush.ramp(glow))
+			elif parent == "bone_clockwork":
+				PixelBrush.blob(img, 8.0, G - 2.0, 3.0, 2.6, PixelBrush.ramp(Color("#d8caa4")))
+				PixelBrush.px(img, 7, G - 2, PixelBrush.INK)
+			else:
+				PixelBrush.px(img, 5, G - 10, glow if f % 2 == 0 else Color.WHITE)
+				PixelBrush.px(img, 46, G - 11, glow if f % 2 == 1 else Color.WHITE)
 
 
 static func _gear(img: Image, c: Vector2, r: float, ramp: Array[Color], f: int) -> void:

@@ -5,8 +5,8 @@ extends RefCounted
 
 # --- Clérigo ---
 const CLERIC: Dictionary = {
-	"cleric_aegis": "Deshace los proyectiles enemigos a su alcance; cada uno suma un 4% de tu Vida al escudo (hasta 5).",
-	"cleric_vow": "Mientras te quede escudo, recuperas un 1% de tu Vida por segundo.",
+	"cleric_aegis": "Deshace los proyectiles enemigos a su alcance; cada uno suma un 2% de tu Vida al escudo (hasta 5).",
+	"cleric_vow": "Mientras te quede escudo, recuperas un 0.5% de tu Vida por segundo.",
 	"cleric_hammer": "El martillo atraviesa a los enemigos y vuelve a tu mano, golpeando con la mitad de daño.",
 	"cleric_consecration": "Si Égida del Alba llena el escudo hasta el tope, la nova sagrada se repite a los 0.4s.",
 	"cleric_retribution": "El estallido lanza además 8 cristales que atraviesan a los enemigos en todas direcciones.",
@@ -41,11 +41,11 @@ const WARLOCK: Dictionary = {
 	"warlock_harvest": "Cada caído suelta un alma que persigue y daña a otro enemigo cercano.",
 	"warlock_blood_magic": "Si derrotas a un enemigo antes de 4s, recuperas toda la Vida que pagaste.",
 	"warlock_agony": "Lanzarlo sobre un enemigo ya maldito le cobra al instante un tercio del daño pendiente.",
-	"warlock_execute": "Cada ejecución recarga tu Impulso y te da un 20% de velocidad durante 3s.",
+	"warlock_execute": "Cada ejecución recarga tu Impulso y te da hasta un 15% de velocidad durante 3s.",
 	"warlock_tentacle": "Uno de cada tres azotes barre en círculo y golpea a todos los que alcanza.",
 	"warlock_debt": "Si el marcado muere, el pagaré pasa a otro con la mitad de lo acumulado. Hasta 2 veces.",
 	"warlock_misery": "Cada golpe tuyo alarga 1s todos los males del enemigo, hasta 12s restantes.",
-	"warlock_avatar": "Transformado, tu Impulso desgarra a quienes atraviesas y te cura un 3% de Vida por cada uno.",
+	"warlock_avatar": "Transformado, tu Impulso desgarra a quienes atraviesas y te cura un 2% de Vida por cada uno.",
 }
 
 # --- Ingeniero ---
@@ -53,7 +53,7 @@ const ENGINEER: Dictionary = {
 	"eng_tesla": "El último enemigo de la cadena queda cargado: a los 0.8s estalla en 40 px con el 60% del daño.",
 	"eng_coil": "Cada 5s, tu siguiente golpe directo suelta un arco Tesla que salta a otros 3 enemigos.",
 	"eng_turret": "Cada tercer disparo es una ráfaga de 3 pernos en abanico.",
-	"eng_swarm": "Cada enemigo alcanzado por tus propios arcos Tesla te da 2 de escudo (máximo 8 por arco).",
+	"eng_swarm": "Cada enemigo alcanzado por tus propios arcos Tesla te da 1 de escudo (máximo 4 por arco).",
 	"eng_mines": "En vez de esperar a que las pisen, las minas saltan sobre quien pase a 46 px.",
 	"eng_plating": "El arco de respuesta alcanza a 2 enemigos más y los aturde a todos 0.5s.",
 	"eng_overclock": "Cada muerte que causen tus aparatos alarga 1s tus torretas y drones (máximo +5s cada uno).",
@@ -73,7 +73,7 @@ const NINJA: Dictionary = {
 	"ninja_venom": "Al llegar a 5 dosis, la cicuta paraliza 1s (una vez cada 6s por enemigo).",
 	"ninja_evasion": "Al esquivar lanzas 3 shurikens al enemigo más cercano.",
 	"ninja_rush": "Tu estela vuelve a cortar 0.4s después con el 50% del daño.",
-	"ninja_first_cut": "El primer golpe a cada enemigo casi intacto lo aturde 0.4s y te acelera un 20% durante 2s.",
+	"ninja_first_cut": "El primer golpe a cada enemigo casi intacto lo aturde 0.4s y te acelera hasta un 15% durante 2s.",
 	"ninja_swap": "Durante 3s puedes usarla otra vez, sin coste, para volver a tu punto de partida.",
 	"ninja_thousand": "Cada muerte durante la Danza añade 2 tajos (máximo +6).",
 }
@@ -83,14 +83,14 @@ const ORC: Dictionary = {
 	"orc_whirlwind": "El giro atrae a los enemigos en vez de empujarlos y da un quinto impacto.",
 	"orc_thick_skin": "Ningún golpe puede quitarte más del 30% de tu Vida máxima.",
 	"orc_warcry": "Cada enemigo alcanzado queda aturdido 0.5s y alarga la Furia 1s (máximo +5s).",
-	"orc_bloodfury": "Con menos del 35% de Vida, tus golpes directos te curan el 6% del daño que hacen.",
+	"orc_bloodfury": "Con menos del 35% de Vida, tus golpes directos te curan el 3% del daño que hacen.",
 	"orc_leap": "Si aplastas a 3 enemigos o a un jefe, recuperas la mitad de la espera.",
-	"orc_bleed": "Matar a un enemigo que sangra te cura el 4% de tu Vida.",
+	"orc_bleed": "Matar a un enemigo que sangra te cura el 2% de tu Vida.",
 	"orc_frenzy": "Con 5 cargas, tus golpes directos salpican el 30% del daño a 40 px.",
 	"orc_totem": "El tótem pisotea el suelo cada 2.5s: daña a todos en su área y los ralentiza 30%.",
 	"orc_fissure": "La grieta se abre al final en dos ramas de 70 px.",
 	"orc_undying": "Vuelve a usarla, sin coste, para rugir antes de tiempo.",
-	"orc_grudge": "Al llegar a 5 cargas empujas a los cercanos y ganas un 12% de tu Vida como escudo (cada 8s).",
+	"orc_grudge": "Al llegar a 5 cargas empujas a los cercanos y ganas un 10% de tu Vida como escudo (cada 12s).",
 }
 
 

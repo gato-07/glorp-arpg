@@ -24,6 +24,24 @@ const SENTINEL_TURN: float = 1.7
 const GUARD_ARC: float = 1.05
 const GUARD_MULT: float = 0.25
 const OPEN_MULT: float = 1.25
+## Guardián de las zonas sin jefe: un campeón con nombre, más grande y con un ataque propio que se
+## avisa en el suelo. Multiplica lo que ya trae de campeón.
+const GUARDIAN_HP: float = 8.0
+const GUARDIAN_DAMAGE: float = 1.15
+const GUARDIAN_XP: float = 2.5
+const GUARDIAN_SCALE: float = 1.6
+const GUARDIAN_AGGRO: float = 25.0
+## Por debajo de media vida, el ataque propio llega antes.
+const GUARDIAN_REST: float = 4.4
+const GUARDIAN_REST_HURT: float = 3.0
+const GUARDIAN_GOLD: Color = Color("#FFC24A")
+## nova: círculo a sus pies y una rueda de proyectiles. fan: cono y abanico hacia el jugador.
+## mortar: tres marcas seguidas alrededor del jugador. fuse = aviso en segundos.
+const GUARDIAN_MOVES: Dictionary = {
+	"nova": {"fuse": 0.95, "shots": 10},
+	"fan": {"fuse": 0.70, "shots": 5},
+	"mortar": {"fuse": 0.90, "shots": 0},
+}
 ## Orden de _state en las fotos de la sala.
 const NET_STATES: Array[String] = ["", "swim", "wind", "air", "flop", "guard", "strike", "open"]
 
@@ -86,6 +104,12 @@ var _glide: Glide = null
 var _glow: float = 0.0
 ## Marioneta que este jugador ya dio por muerta, a la espera de que el anfitrión lo confirme.
 var _doomed: float = 0.0
+## Ficha del guardián (ver ZoneRegistry); vacía en los demás.
+var guardian: Dictionary = {}
+var _move_rest: float = 2.0
+var _move_fuse: float = 0.0
+var _move_dir: Vector2 = Vector2.RIGHT
+var _name_tag: Label = null
 
 var _sprite: Sprite2D = null
 var _collision: CollisionShape2D = null
@@ -168,6 +192,7 @@ func setup(p_type: String, p_level: int = 1, p_champion: bool = false) -> void:
 		attack_damage *= 1.3
 		xp_reward = int(round(float(xp_reward) * 2.4))
 
+	guardian = {}
 	_state = {"volt_leech": "swim", "bone_sentinel": "guard"}.get(enemy_type, "")
 	_state_time = 0.0
 	_height = 0.0
@@ -180,6 +205,24 @@ func setup(p_type: String, p_level: int = 1, p_champion: bool = false) -> void:
 	if is_node_ready():
 		_ensure_nodes()
 		_apply_visuals()
+
+
+## Convierte a un campeón recién preparado en el guardián de la zona. Va justo después de setup().
+func make_guardian(info: Dictionary) -> void:
+	guardian = info
+	max_hp *= GUARDIAN_HP
+	hp = max_hp
+	attack_damage *= GUARDIAN_DAMAGE
+	xp_reward = roundi(float(xp_reward) * GUARDIAN_XP)
+	_aggro_range += GUARDIAN_AGGRO
+	_move_rest = 2.0
+	_move_fuse = 0.0
+	if is_node_ready():
+		_apply_visuals()
+
+
+func is_guardian() -> bool:
+	return not guardian.is_empty()
 
 
 func _ensure_nodes() -> void:
@@ -209,12 +252,38 @@ func _apply_visuals() -> void:
 	_has_texture = not (_anims["idle"] as Array).is_empty()
 	if _has_texture:
 		_show_frame("idle", 0)
-	scale = Vector2(1.18, 1.18) if is_champion else Vector2.ONE
+	scale = Vector2.ONE * (GUARDIAN_SCALE if is_guardian() else (1.18 if is_champion else 1.0))
 	_sprite.modulate = _base_tint()
+	_tag_name()
 	queue_redraw()
 
 
+## El nombre va siempre a la vista, a tamaño normal aunque el cuerpo sea grande.
+func _tag_name() -> void:
+	if not is_guardian():
+		if _name_tag != null:
+			_name_tag.visible = false
+		return
+	if _name_tag == null:
+		_name_tag = Label.new()
+		_name_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_name_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_name_tag.z_index = 25
+		_name_tag.add_theme_font_size_override("font_size", 8)
+		_name_tag.add_theme_color_override("font_color", GUARDIAN_GOLD)
+		_name_tag.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04, 0.95))
+		_name_tag.add_theme_constant_override("outline_size", 3)
+		_name_tag.size = Vector2(180.0, 12.0)
+		add_child(_name_tag)
+	_name_tag.visible = true
+	_name_tag.text = str(guardian.get("name", "Guardián"))
+	_name_tag.scale = Vector2.ONE / GUARDIAN_SCALE
+	_name_tag.position = Vector2(-90.0 / GUARDIAN_SCALE, float(BAR_Y.get(enemy_type, -24.0)) - 10.0)
+
+
 func _base_tint() -> Color:
+	if is_guardian():
+		return Color(1.16, 0.96, 0.78, 1.0)
 	return Color(0.75, 0.90, 1.18, 1.0) if is_champion else Color.WHITE
 
 
@@ -308,7 +377,7 @@ func _show_state_frame(move_ratio: float) -> void:
 
 
 func apply_knockback(impulse: Vector2) -> void:
-	var scale_mult: float = 0.55 if is_champion else 1.0
+	var scale_mult: float = 0.3 if is_guardian() else (0.55 if is_champion else 1.0)
 	_knockback += impulse * scale_mult
 
 
@@ -328,7 +397,7 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 17.0, ga - GUARD_ARC, ga + GUARD_ARC, 14, Color.WHITE if _block_timer > 0.0 else Color("#dca646"), 2.6)
 	if is_champion:
 		var pulse: float = 0.28 + 0.14 * sin(_anim_time * 4.5)
-		draw_circle(Vector2.ZERO, 10.5, Color(0.32, 0.65, 1.0, pulse))
+		draw_circle(Vector2.ZERO, 10.5, Color(GUARDIAN_GOLD, pulse) if is_guardian() else Color(0.32, 0.65, 1.0, pulse))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	if not _has_texture:
@@ -342,12 +411,12 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(-5.0, -12.0), Vector2(10.0, 11.0)), body_col)
 
 	if hp < max_hp or is_champion:
-		var bar_w: float = 20.0 if is_champion else 16.0
+		var bar_w: float = 34.0 if is_guardian() else (20.0 if is_champion else 16.0)
 		var bar_h: float = 3.0
 		var top_y: float = float(BAR_Y.get(enemy_type, -24.0))
 		draw_rect(Rect2(Vector2(-bar_w * 0.5 - 1.0, top_y - 1.0), Vector2(bar_w + 2.0, bar_h + 2.0)), Color(0.04, 0.03, 0.06, 0.9))
 		var ratio: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
-		var fill_col: Color = Color("#4DA3FF") if is_champion else Color("#E84855")
+		var fill_col: Color = GUARDIAN_GOLD if is_guardian() else Color("#4DA3FF") if is_champion else Color("#E84855")
 		draw_rect(Rect2(Vector2(-bar_w * 0.5, top_y), Vector2(bar_w * ratio, bar_h)), fill_col)
 	if status.any_active():
 		status.draw_on(self, float(BAR_Y.get(enemy_type, -24.0)), 8.0, _anim_time)
@@ -389,6 +458,8 @@ func _physics_process(delta: float) -> void:
 				_sprite.modulate = _base_tint()
 
 	_attack_timer = maxf(0.0, _attack_timer - delta)
+	if is_guardian():
+		_guardian_step(delta)
 	if _state != "":
 		_state_step(delta, time_scale)
 		return
@@ -476,6 +547,55 @@ func _physics_process(delta: float) -> void:
 	_animate(delta, move_dir.length())
 	if is_champion:
 		queue_redraw()
+
+
+# --- Guardián -----------------------------------------------------------------------
+
+## Su ataque propio va aparte del de su especie: se avisa en el suelo y no le impide moverse.
+func _guardian_step(delta: float) -> void:
+	if _state == "": # las especies con estados ya avanzan sus avisos en _state_step
+		_step_hazards(delta)
+	if _move_fuse > 0.0:
+		_move_fuse -= delta
+		if _move_fuse <= 0.0:
+			_guardian_shots()
+		return
+	_move_rest -= delta
+	_target = Targets.pick(self, _target)
+	if _move_rest > 0.0 or _target == null or _state == "air":
+		return
+	var to: Vector2 = _target.global_position - global_position
+	var hidden: bool = _target.has_method("is_stealthed") and bool(_target.call("is_stealthed"))
+	if to.length() > _aggro_range or hidden:
+		return
+	_move_rest = GUARDIAN_REST_HURT if hp < max_hp * 0.5 else GUARDIAN_REST
+	_move_dir = to.normalized() if to.length() > 0.5 else Vector2.RIGHT
+	var move: String = str(guardian.get("move", "nova"))
+	var fuse: float = float(GUARDIAN_MOVES[move]["fuse"])
+	match move:
+		"nova":
+			_tell(global_position, 50.0, fuse, GUARDIAN_GOLD, {})
+		"fan":
+			_tell(global_position, 62.0, fuse, GUARDIAN_GOLD, {"shape": "cone", "dir": _move_dir.angle(), "spread": 0.5})
+		"mortar":
+			var side: Vector2 = _move_dir.orthogonal() * 34.0
+			for i: int in range(3):
+				_tell(_target.global_position + [Vector2.ZERO, side, -side][i], 24.0, fuse + 0.22 * float(i), GUARDIAN_GOLD, {})
+	if int(GUARDIAN_MOVES[move]["shots"]) > 0:
+		_move_fuse = fuse
+	_squash = Vector2(0.86, 1.16)
+
+
+func _guardian_shots() -> void:
+	var wr: WorldRoot = get_tree().get_first_node_in_group("world_root") as WorldRoot
+	if wr == null:
+		return
+	var wheel: bool = str(guardian.get("move", "nova")) == "nova"
+	var shots: int = int(GUARDIAN_MOVES["nova" if wheel else "fan"]["shots"])
+	for i: int in range(shots):
+		var turn: float = TAU * float(i) / float(shots) if wheel else (float(i) - float(shots - 1) * 0.5) * 0.2
+		wr.spawn_foe_projectile(global_position + Vector2(0.0, -8.0), _move_dir.rotated(turn), 118.0, attack_damage * 0.7, attack_type, "proj_void" if attack_type == GameEnums.DamageType.DARK_MAGIC else "proj_tech", 1.8)
+	_squash = Vector2(1.22, 0.80)
 
 
 # --- Sanguijuela y centinela -------------------------------------------------------
@@ -666,7 +786,7 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 	if player_node != null:
 		push_dir = (global_position - player_node.global_position).normalized()
 		if push_dir.length_squared() > 0.01:
-			_knockback = push_dir * (48.0 if is_champion else 82.0) * (0.35 if blocked else 1.0)
+			_knockback = push_dir * (22.0 if is_guardian() else (48.0 if is_champion else 82.0)) * (0.35 if blocked else 1.0)
 			_recoil = push_dir * (5.5 if is_crit else 3.4)
 	var num_color: Color = Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type)
 	_react(is_crit, blocked, final_dmg, push_dir, Color("#D8C8A8") if blocked else num_color)
@@ -765,7 +885,7 @@ func _fall(mine: bool) -> void:
 	SoundManager.play_sfx("die_" + enemy_type, 0.14, -4.5)
 	if is_champion:
 		SoundManager.play_sfx("die_champion", 0.06, -4.0)
-	GameState.gain_xp(xp_reward)
+	GameState.gain_foe_xp(xp_reward, enemy_level)
 	if mine:
 		EventBus.enemy_killed_by_player.emit(death_pos)
 		var passives: PlayerPassives = PlayerPassives.of(get_tree())

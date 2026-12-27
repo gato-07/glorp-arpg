@@ -3,7 +3,7 @@ extends RefCounted
 ## Maestrías con estado de Clérigo, Mago y Brujo. PlayerPassives y Player le avisan de cada
 ## suceso; los textos están en SkillMasteries.
 
-const VOW_REGEN: float = 0.01
+const VOW_REGEN: float = 0.005
 const MIND_LOW: float = 0.30
 const ECHO_MANA: float = 100.0
 const ORB_FLARE: float = 1.5
@@ -62,7 +62,7 @@ func tick(delta: float) -> void:
 		return
 	# Voto de Luz: el escudo en pie cura.
 	if GameState.current_shield > 0.0 and GameState.current_hp < stats.max_hp and GameState.is_mastered("cleric_vow"):
-		GameState.current_hp = minf(stats.max_hp, GameState.current_hp + stats.max_hp * VOW_REGEN * delta)
+		_player.apply_leech(stats.max_hp * VOW_REGEN * delta)
 	# Mente Cristalina: sin apenas maná, la regeneración se triplica.
 	if GameState.current_mana < stats.max_mana * MIND_LOW and GameState.is_mastered("mage_mind"):
 		GameState.current_mana = minf(stats.max_mana, GameState.current_mana + stats.mana_regen * 2.0 * delta)

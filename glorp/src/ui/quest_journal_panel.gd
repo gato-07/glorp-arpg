@@ -178,7 +178,7 @@ func refresh() -> void:
 		_active_meta.text = "%s · %s (%s)" % [data.display_name if data != null else item_id, bname, zname]
 		var rtxt: String = "+%d Esq. · +%d XP" % [int(q["shards"]), ql.xp_reward_for(q)]
 		if bool(q.get("reward_choice", false)):
-			rtxt += " · Objeto raro (1 de 3)"
+			rtxt += " · Eliges %s" % QuestCatalog.reward_text(q, GameState.level)
 		if int(q.get("skill_point", 0)) > 0 and not bool(q.get("repeatable", false)):
 			rtxt += " · +%d Hab." % int(q["skill_point"])
 		_active_reward.text = "Premio: " + rtxt

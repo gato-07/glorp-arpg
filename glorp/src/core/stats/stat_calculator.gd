@@ -8,17 +8,33 @@ const MIN_RESISTANCE: float = -0.50
 ## veces más daño. Las armas ya traen su daño a esta escala en el catálogo; aquí se aplica a lo que
 ## suman los atributos y los bonos. `physical_damage`, la base de las habilidades, queda aparte.
 const ATTACK_WEIGHT: float = 2.7
-## Parte de cada escuela de magia que acompaña al golpe de arma.
-const WHITE_ON_HIT: float = 0.22
-const DARK_ON_HIT: float = 0.35
-const TECH_ON_HIT: float = 0.30
+## Parte de cada escuela que acompaña al golpe de arma. La física pesa más porque es la única que
+## vive sobre todo del arma, pero no tanto como para dejar atrás a quien lanza hechizos.
+const PHYS_ON_HIT: float = 0.80
+const WHITE_ON_HIT: float = 0.45
+const DARK_ON_HIT: float = 0.40
+const TECH_ON_HIT: float = 0.40
 
-## Ataques por segundo: lineal hasta SOFT_RATE y con rendimiento decreciente hasta MAX_RATE.
-const BASE_RATE: float = 0.16
+## Destreza de partida: solo acelera la que pasa de aquí.
+const BASE_DEXTERITY: int = 6
+
+## Ataques por segundo. El arma pone el ritmo base; destreza, equipo, comida y furias se suman y
+## pasan juntos por una curva que nunca llega a MAX_HASTE. Además, nadie pasa de MAX_RATE.
+const BASE_RATE: float = 0.23
 const MIN_RATE: float = 0.85
 const SOFT_RATE: float = 1.9
-const MAX_RATE: float = 2.8
+const MAX_RATE: float = 2.3
+const MAX_HASTE: float = 0.60
+const RATE_PER_DEX: float = 0.006
+
+## Movimiento: igual, una sola curva para todo lo que acelera (también lo temporal).
+const BASE_MOVE: float = 108.0
+const MIN_MOVE: float = 80.0
+const MAX_MOVE: float = 145.0
+const MOVE_PER_DEX: float = 0.30
+
 const MAX_COOLDOWN_REDUCTION: float = 0.40
+const MAX_LIFE_LEECH: float = 0.04
 
 
 static func get_base_attributes() -> StatBlock:
@@ -33,12 +49,23 @@ static func get_base_attributes() -> StatBlock:
 	return base
 
 
-## Ataques por segundo para una velocidad sin suavizar (arma + destreza + bonos).
-static func attack_rate(raw: float) -> float:
-	if raw <= SOFT_RATE:
-		return maxf(MIN_RATE, raw)
-	var room: float = MAX_RATE - SOFT_RATE
-	return SOFT_RATE + room * (1.0 - exp(-(raw - SOFT_RATE) / room))
+## Rendimiento decreciente: lo primero que sumas cuenta entero y el total nunca llega a `cap`.
+static func soft_cap(raw: float, cap: float) -> float:
+	return raw if raw <= 0.0 else cap * (1.0 - exp(-raw / cap))
+
+
+## Ataques por segundo con el ritmo base del arma y todo lo que lo acelera (en ataques/s).
+## `temporary` es el factor de las mejoras pasajeras: entra en la misma curva, no la multiplica.
+static func attack_rate(base: float, extra: float = 0.0, temporary: float = 1.0) -> float:
+	var haste: float = (1.0 + extra / base) * temporary - 1.0
+	var rate: float = maxf(MIN_RATE, base * (1.0 + soft_cap(haste, MAX_HASTE)))
+	return rate if rate <= SOFT_RATE else SOFT_RATE + soft_cap(rate - SOFT_RATE, MAX_RATE - SOFT_RATE)
+
+
+## Píxeles por segundo con `extra` sumado a la base. Sin contar Impulso ni saltos.
+static func move_rate(extra: float, temporary: float = 1.0) -> float:
+	var raw: float = extra + (BASE_MOVE + maxf(0.0, extra)) * (temporary - 1.0)
+	return maxf(MIN_MOVE, BASE_MOVE + soft_cap(raw, MAX_MOVE - BASE_MOVE))
 
 
 static func compute(
@@ -69,7 +96,7 @@ static func compute(
 
 	result.max_hp = maxf(20.0, 80.0 + float(level) * 12.0 + float(total.vitality) * 14.0 + total.flat_hp)
 	result.max_mana = maxf(10.0, 45.0 + float(level) * 5.0 + float(total.intelligence) * 8.0 + float(total.white_magic + total.dark_magic) * 2.0 + total.flat_mana)
-	result.hp_regen = 1.0 + float(total.vitality) * 0.15 + float(total.white_magic) * 0.25
+	result.hp_regen = 4.0 + float(total.vitality) * 0.5 + float(total.white_magic) * 0.3
 	result.mana_regen = 2.0 + float(total.intelligence) * 0.35 + float(total.white_magic + total.dark_magic) * 0.10
 
 	result.physical_damage = maxf(1.0, w_avg / ATTACK_WEIGHT + float(total.strength) * 1.8 + total.flat_physical_damage)
@@ -78,21 +105,25 @@ static func compute(
 	result.tech_damage = maxf(0.0, float(total.bizarre_tech) * 2.2 + total.flat_tech_damage)
 
 	# Lo que se lee en la ficha es lo que pega el arma, magia incluida.
-	var on_hit: float = float(total.strength) * 1.8 + total.flat_physical_damage
+	var on_hit: float = (float(total.strength) * 1.8 + total.flat_physical_damage) * PHYS_ON_HIT
 	on_hit += result.white_damage * WHITE_ON_HIT + result.dark_damage * DARK_ON_HIT + result.tech_damage * TECH_ON_HIT
+	on_hit *= float(weapon_summary.get("bonus_weight", 1.0)) # ItemScaling: dos manos y armas lentas
 	result.min_damage = maxf(1.0, w_min + on_hit * ATTACK_WEIGHT)
 	result.max_damage = maxf(result.min_damage, w_max + on_hit * ATTACK_WEIGHT)
 
 	result.armor = maxf(0.0, 5.0 + float(total.strength) * 1.2 + w_armor + total.flat_armor)
 	result.crit_chance = clampf(0.05 + float(total.dexterity) * 0.006 + total.crit_chance_bonus, 0.05, 0.75)
-	result.crit_multiplier = 1.65 + float(total.dark_magic) * 0.02
+	result.crit_multiplier = 1.65 + float(total.dark_magic) * 0.01
 	var dw_speed: float = 0.15 if dual_wield else 0.0
-	result.attack_speed_raw = BASE_RATE + w_speed + float(total.dexterity) * 0.012 + dw_speed + total.attack_speed_bonus
-	result.attack_speed = attack_rate(result.attack_speed_raw)
-	result.move_speed = clampf(108.0 + float(total.dexterity) * 1.2 + total.move_speed_bonus, 80.0, 210.0)
-	result.life_leech = clampf(float(total.dark_magic) * 0.004 + total.life_leech_bonus, 0.0, 0.35)
+	var agile: float = float(total.dexterity - BASE_DEXTERITY)
+	result.attack_speed_base = BASE_RATE + w_speed + dw_speed
+	result.attack_speed_extra = agile * RATE_PER_DEX + total.attack_speed_bonus
+	result.attack_speed = attack_rate(result.attack_speed_base, result.attack_speed_extra)
+	result.move_extra = agile * MOVE_PER_DEX + total.move_speed_bonus
+	result.move_speed = move_rate(result.move_extra)
+	result.life_leech = maxf(0.0, soft_cap(float(total.dark_magic) * 0.0005 + total.life_leech_bonus, MAX_LIFE_LEECH))
 	result.tech_proc_chance = clampf(float(total.bizarre_tech) * 0.015 + total.tech_proc_bonus, 0.0, 0.75)
-	result.cooldown_reduction = clampf(float(total.bizarre_tech) * 0.008 + total.cooldown_reduction_bonus, 0.0, MAX_COOLDOWN_REDUCTION)
+	result.cooldown_reduction = maxf(0.0, soft_cap(float(total.bizarre_tech - 5) * 0.006 + total.cooldown_reduction_bonus, MAX_COOLDOWN_REDUCTION))
 
 	var armor_mitigation: float = clampf(result.armor / (result.armor + 120.0), 0.0, 0.65)
 	result.res_physical = clampf(armor_mitigation + total.res_physical, MIN_RESISTANCE, MAX_RESISTANCE)

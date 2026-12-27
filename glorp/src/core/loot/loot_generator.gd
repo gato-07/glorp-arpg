@@ -1,11 +1,6 @@
 class_name LootGenerator
 extends RefCounted
 
-const UNIQUE_BASE: float = 0.65
-const UNIQUE_PER_LEVEL: float = 0.095
-# Un único de dos manos ocupa también la ranura secundaria.
-const TWO_HAND_MULT: float = 1.5
-
 const RARE_FIRST: Array[String] = [
 	"Grito",
 	"Filo",
@@ -167,15 +162,8 @@ static func _pick_weighted_unique(
 	return templates[templates.size() - 1]
 
 
-## Los bonos de plantilla de un único valen al 100 % hacia el nivel de objeto 5.
-static func unique_scale(item_level: int) -> float:
-	return UNIQUE_BASE + UNIQUE_PER_LEVEL * float(maxi(1, item_level) - 1)
-
-
-static func _make_unique_affix(tpl: Dictionary, item_level: int, two_hand: bool) -> AffixData:
-	var bonuses: StatBlock = AffixDatabase.scale_block(
-		tpl.get("bonuses", StatBlock.new()) as StatBlock,
-		unique_scale(item_level) * (TWO_HAND_MULT if two_hand else 1.0))
+static func _make_unique_affix(tpl: Dictionary, item_level: int, base: ItemData) -> AffixData:
+	var bonuses: StatBlock = ItemScaling.special_bonuses(tpl["bonuses"] as StatBlock, base, item_level, ItemScaling.UNIQUE_LEVELS)
 	var a: AffixData = AffixData.new()
 	a.id = "unique_affix"
 	a.display_name = str(tpl.get("display_name", "Único"))
@@ -188,10 +176,12 @@ static func _make_unique_affix(tpl: Dictionary, item_level: int, two_hand: bool)
 	return a
 
 
+## count: cuántos afijos lleva; -1 = los que toquen por azar.
 static func _apply_affixes(
 	inst: ItemInstance,
 	rng: RandomNumberGenerator,
-	preferred_school: int = -1
+	preferred_school: int = -1,
+	count: int = -1
 ) -> void:
 	if inst == null or inst.base_data == null or not inst.is_equippable():
 		return
@@ -203,44 +193,40 @@ static func _apply_affixes(
 		GameEnums.ItemRarity.COMMON:
 			inst.display_name = inst.base_data.display_name
 		GameEnums.ItemRarity.MAGIC:
-			var roll_mode: int = rng.randi_range(0, 2)
+			var roll_mode: int = rng.randi_range(0, 2) if count < 0 else (2 if count >= 2 else rng.randi_range(0, 1))
+			var total: int = 2 if roll_mode == 2 else 1
 			var prefix_name: String = ""
 			var suffix_name: String = ""
 			if roll_mode == 0 or roll_mode == 2:
-				var p: AffixData = AffixDatabase.roll_affix(true, inst.item_level, rng, [], preferred_school)
+				var p: AffixData = AffixDatabase.roll_affix(true, inst, total, rng, [], preferred_school)
 				inst.affixes.append(p)
 				prefix_name = p.display_name + " "
 			if roll_mode == 1 or roll_mode == 2:
-				var s: AffixData = AffixDatabase.roll_affix(false, inst.item_level, rng, [], preferred_school)
+				var s: AffixData = AffixDatabase.roll_affix(false, inst, total, rng, [], preferred_school)
 				inst.affixes.append(s)
 				suffix_name = " " + s.display_name
 			inst.display_name = prefix_name + inst.base_data.display_name + suffix_name
 		GameEnums.ItemRarity.RARE:
-			var count: int = rng.randi_range(3, 5)
+			var total: int = rng.randi_range(3, 5) if count < 0 else clampi(count, 1, 5)
 			var used_ids: Array[String] = []
-			for i: int in range(count):
+			for i: int in range(total):
 				var is_prefix: bool = (i % 2) == 0
-				var affix: AffixData = AffixDatabase.roll_affix(is_prefix, inst.item_level, rng, used_ids, preferred_school)
+				var affix: AffixData = AffixDatabase.roll_affix(is_prefix, inst, total, rng, used_ids, preferred_school)
 				used_ids.append(affix.id)
 				inst.affixes.append(affix)
 			var first_word: String = RARE_FIRST[rng.randi_range(0, RARE_FIRST.size() - 1)]
 			var second_word: String = RARE_SECOND[rng.randi_range(0, RARE_SECOND.size() - 1)]
 			inst.display_name = "%s %s" % [first_word, second_word]
 		GameEnums.ItemRarity.UNIQUE:
-			var templates: Array[Dictionary] = ItemDatabase.get_unique_templates()
-			var matched: Dictionary = {}
-			for tpl: Dictionary in templates:
-				if str(tpl.get("base_id", "")) == inst.base_data.id:
-					matched = tpl
-					break
+			var matched: Dictionary = ItemDatabase.unique_template_for(inst.base_data.id)
 			if not matched.is_empty():
 				inst.display_name = str(matched.get("display_name", inst.base_data.display_name))
 				inst.unique_effect_text = str(matched.get("unique_effect_text", ""))
-				inst.affixes.append(_make_unique_affix(matched, inst.item_level, inst.base_data.handedness == GameEnums.WeaponHandedness.TWO_HAND))
+				inst.affixes.append(_make_unique_affix(matched, inst.item_level, inst.base_data))
 			else:
 				var used_u: Array[String] = []
 				for i: int in range(4):
-					var ua: AffixData = AffixDatabase.roll_affix((i % 2) == 0, inst.item_level + 2, rng, used_u, preferred_school)
+					var ua: AffixData = AffixDatabase.roll_affix((i % 2) == 0, inst, 4, rng, used_u, preferred_school)
 					used_u.append(ua.id)
 					inst.affixes.append(ua)
 				var fw: String = RARE_FIRST[rng.randi_range(0, RARE_FIRST.size() - 1)]
@@ -273,14 +259,15 @@ static func create_instance(
 	return inst
 
 
-## zone_tier limita qué únicos pueden salir (min_tier de la plantilla) y, sin rareza forzada, su
-## probabilidad.
+## zone_tier decide qué objetos base y qué únicos pueden salir y, sin rareza forzada, la probabilidad
+## de estos. affix_count: afijos exactos de un mágico o raro; -1 = al azar.
 static func generate_item(
 	item_level: int,
 	forced_rarity: int = -1,
 	rng: RandomNumberGenerator = null,
 	tree_points: Dictionary = {},
-	zone_tier: int = 6
+	zone_tier: int = 6,
+	affix_count: int = -1
 ) -> ItemInstance:
 	var r: RandomNumberGenerator = _ensure_rng(rng)
 	var lvl: int = maxi(1, item_level)
@@ -317,10 +304,10 @@ static func generate_item(
 		u_inst.quantity = 1
 		u_inst.display_name = str(tpl.get("display_name", base_data.display_name))
 		u_inst.unique_effect_text = str(tpl.get("unique_effect_text", ""))
-		u_inst.affixes.append(_make_unique_affix(tpl, lvl, base_data.handedness == GameEnums.WeaponHandedness.TWO_HAND))
+		u_inst.affixes.append(_make_unique_affix(tpl, lvl, base_data))
 		return u_inst
 
-	var pool: Array[ItemData] = ItemDatabase.get_equippable_pool()
+	var pool: Array[ItemData] = ItemDatabase.get_equippable_pool(clampi(zone_tier, 1, 6))
 	if pool.is_empty():
 		return null
 	var chosen: ItemData = _pick_weighted_item(pool, r, tree_points)
@@ -332,7 +319,7 @@ static func generate_item(
 	inst.rarity = rarity
 	inst.item_level = lvl
 	inst.quantity = 1
-	_apply_affixes(inst, r, preferred_school)
+	_apply_affixes(inst, r, preferred_school, affix_count)
 	return inst
 
 
@@ -350,10 +337,16 @@ static func _roll_consumable_id(rng: RandomNumberGenerator) -> String:
 	return "potion_hp"
 
 
-## Nivel de lo que cae: el de quien lo suelta, sin pasar mucho del jugador. Así un arma sin nivel
-## suficiente es una promesa cercana y no chatarra.
-static func drop_level(source_level: int, player_level: int, source: String = "normal") -> int:
-	return maxi(1, mini(source_level, player_level + (2 if source == "boss" else 1)))
+## Nivel de lo que cae. Manda la ZONA, no el jugador: enemigos normales, el suyo o uno menos;
+## campeones, cofres y lugares, el suyo; jefe y guardián, uno más. El nivel del jugador ya no cuenta
+## (se conserva en la firma): volver a una zona vieja no da equipo nuevo.
+static func drop_level(zone_level: int, _player_level: int = 0, source: String = "normal", rng: RandomNumberGenerator = null) -> int:
+	match source:
+		"boss", "guardian":
+			return maxi(1, zone_level + 1)
+		"champion", "chest":
+			return maxi(1, zone_level)
+	return maxi(1, zone_level - (rng.randi_range(0, 1) if rng != null else randi() % 2))
 
 
 ## zone_tier: progreso de la zona (ZoneRegistry.tier_of). Cae poco y con criterio: una
@@ -377,6 +370,11 @@ static func roll_enemy_drops(
 			_add_stack(drops, "potion_mana", 1)
 			_add_stack(drops, _roll_consumable_id(r), 1)
 			_add_stack(drops, "glorp_shard", r.randi_range(8, 16))
+
+		"guardian": # cierra las cavernas y las zonas de paso: menos que un jefe, pero nunca de vacío
+			_add_gear(drops, lvl, GameEnums.ItemRarity.RARE, r, tree_points, zone_tier)
+			_add_stack(drops, _roll_consumable_id(r), 1)
+			_add_stack(drops, "glorp_shard", r.randi_range(5, 10))
 
 		"champion":
 			if r.randf() < 0.42:
@@ -408,6 +406,8 @@ static func roll_world_shards(kind: String, had_drop: bool, rng: RandomNumberGen
 	match kind:
 		"boss":
 			return r.randi_range(10, 20)
+		"guardian":
+			return 0 if had_drop else r.randi_range(5, 10)
 		"chest":
 			return r.randi_range(2, 4)
 		"champion":

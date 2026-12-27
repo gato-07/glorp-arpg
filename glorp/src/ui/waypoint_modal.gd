@@ -3,8 +3,13 @@ extends PanelContainer
 
 signal closed()
 
+## Con nueve destinos no caben filas más altas sobre el HUD.
+const ROW_HEIGHT: float = 21.0
+
 var _zone_buttons: Dictionary = {}
 var _zone_status_labels: Dictionary = {}
+## zona principal -> marcas de las plantas de su caverna (TextureRect), en orden
+var _cave_marks: Dictionary = {}
 var _hint_label: Label = null
 
 
@@ -15,7 +20,7 @@ func _ready() -> void:
 	UiTheme.attach_corner_rivets(self)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 4)
+	root.add_theme_constant_override("separation", 2)
 	add_child(root)
 
 	# Header
@@ -40,16 +45,19 @@ func _ready() -> void:
 	_hint_label.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
 	root.add_child(_hint_label)
 
-	# Zone list
-	for entry_var in ZoneRegistry.ZONES:
+	# Las cavernas no son destino: su zona las enseña como marca. Las zonas de paso van sangradas.
+	for entry_var in ZoneRegistry.route():
 		var entry: Dictionary = entry_var
 		var zid: String = String(entry["id"])
 		var zname: String = String(entry["short"])
-		var zsub: String = String(entry["boss_name"]) if entry["boss_name"] != "" else "Refugio seguro"
+		var mid: bool = entry["kind"] == "mid"
+		var zsub: String = String(entry["boss_name"])
+		if zsub == "":
+			zsub = String(ZoneRegistry.guardian_of(zid)["name"]) if mid else "Refugio seguro"
 		var zaccent: Color = entry["accent"] as Color
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0.0, 26.0)
+		btn.custom_minimum_size = Vector2(0.0, ROW_HEIGHT)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(_on_zone_pressed.bind(zid))
@@ -57,16 +65,16 @@ func _ready() -> void:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 8.0
+		row.offset_left = 20.0 if mid else 8.0
 		row.offset_right = -8.0
-		row.offset_top = 3.0
-		row.offset_bottom = -3.0
+		row.offset_top = 2.0
+		row.offset_bottom = -2.0
 		row.add_theme_constant_override("separation", 6)
 		btn.add_child(row)
 
 		var dot := ColorRect.new()
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		dot.custom_minimum_size = Vector2(6.0, 6.0)
+		dot.custom_minimum_size = Vector2(4.0, 4.0) if mid else Vector2(6.0, 6.0)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		dot.color = zaccent
 		row.add_child(dot)
@@ -76,8 +84,22 @@ func _ready() -> void:
 		name_lbl.text = zname
 		name_lbl.add_theme_font_size_override("font_size", 10)
 		name_lbl.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_lbl)
+
+		_cave_marks[zid] = []
+		for cave_id: String in ZoneRegistry.caves_of(zid):
+			var mark := TextureRect.new()
+			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mark.texture = CaveMouth.mark(zaccent)
+			mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			mark.set_meta("cave", cave_id)
+			row.add_child(mark)
+			(_cave_marks[zid] as Array).append(mark)
+
+		var gap := Control.new()
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(gap)
 
 		var desc_lbl := Label.new()
 		desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -121,7 +143,7 @@ func close_modal() -> void:
 func refresh() -> void:
 	var current_id: String = GameState.current_zone_id
 	_hint_label.text = "Salir empieza una expedición: mapas nuevos y jefes en pie" if current_id == "hub" else "Lo que dejes a medias te espera hasta que salgas del Bastión"
-	for entry_var in ZoneRegistry.ZONES:
+	for entry_var in ZoneRegistry.route():
 		var entry: Dictionary = entry_var
 		var zid: String = String(entry["id"])
 		var zaccent: Color = entry["accent"] as Color
@@ -129,6 +151,13 @@ func refresh() -> void:
 		var status_lbl: Label = _zone_status_labels.get(zid, null) as Label
 		if btn == null or status_lbl == null:
 			continue
+
+		var found: Array[String] = []
+		for mark: TextureRect in _cave_marks[zid] as Array:
+			mark.visible = _is_zone_discovered(str(mark.get_meta("cave")))
+			if mark.visible:
+				found.append(ZoneRegistry.short_name(str(mark.get_meta("cave"))))
+		btn.tooltip_text = "Caverna explorada: " + ", ".join(found) if not found.is_empty() else ""
 
 		var is_current: bool = (zid == current_id)
 		var discovered: bool = is_current or _is_zone_discovered(zid)

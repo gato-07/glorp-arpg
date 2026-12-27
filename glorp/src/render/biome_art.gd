@@ -1,15 +1,36 @@
 class_name BiomeArt
 extends RefCounted
-## Props animados de Ciénaga Voltaica y Osario Mecánico. PixelArtFactory delega aquí los ids de FRAMES.
+## Props animados de Ciénaga Voltaica, Osario Mecánico, Paso de la Escarcha Negra, Vías Anegadas,
+## cavernas y bocas/escaleras subterráneas. PixelArtFactory delega aquí los ids de FRAMES.
 
 const FRAMES: Dictionary = {
 	"prop_reeds": 4, "prop_volt_bulb": 6, "prop_mangrove": 4, "prop_rod": 6, "prop_lily": 4, "prop_dynamo": 6,
 	"prop_bone_gear": 6, "prop_ribcage": 6, "prop_piston": 6, "prop_skull_lantern": 4, "prop_spine": 6, "decal_cog": 8,
 	"hazard_volt": 5, "hazard_steam": 5,
+	# Paso de la Escarcha Negra (ashfrost_pass)
+	"prop_frost_brazier": 6, "prop_ice_ember": 6, "prop_frozen_chimney": 6, "prop_frost_girder": 4,
+	"prop_ash_cairn": 4, "prop_basalt_shard": 4, "decal_ash_drift": 1,
+	# Vías Anegadas (drowned_rails)
+	"prop_rail_cart": 4, "prop_dead_signal": 6, "prop_twisted_rail": 4, "prop_rail_buffer": 1,
+	"prop_sunken_gear": 6, "prop_bone_pile": 4, "decal_rail_ties": 1,
+	# Cavernas (props + bocas + escaleras)
+	"prop_stalagmite": 1, "prop_cave_shroom": 6, "prop_cave_crystal": 6,
+	"prop_cave_roots": 4, "prop_cave_bones": 1, "prop_cave_torch": 6,
+	"cave_mouth_overworld": 4, "cave_mouth_ashen_foundry": 4, "cave_mouth_crystal_glacier": 4,
+	"cave_mouth_volt_marsh": 4, "cave_mouth_bone_clockwork": 4, "cave_mouth_dungeon_boss": 4,
+	"cave_exit": 4, "cave_down": 4,
 }
 const FPS: Dictionary = {
 	"prop_reeds": 3.0, "prop_volt_bulb": 5.0, "prop_mangrove": 2.5, "prop_rod": 8.0, "prop_lily": 2.0, "prop_dynamo": 8.0,
 	"prop_bone_gear": 6.0, "prop_ribcage": 4.0, "prop_piston": 7.0, "prop_skull_lantern": 6.0, "prop_spine": 6.0, "decal_cog": 5.0,
+	"prop_frost_brazier": 6.0, "prop_ice_ember": 5.0, "prop_frozen_chimney": 4.5, "prop_frost_girder": 3.0,
+	"prop_ash_cairn": 3.5, "prop_basalt_shard": 3.0,
+	"prop_rail_cart": 3.0, "prop_dead_signal": 5.5, "prop_twisted_rail": 2.5,
+	"prop_sunken_gear": 4.0, "prop_bone_pile": 2.5,
+	"prop_cave_shroom": 3.5, "prop_cave_crystal": 4.0, "prop_cave_roots": 2.5, "prop_cave_torch": 7.5,
+	"cave_mouth_overworld": 3.0, "cave_mouth_ashen_foundry": 4.0, "cave_mouth_crystal_glacier": 3.5,
+	"cave_mouth_volt_marsh": 5.0, "cave_mouth_bone_clockwork": 3.5, "cave_mouth_dungeon_boss": 4.0,
+	"cave_exit": 3.5, "cave_down": 4.0,
 }
 
 const VOLT: Color = Color("#c8f046")
@@ -18,6 +39,12 @@ const VOLT_D: Color = Color("#6f8f2a")
 const GLOW: Color = Color("#ffb347")
 const GLOW_L: Color = Color("#fff0b8")
 const GLOW_D: Color = Color("#a4561c")
+const FROST: Color = Color("#86b6d4")
+const FROST_L: Color = Color("#dff6ff")
+const EMBER: Color = Color("#ff7d38")
+const EMBER_L: Color = Color("#ffe699")
+const RAIL_SIG: Color = Color("#6fc2a8")
+const RAIL_SIG_L: Color = Color("#e0fff4")
 
 
 static func has_sprite(sprite_id: String) -> bool:
@@ -46,6 +73,34 @@ static func _draw(id: String, f: int) -> Image:
 		"prop_spine": return _spine(f)
 		"hazard_volt": return _hazard_volt(f)
 		"hazard_steam": return _hazard_steam(f)
+		"prop_frost_brazier": return _frost_brazier(f)
+		"prop_ice_ember": return _ice_ember(f)
+		"prop_frozen_chimney": return _frozen_chimney(f)
+		"prop_frost_girder": return _frost_girder(f)
+		"prop_ash_cairn": return _ash_cairn(f)
+		"prop_basalt_shard": return _basalt_shard(f)
+		"decal_ash_drift": return _decal_ash_drift()
+		"prop_rail_cart": return _rail_cart(f)
+		"prop_dead_signal": return _dead_signal(f)
+		"prop_twisted_rail": return _twisted_rail(f)
+		"prop_rail_buffer": return _rail_buffer()
+		"prop_sunken_gear": return _sunken_gear(f)
+		"prop_bone_pile": return _bone_pile(f)
+		"decal_rail_ties": return _decal_rail_ties()
+		"prop_stalagmite": return _stalagmite()
+		"prop_cave_shroom": return _cave_shroom(f)
+		"prop_cave_crystal": return _cave_crystal(f)
+		"prop_cave_roots": return _cave_roots(f)
+		"prop_cave_bones": return _cave_bones()
+		"prop_cave_torch": return _cave_torch(f)
+		"cave_mouth_overworld": return _cave_mouth("overworld", f)
+		"cave_mouth_ashen_foundry": return _cave_mouth("ashen_foundry", f)
+		"cave_mouth_crystal_glacier": return _cave_mouth("crystal_glacier", f)
+		"cave_mouth_volt_marsh": return _cave_mouth("volt_marsh", f)
+		"cave_mouth_bone_clockwork": return _cave_mouth("bone_clockwork", f)
+		"cave_mouth_dungeon_boss": return _cave_mouth("dungeon_boss", f)
+		"cave_exit": return _cave_exit(f)
+		"cave_down": return _cave_down(f)
 	return _cog_decal(f)
 
 
@@ -399,4 +454,646 @@ static func _hazard_steam(f: int) -> Image:
 		for i: int in range(7):
 			var y: float = 25.0 - float(i) * 3.4
 			PixelBrush.disc(img, 20.0 + sin(float(i) * 1.7 + f * 2.0) * 3.0, y, 4.0 + float(i) * 0.9, 3.2, Color(0.97, 0.93, 0.85, 0.80 - 0.08 * float(i)))
+	return img
+
+
+# --- Paso de la Escarcha Negra (ashfrost_pass) --------------------------------
+
+static func _frost_brazier(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(22, 30)
+	var iron: Array[Color] = PixelBrush.ramp(Color("#495260"))
+	var ice: Array[Color] = PixelBrush.ramp(FROST)
+	var pulse: float = 0.5 - 0.5 * cos(TAU * float(f) / 6.0)
+	# Trípode de hierro con escarcha en la base
+	PixelBrush.blob(img, 11.0, 26.5, 7.5, 2.2, PixelBrush.ramp(Color("#697d90")))
+	PixelBrush.line(img, Vector2(6, 26), Vector2(9, 17), iron[1], 2)
+	PixelBrush.line(img, Vector2(16, 26), Vector2(13, 17), iron[0], 2)
+	PixelBrush.rect(img, 10, 17, 2, 9, iron[1])
+	# Cuenco de hierro remachado
+	PixelBrush.blob(img, 11.0, 15.0, 7.2, 4.0, iron)
+	PixelBrush.rect(img, 4, 12, 14, 2, iron[2])
+	PixelBrush.rect(img, 4, 13, 14, 1, iron[0])
+	# Carámbanos colgando del borde del cuenco
+	for ic: Vector3i in [Vector3i(5, 14, 5), Vector3i(8, 15, 3), Vector3i(14, 15, 4), Vector3i(16, 14, 6)]:
+		PixelBrush.rect(img, ic.x, ic.y, 1, ic.z, ice[2] if ic.x < 11 else ice[1])
+		PixelBrush.px(img, ic.x, ic.y, FROST_L)
+	# Brasa viva atrapada bajo una costra de hielo
+	PixelBrush.blob(img, 11.0, 10.5, 4.6 + pulse * 0.5, 3.2 + pulse * 0.4, PixelBrush.ramp(EMBER), pulse * 0.25)
+	PixelBrush.disc(img, 11.0, 10.5, 2.2 + pulse * 0.6, 1.8, EMBER_L)
+	# Casquete translúcido de escarcha sobre la llama
+	PixelBrush.line(img, Vector2(6, 11), Vector2(9, 7), ice[2])
+	PixelBrush.line(img, Vector2(15, 11), Vector2(13, 8), ice[1])
+	PixelBrush.outline(img)
+	# Chispas frías y cálidas alternas
+	var sy: int = 4 + (f % 3)
+	PixelBrush.px(img, 9 + (f % 4), sy, EMBER_L if f % 2 == 0 else FROST_L)
+	PixelBrush.px(img, 13 - (f % 3), sy - 2, EMBER if f % 3 != 0 else FROST)
+	return img
+
+
+static func _ice_ember(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(24, 28)
+	var rock: Array[Color] = PixelBrush.ramp(Color("#3b414f"))
+	var ice: Array[Color] = PixelBrush.ramp(Color("#6ea6c9"))
+	var pulse: float = 0.5 - 0.5 * cos(TAU * float(f) / 6.0)
+	# Base de basalto partido
+	PixelBrush.blob(img, 12.0, 22.5, 9.5, 4.0, rock)
+	PixelBrush.rect(img, 5, 18, 5, 5, rock[1])
+	PixelBrush.rect(img, 14, 17, 6, 6, rock[0])
+	# Bloque piramidal de hielo cristalino
+	for y: int in range(4, 21):
+		var hw: int = clampi(1 + (y - 4) / 2, 1, 8)
+		if y > 16:
+			hw = 8 - (y - 16)
+		for x: int in range(12 - hw, 12 + hw):
+			var c: Color = ice[2] if x < 10 else (ice[1] if x < 14 else ice[0])
+			if x == 12 - hw:
+				c = FROST_L
+			PixelBrush.px(img, x, y, c)
+	# Núcleo de brasa viva atrapado dentro del hielo
+	PixelBrush.disc(img, 12.0, 14.0, 3.6 + pulse * 0.6, 4.2 + pulse * 0.5, Color("#b8431c"))
+	PixelBrush.disc(img, 11.8, 13.6, 2.4 + pulse * 0.5, 2.8 + pulse * 0.4, EMBER)
+	PixelBrush.disc(img, 11.5, 13.0, 1.3 + pulse * 0.3, 1.6, EMBER_L)
+	# Faceta especular sobre la brasa
+	PixelBrush.line(img, Vector2(9, 7), Vector2(8, 15), FROST_L)
+	PixelBrush.px(img, 15, 10, ice[3])
+	PixelBrush.outline(img)
+	if f == 2 or f == 5:
+		PixelBrush.px(img, 12, 2, FROST_L)
+	return img
+
+
+static func _frozen_chimney(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(32, 46)
+	var iron: Array[Color] = PixelBrush.ramp(Color("#464d5b"))
+	var rust: Array[Color] = PixelBrush.ramp(Color("#6b4a3e"))
+	var ice: Array[Color] = PixelBrush.ramp(FROST)
+	# Base de piedra y nieve sucia
+	PixelBrush.blob(img, 16.0, 41.0, 13.0, 3.8, PixelBrush.ramp(Color("#6d8094")))
+	PixelBrush.rect(img, 7, 34, 18, 8, iron[0])
+	PixelBrush.rect(img, 7, 34, 4, 8, iron[2])
+	PixelBrush.rect(img, 8, 34, 16, 2, iron[3])
+	# Tubo industrial agrietado
+	PixelBrush.rect(img, 10, 14, 12, 21, iron[1])
+	PixelBrush.rect(img, 10, 14, 3, 21, iron[2])
+	PixelBrush.rect(img, 19, 14, 3, 21, iron[0])
+	# Aros remachados
+	for ry: int in [17, 25, 32]:
+		PixelBrush.rect(img, 9, ry, 14, 2, rust[1])
+		PixelBrush.rect(img, 9, ry, 14, 1, rust[2])
+		PixelBrush.px(img, 11, ry, iron[3])
+		PixelBrush.px(img, 20, ry, iron[3])
+	# Brasa débil por una grieta del tubo
+	PixelBrush.line(img, Vector2(15, 27), Vector2(17, 31), EMBER if f % 2 == 0 else Color("#b8451e"))
+	# Boca partida arriba + collarín de carámbanos
+	PixelBrush.rect(img, 8, 12, 16, 3, iron[2])
+	PixelBrush.rect(img, 11, 12, 10, 2, Color("#12151f"))
+	PixelBrush.rect(img, 15, 11, 5, 3, Color.TRANSPARENT)
+	for ic: Vector3i in [Vector3i(9, 15, 6), Vector3i(11, 15, 4), Vector3i(21, 15, 5), Vector3i(23, 14, 7)]:
+		PixelBrush.rect(img, ic.x, ic.y, 1, ic.z, ice[2] if ic.x < 16 else ice[1])
+		PixelBrush.px(img, ic.x, ic.y, FROST_L)
+	PixelBrush.outline(img)
+	# Vapor helado y ceniza subiendo de la boca
+	for i: int in range(3):
+		var t: float = fposmod(float(f) / 6.0 + float(i) * 0.33, 1.0)
+		var px_x: float = 15.0 + sin(t * TAU + float(i)) * 3.5 + t * 2.0
+		var px_y: float = 11.0 - t * 9.5
+		var a: float = (1.0 - t) * 0.72
+		PixelBrush.disc(img, px_x, px_y, 2.6 - t * 1.0, 2.0 - t * 0.6, Color(0.76, 0.88, 0.96, a))
+	return img
+
+
+static func _frost_girder(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(30, 34)
+	var steel: Array[Color] = PixelBrush.ramp(Color("#4c5566"))
+	var ice: Array[Color] = PixelBrush.ramp(FROST)
+	# Montículo de ceniza y escarcha donde está clavada
+	PixelBrush.blob(img, 13.0, 29.0, 10.5, 3.6, PixelBrush.ramp(Color("#556272")))
+	PixelBrush.blob(img, 10.0, 28.0, 6.0, 2.2, ice)
+	# Viga en I clavada en diagonal
+	PixelBrush.line(img, Vector2(9, 28), Vector2(23, 5), steel[0], 6)
+	PixelBrush.line(img, Vector2(8, 27), Vector2(22, 4), steel[1], 4)
+	PixelBrush.line(img, Vector2(7, 26), Vector2(21, 3), steel[2], 1)
+	# Remaches a lo largo del alma
+	for i: int in range(5):
+		var p: Vector2 = Vector2(10, 25).lerp(Vector2(21, 7), float(i) / 4.0)
+		PixelBrush.px(img, roundi(p.x), roundi(p.y), steel[3])
+	# Escarcha acumulada en el canto superior y carámbanos
+	PixelBrush.line(img, Vector2(14, 15), Vector2(22, 4), ice[2], 2)
+	for ic: Vector3i in [Vector3i(18, 12, 5), Vector3i(21, 9, 6), Vector3i(24, 7, 4)]:
+		PixelBrush.rect(img, ic.x, ic.y, 1, ic.z, ice[2] if ic.x < 22 else ice[1])
+		PixelBrush.px(img, ic.x, ic.y, FROST_L)
+	PixelBrush.outline(img)
+	# Destello de escarcha que se mueve por la arista
+	var glint: Vector2 = [Vector2(21, 4), Vector2(17, 10), Vector2(21, 14), Vector2(13, 18)][f]
+	PixelBrush.px(img, int(glint.x), int(glint.y), FROST_L)
+	return img
+
+
+static func _ash_cairn(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(22, 26)
+	var rock: Array[Color] = PixelBrush.ramp(Color("#474f5e"))
+	var snow: Array[Color] = PixelBrush.ramp(Color("#89a4b8"))
+	var glow_c: Color = [Color("#b84b20"), EMBER, EMBER_L, EMBER][f]
+	PixelBrush.blob(img, 11.0, 21.0, 8.2, 3.6, rock)
+	PixelBrush.blob(img, 11.0, 15.5, 6.2, 3.2, rock)
+	PixelBrush.blob(img, 11.0, 10.2, 4.4, 2.8, rock)
+	PixelBrush.blob(img, 11.0, 6.2, 2.8, 2.0, rock)
+	# Gorros de ceniza helada en las caras superiores
+	PixelBrush.rect(img, 8, 4, 5, 2, snow[2])
+	PixelBrush.rect(img, 6, 13, 4, 1, snow[2])
+	PixelBrush.rect(img, 13, 18, 4, 1, snow[1])
+	# Fisura tibia entre las piedras
+	PixelBrush.rect(img, 10, 15, 2, 2, glow_c)
+	PixelBrush.px(img, 11, 20, glow_c)
+	PixelBrush.outline(img)
+	return img
+
+
+static func _basalt_shard(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(20, 26)
+	var rock: Array[Color] = PixelBrush.ramp(Color("#363d4c"))
+	var ice: Array[Color] = PixelBrush.ramp(FROST)
+	# Tres columnas hexagonales partidas
+	PixelBrush.rect(img, 4, 13, 4, 11, rock[1])
+	PixelBrush.rect(img, 4, 13, 1, 11, rock[2])
+	PixelBrush.rect(img, 8, 5, 5, 19, rock[1])
+	PixelBrush.rect(img, 8, 5, 2, 19, rock[2])
+	PixelBrush.rect(img, 12, 5, 1, 19, rock[0])
+	PixelBrush.rect(img, 13, 10, 4, 14, rock[0])
+	PixelBrush.rect(img, 13, 10, 1, 14, rock[1])
+	# Corte diagonal superior cubierto de escarcha
+	PixelBrush.line(img, Vector2(8, 5), Vector2(12, 3), ice[2], 2)
+	PixelBrush.line(img, Vector2(4, 13), Vector2(7, 11), ice[2], 1)
+	PixelBrush.line(img, Vector2(13, 10), Vector2(16, 9), ice[1], 1)
+	PixelBrush.outline(img)
+	var gx: int = [9, 11, 5, 14][f]
+	var gy: int = [4, 3, 12, 9][f]
+	PixelBrush.px(img, gx, gy, FROST_L)
+	return img
+
+
+static func _decal_ash_drift() -> Image:
+	var img: Image = PixelBrush.canvas(44, 28)
+	PixelBrush.disc(img, 22.0, 15.0, 19.0, 10.0, Color(0.18, 0.21, 0.26, 0.65))
+	PixelBrush.disc(img, 19.0, 13.0, 14.0, 7.0, Color(0.42, 0.52, 0.62, 0.72))
+	PixelBrush.disc(img, 16.0, 11.5, 9.0, 4.2, Color(0.68, 0.80, 0.88, 0.78))
+	PixelBrush.disc(img, 29.0, 17.0, 8.0, 4.5, Color(0.32, 0.38, 0.46, 0.72))
+	# Carbones y una chispa fría semienterrada
+	for pt: Vector2i in [Vector2i(13, 14), Vector2i(24, 12), Vector2i(31, 16), Vector2i(18, 19)]:
+		PixelBrush.rect(img, pt.x, pt.y, 2, 2, Color("#1a1d26"))
+	PixelBrush.px(img, 24, 12, EMBER)
+	PixelBrush.px(img, 14, 14, FROST_L)
+	return img
+
+
+# --- Vías Anegadas (drowned_rails) --------------------------------------------
+
+static func _rail_cart(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(42, 32)
+	var hull: Array[Color] = PixelBrush.ramp(Color("#6b4c39"))
+	var steel: Array[Color] = PixelBrush.ramp(Color("#5b656e"))
+	var bone: Array[Color] = PixelBrush.ramp(Color("#d4c59e"))
+	# Charco fangoso bajo el vagón volcado
+	PixelBrush.disc(img, 21.0, 27.0, 18.0, 3.6, Color("#153036"))
+	PixelBrush.disc(img, 19.0, 26.5, 13.0, 2.2, Color("#244c52"))
+	# Caja del vagón tumbada de costado
+	PixelBrush.rect(img, 6, 12, 26, 14, hull[1])
+	PixelBrush.rect(img, 6, 12, 26, 3, hull[2])
+	PixelBrush.rect(img, 6, 22, 26, 4, hull[0])
+	# Costillas metálicas de refuerzo
+	for rx: int in [8, 16, 24, 30]:
+		PixelBrush.rect(img, rx, 12, 2, 14, steel[1])
+		PixelBrush.px(img, rx, 13, steel[3])
+	# Boca abierta a la derecha con huesos y engranajes derramados
+	PixelBrush.rect(img, 30, 14, 5, 10, Color("#14171c"))
+	PixelBrush.line(img, Vector2(31, 21), Vector2(37, 25), bone[2], 2)
+	PixelBrush.blob(img, 35.0, 23.0, 2.6, 2.4, bone)
+	PixelBrush.disc(img, 34.0, 18.0, 2.6, 2.6, Color("#8f6234"))
+	PixelBrush.px(img, 34, 18, Color("#14171c"))
+	# Ruedas mirando hacia arriba en el lateral volcado
+	for wx: float in [13.0, 25.0]:
+		PixelBrush.blob(img, wx, 9.5, 4.6, 4.2, steel)
+		PixelBrush.disc(img, wx, 9.5, 2.4, 2.2, Color("#181e24"))
+		PixelBrush.px(img, int(wx), 9, hull[2])
+	# Musgo en el casco
+	PixelBrush.blob(img, 10.0, 14.0, 4.2, 2.0, PixelBrush.ramp(Color("#3b5e3c")))
+	PixelBrush.outline(img)
+	# Gota cayendo al charco
+	var dy: int = 23 + f
+	if dy <= 28:
+		PixelBrush.px(img, 20, dy, Color("#78c4b8"))
+	if f == 3:
+		PixelBrush.rect(img, 18, 28, 5, 1, Color("#4e8a88"))
+	return img
+
+
+static func _dead_signal(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(20, 42)
+	var steel: Array[Color] = PixelBrush.ramp(Color("#545e66"))
+	var rust: Array[Color] = PixelBrush.ramp(Color("#7c4e32"))
+	# Base de hormigón agrietado
+	PixelBrush.rect(img, 5, 36, 10, 4, steel[0])
+	PixelBrush.rect(img, 5, 36, 10, 1, steel[2])
+	# Mástil ligeramente torcido
+	PixelBrush.line(img, Vector2(10, 36), Vector2(9, 7), steel[1], 3)
+	PixelBrush.line(img, Vector2(9, 36), Vector2(8, 7), steel[2], 1)
+	# Escalera de mantenimiento
+	for y: int in range(14, 35, 4):
+		PixelBrush.rect(img, 11, y, 3, 1, rust[1])
+	# Brazo mecánico caído en diagonal
+	PixelBrush.line(img, Vector2(10, 13), Vector2(18, 17), rust[1], 3)
+	PixelBrush.line(img, Vector2(10, 12), Vector2(18, 16), rust[2], 1)
+	PixelBrush.rect(img, 14, 14, 2, 3, Color("#d4c8a6"))
+	# Cabeza del semáforo con visera y lente que parpadea agonizante
+	PixelBrush.rect(img, 5, 4, 8, 11, steel[0])
+	PixelBrush.rect(img, 5, 4, 2, 11, steel[2])
+	PixelBrush.rect(img, 4, 4, 10, 2, steel[2])
+	var lit: bool = f in [0, 1, 2]
+	PixelBrush.disc(img, 9.0, 8.0, 2.0, 2.0, RAIL_SIG_L if f == 1 else (RAIL_SIG if lit else Color("#1b2a28")))
+	PixelBrush.disc(img, 9.0, 12.5, 1.8, 1.8, Color("#e8b85a") if f in [3, 4] else Color("#362618"))
+	PixelBrush.outline(img)
+	if f == 1:
+		PixelBrush.px(img, 4, 8, RAIL_SIG_L)
+		PixelBrush.px(img, 14, 8, RAIL_SIG)
+	return img
+
+
+static func _twisted_rail(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(28, 26)
+	var wood: Array[Color] = PixelBrush.ramp(Color("#54402e"))
+	var steel: Array[Color] = PixelBrush.ramp(Color("#6b767e"))
+	var rust: Array[Color] = PixelBrush.ramp(Color("#854f2f"))
+	# Traviesas rotas en la base
+	PixelBrush.rect(img, 3, 19, 22, 4, wood[1])
+	PixelBrush.rect(img, 3, 19, 22, 1, wood[2])
+	PixelBrush.rect(img, 6, 22, 16, 2, wood[0])
+	# Dos raíles levantados y retorcidos hacia arriba
+	PixelBrush.line(img, Vector2(6, 20), Vector2(10, 10), steel[1], 3)
+	PixelBrush.line(img, Vector2(10, 10), Vector2(6, 3), rust[1], 2)
+	PixelBrush.line(img, Vector2(5, 19), Vector2(9, 10), steel[3], 1)
+	PixelBrush.line(img, Vector2(20, 20), Vector2(17, 11), steel[0], 3)
+	PixelBrush.line(img, Vector2(17, 11), Vector2(23, 5), rust[2], 2)
+	PixelBrush.line(img, Vector2(19, 19), Vector2(16, 11), steel[2], 1)
+	# Algas húmedas colgando del raíl izquierdo
+	var sw: int = [-1, 0, 1, 0][f]
+	PixelBrush.line(img, Vector2(9, 10), Vector2(10 + sw, 17), Color("#3b6344"), 2)
+	PixelBrush.line(img, Vector2(18, 11), Vector2(17 + sw, 16), Color("#4a784c"), 1)
+	PixelBrush.outline(img)
+	return img
+
+
+static func _rail_buffer() -> Image:
+	var img: Image = PixelBrush.canvas(34, 24)
+	var wood: Array[Color] = PixelBrush.ramp(Color("#5c4530"))
+	var steel: Array[Color] = PixelBrush.ramp(Color("#636e78"))
+	var bone: Array[Color] = PixelBrush.ramp(Color("#d4c59e"))
+	# Soportes en A de acero
+	PixelBrush.line(img, Vector2(5, 21), Vector2(10, 8), steel[1], 3)
+	PixelBrush.line(img, Vector2(28, 21), Vector2(23, 8), steel[0], 3)
+	PixelBrush.line(img, Vector2(11, 21), Vector2(10, 8), steel[0], 2)
+	PixelBrush.line(img, Vector2(22, 21), Vector2(23, 8), steel[1], 2)
+	# Travesaño de madera gruesa con franjas de aviso gastadas
+	PixelBrush.rect(img, 4, 8, 26, 7, wood[1])
+	PixelBrush.rect(img, 4, 8, 26, 2, wood[2])
+	PixelBrush.rect(img, 4, 13, 26, 2, wood[0])
+	for sx: int in [7, 15, 23]:
+		PixelBrush.rect(img, sx, 9, 3, 4, Color("#c99d44"))
+	# Cráneo y hueso encajados al pie
+	PixelBrush.blob(img, 17.0, 19.5, 3.5, 3.0, bone)
+	PixelBrush.px(img, 16, 19, PixelBrush.INK)
+	PixelBrush.px(img, 18, 19, PixelBrush.INK)
+	PixelBrush.outline(img)
+	return img
+
+
+static func _sunken_gear(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(32, 26)
+	var steel: Array[Color] = PixelBrush.ramp(Color("#5b6d70"))
+	var rust: Array[Color] = PixelBrush.ramp(Color("#875332"))
+	# Ondas de agua turbia alrededor
+	var r_wave: float = 12.5 + float(f % 3) * 1.1
+	PixelBrush.disc(img, 16.0, 17.5, r_wave, 6.2, Color("#1d444b"))
+	PixelBrush.disc(img, 16.0, 17.5, r_wave - 1.5, 5.0, Color("#11282e"))
+	# Rueda dentada inclinada emergiendo a medias
+	_gear_shape(img, Vector2(16, 13), 11.5, 10, TAU / 10.0 * float(f) / 6.0, 0.82, steel, rust, RAIL_SIG if f % 3 == 0 else Color("#2f4a48"))
+	# El agua oculta la mitad inferior
+	img.fill_rect(Rect2i(0, 18, 32, 8), Color.TRANSPARENT)
+	PixelBrush.disc(img, 16.0, 18.0, 13.5, 2.8, Color("#24525a"))
+	PixelBrush.line(img, Vector2(6, 18), Vector2(26, 18), Color("#4f8a8c"))
+	PixelBrush.outline(img)
+	return img
+
+
+static func _bone_pile(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(24, 18)
+	var bone: Array[Color] = PixelBrush.ramp(Color("#cfc09a"))
+	var rust: Array[Color] = PixelBrush.ramp(Color("#825030"))
+	PixelBrush.disc(img, 12.0, 14.0, 10.0, 3.2, Color("#263532"))
+	PixelBrush.line(img, Vector2(4, 14), Vector2(19, 10), bone[1], 2)
+	PixelBrush.line(img, Vector2(6, 10), Vector2(20, 14), bone[2], 2)
+	# Engranaje oxidado entre los huesos
+	PixelBrush.blob(img, 16.5, 12.5, 3.8, 3.0, rust)
+	PixelBrush.px(img, 16, 12, PixelBrush.INK)
+	# Cráneo encima
+	PixelBrush.blob(img, 10.0, 9.5, 4.2, 3.8, bone)
+	PixelBrush.px(img, 8, 9, PixelBrush.INK)
+	PixelBrush.px(img, 11, 9, PixelBrush.INK)
+	PixelBrush.outline(img)
+	if f == 2:
+		PixelBrush.px(img, 8, 15, RAIL_SIG)
+	return img
+
+
+static func _decal_rail_ties() -> Image:
+	var img: Image = PixelBrush.canvas(48, 24)
+	var wood_a := Color("#4c3a2a")
+	var wood_d := Color("#271d16")
+	var rail := Color("#6a747c")
+	var rust := Color("#7d4b2d")
+	for i: int in range(5):
+		var x: int = 4 + i * 9
+		var tilt: int = (i % 3) - 1
+		PixelBrush.rect(img, x, 4 + tilt, 4, 16, wood_a)
+		PixelBrush.rect(img, x + 3, 4 + tilt, 1, 16, wood_d)
+	PixelBrush.line(img, Vector2(2, 7), Vector2(45, 8), rail, 2)
+	PixelBrush.line(img, Vector2(3, 16), Vector2(44, 15), rust, 2)
+	PixelBrush.line(img, Vector2(14, 16), Vector2(32, 15), rail, 1)
+	return img
+
+
+# --- Cavernas: props subterráneos ---------------------------------------------
+
+static func _stalagmite() -> Image:
+	var img: Image = PixelBrush.canvas(20, 28)
+	var rock: Array[Color] = PixelBrush.ramp(Color("#4c4952"))
+	PixelBrush.blob(img, 10.0, 23.0, 7.5, 3.2, rock)
+	# Cono principal estriado y un brote lateral
+	for y: int in range(4, 24):
+		var hw: int = maxi(1, (y - 3) / 3)
+		for x: int in range(10 - hw, 10 + hw):
+			var c: Color = rock[2] if x == 10 - hw else (rock[1] if x < 10 + hw - 1 else rock[0])
+			PixelBrush.px(img, x, y, c)
+	for y: int in range(13, 24):
+		var hw2: int = maxi(1, (y - 12) / 3)
+		for x: int in range(14 - hw2, 14 + hw2):
+			PixelBrush.px(img, x, y, rock[1] if x < 14 else rock[0])
+	PixelBrush.px(img, 9, 6, rock[3])
+	PixelBrush.outline(img)
+	return img
+
+
+static func _cave_shroom(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(22, 24)
+	var stem: Array[Color] = PixelBrush.ramp(Color("#c4bfa8"))
+	var pulse: float = 0.5 - 0.5 * cos(TAU * float(f) / 6.0)
+	var cap_col: Color = Color("#32a87a").lerp(Color("#6cf5c2"), pulse * 0.65)
+	var cap: Array[Color] = PixelBrush.ramp(cap_col)
+	# Tres setas de distinta altura
+	PixelBrush.rect(img, 5, 14, 2, 8, stem[1])
+	PixelBrush.blob(img, 6.0, 13.0, 4.0, 2.6, cap, pulse * 0.2)
+	PixelBrush.rect(img, 10, 9, 3, 13, stem[1])
+	PixelBrush.rect(img, 10, 9, 1, 13, stem[2])
+	PixelBrush.blob(img, 11.5, 8.0, 5.8, 3.8, cap, pulse * 0.25)
+	PixelBrush.rect(img, 16, 15, 2, 7, stem[0])
+	PixelBrush.blob(img, 17.0, 14.5, 3.4, 2.2, cap, pulse * 0.2)
+	# Motas luminosas
+	PixelBrush.px(img, 9, 7, Color("#e4fff5"))
+	PixelBrush.px(img, 13, 6, Color("#e4fff5"))
+	PixelBrush.px(img, 6, 12, Color("#e4fff5"))
+	PixelBrush.outline(img)
+	PixelBrush.px(img, 11 + (f % 3) - 1, 3 - (f % 2), Color("#84ffd4"))
+	return img
+
+
+static func _cave_crystal(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(22, 28)
+	var rock: Array[Color] = PixelBrush.ramp(Color("#3a404f"))
+	var cry: Array[Color] = PixelBrush.ramp(Color("#4ca8e0"))
+	PixelBrush.blob(img, 11.0, 23.0, 8.0, 3.0, rock)
+	# Aguja central y dos laterales
+	for y: int in range(3, 23):
+		var hw: int = 1 if y < 7 else (2 if y < 14 else 3)
+		for x: int in range(11 - hw, 11 + hw):
+			PixelBrush.px(img, x, y, cry[3] if x == 11 - hw else (cry[2] if x < 11 else cry[0]))
+	PixelBrush.line(img, Vector2(6, 22), Vector2(4, 10), cry[2], 3)
+	PixelBrush.line(img, Vector2(5, 21), Vector2(4, 10), cry[3], 1)
+	PixelBrush.line(img, Vector2(16, 22), Vector2(18, 12), cry[1], 3)
+	PixelBrush.line(img, Vector2(16, 21), Vector2(17, 12), cry[2], 1)
+	PixelBrush.outline(img)
+	var spark: Vector2 = [Vector2(10, 4), Vector2(4, 9), Vector2(18, 11), Vector2(11, 8), Vector2(9, 13), Vector2(12, 5)][f]
+	PixelBrush.px(img, int(spark.x), int(spark.y), Color.WHITE)
+	return img
+
+
+static func _cave_roots(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(26, 30)
+	var bark: Array[Color] = PixelBrush.ramp(Color("#544332"))
+	var sw: int = [-1, 0, 1, 0][f]
+	PixelBrush.line(img, Vector2(13, 3), Vector2(11, 16), bark[1], 4)
+	PixelBrush.line(img, Vector2(11, 16), Vector2(5, 27), bark[2], 3)
+	PixelBrush.line(img, Vector2(13, 15), Vector2(13, 27), bark[1], 3)
+	PixelBrush.line(img, Vector2(14, 14), Vector2(21, 26), bark[0], 3)
+	PixelBrush.line(img, Vector2(12, 4), Vector2(10, 15), bark[2], 1)
+	# Zarcillo húmedo que oscila
+	PixelBrush.line(img, Vector2(16, 8), Vector2(19 + sw, 17), bark[0], 1)
+	PixelBrush.px(img, 19 + sw, 18, Color("#6be09a"))
+	PixelBrush.outline(img)
+	return img
+
+
+static func _cave_bones() -> Image:
+	var img: Image = PixelBrush.canvas(24, 20)
+	var bone: Array[Color] = PixelBrush.ramp(Color("#cfc09a"))
+	var rock: Array[Color] = PixelBrush.ramp(Color("#474248"))
+	PixelBrush.blob(img, 12.0, 15.0, 9.0, 3.2, rock)
+	PixelBrush.line(img, Vector2(5, 14), Vector2(18, 12), bone[1], 2)
+	PixelBrush.line(img, Vector2(8, 16), Vector2(19, 15), bone[2], 2)
+	PixelBrush.blob(img, 10.0, 11.0, 4.0, 3.6, bone)
+	PixelBrush.px(img, 8, 11, PixelBrush.INK)
+	PixelBrush.px(img, 11, 11, PixelBrush.INK)
+	PixelBrush.outline(img)
+	return img
+
+
+static func _cave_torch(f: int) -> Image:
+	var img: Image = PixelBrush.canvas(16, 32)
+	var iron: Array[Color] = PixelBrush.ramp(Color("#4c4a56"))
+	var wood: Array[Color] = PixelBrush.ramp(Color("#6b4a30"))
+	PixelBrush.rect(img, 4, 27, 8, 3, iron[0])
+	PixelBrush.rect(img, 4, 27, 8, 1, iron[2])
+	PixelBrush.rect(img, 7, 13, 2, 15, wood[1])
+	PixelBrush.rect(img, 7, 13, 1, 15, wood[2])
+	PixelBrush.rect(img, 5, 11, 6, 3, iron[1])
+	PixelBrush.rect(img, 5, 11, 6, 1, iron[2])
+	var sway: int = [0, 1, 0, -1, 1, 0][f]
+	var tall: int = [6, 7, 8, 7, 6, 7][f]
+	PixelBrush.blob(img, 8.0, 9.0, 3.2, 3.0, PixelBrush.ramp(EMBER))
+	PixelBrush.line(img, Vector2(8, 9), Vector2(8 + sway, 10 - tall), EMBER, 2)
+	PixelBrush.disc(img, 8.0, 9.0, 1.6, 2.0, EMBER_L)
+	PixelBrush.outline(img)
+	PixelBrush.px(img, 8 + sway, 8 - tall, EMBER_L)
+	return img
+
+
+# --- Bocas de caverna (una por bioma principal, ~2x2 casillas = 36x34) --------
+
+static func _cave_mouth(biome: String, f: int) -> Image:
+	var img: Image = PixelBrush.canvas(36, 34)
+	var stone_col: Color = Color("#575c54")
+	var trim_col: Color = Color("#4a7a4a")
+	var glow_col: Color = Color("#6cd97b")
+	match biome:
+		"overworld":
+			stone_col = Color("#545e56")
+			trim_col = Color("#4a7d48")
+			glow_col = Color("#6cd97b")
+		"ashen_foundry":
+			stone_col = Color("#4b3e3d")
+			trim_col = Color("#7d4932")
+			glow_col = Color("#ff7a38")
+		"crystal_glacier":
+			stone_col = Color("#5a7490")
+			trim_col = Color("#8cd4f0")
+			glow_col = Color("#a8f2ff")
+		"volt_marsh":
+			stone_col = Color("#485746")
+			trim_col = Color("#966334")
+			glow_col = Color("#c8f046")
+		"bone_clockwork":
+			stone_col = Color("#6d6250")
+			trim_col = Color("#b4873a")
+			glow_col = Color("#ffb347")
+		"dungeon_boss":
+			stone_col = Color("#4a3f66")
+			trim_col = Color("#7a62ad")
+			glow_col = Color("#b46bff")
+	var stone: Array[Color] = PixelBrush.ramp(stone_col)
+	var trim: Array[Color] = PixelBrush.ramp(trim_col)
+
+	# Montículo rocoso que forma la boca de caverna
+	PixelBrush.blob(img, 18.0, 20.0, 16.0, 12.0, stone)
+	PixelBrush.blob(img, 11.0, 14.0, 8.0, 7.0, stone)
+	PixelBrush.blob(img, 25.0, 14.0, 8.0, 7.0, stone)
+	PixelBrush.blob(img, 18.0, 10.0, 10.0, 6.0, stone)
+	# Boca negra profunda con arco marcado
+	PixelBrush.disc(img, 18.0, 22.0, 10.0, 9.0, Color("#0a0810"))
+	PixelBrush.rect(img, 8, 21, 20, 10, Color("#0a0810"))
+	# Escalones que descienden hacia la oscuridad (lectura instantánea de "bajar")
+	for step_i: int in range(4):
+		var sy: int = 29 - step_i * 2
+		var sw: int = 16 - step_i * 2
+		var shade: Color = stone[1].darkened(0.20 + float(step_i) * 0.17)
+		PixelBrush.rect(img, 18 - sw / 2, sy, sw, 2, shade)
+		PixelBrush.rect(img, 18 - sw / 2, sy, sw, 1, shade.lightened(0.22))
+
+	# Detalles propios de cada bioma en el arco (ciclo suave 0-1 vs 2-3 para que la mitad del ciclo cambie)
+	var pulse: bool = f >= 2
+	match biome:
+		"overworld":
+			# Musgo arriba, raíces colgando y dos setas luminosas a los lados
+			PixelBrush.blob(img, 18.0, 7.0, 10.0, 3.0, trim)
+			PixelBrush.line(img, Vector2(13, 12), Vector2(13, 17), Color("#5a4632"))
+			PixelBrush.line(img, Vector2(22, 12), Vector2(23, 16), Color("#5a4632"))
+			PixelBrush.rect(img, 4, 26, 2, 4, Color("#dcd2b4"))
+			PixelBrush.blob(img, 5.0, 25.0, 3.2, 2.0, PixelBrush.ramp(glow_col if pulse else Color("#42b870")))
+			PixelBrush.rect(img, 30, 25, 2, 5, Color("#dcd2b4"))
+			PixelBrush.blob(img, 31.0, 24.0, 3.2, 2.0, PixelBrush.ramp(glow_col if not pulse else Color("#42b870")))
+		"ashen_foundry":
+			# Vigas de mina remachadas y brasas en el umbral
+			PixelBrush.rect(img, 6, 12, 3, 19, trim[1])
+			PixelBrush.rect(img, 27, 12, 3, 19, trim[0])
+			PixelBrush.rect(img, 5, 10, 26, 3, trim[2])
+			for rx: int in [7, 14, 21, 28]:
+				PixelBrush.px(img, rx, 11, Color("#e8c882"))
+			PixelBrush.disc(img, 7.5, 29.0, 2.2, 1.5, glow_col if pulse else Color("#ffd27a"))
+			PixelBrush.disc(img, 28.5, 29.0, 2.2, 1.5, glow_col if not pulse else Color("#ffd27a"))
+		"crystal_glacier":
+			# Agujas de cristal azul enmarcando la sima
+			PixelBrush.line(img, Vector2(6, 28), Vector2(3, 14), trim[2], 3)
+			PixelBrush.line(img, Vector2(30, 28), Vector2(33, 13), trim[1], 3)
+			PixelBrush.line(img, Vector2(18, 12), Vector2(18, 5), trim[2], 3)
+			PixelBrush.px(img, 18, 5, Color.WHITE if pulse else glow_col)
+			PixelBrush.px(img, 3, 14, Color.WHITE if not pulse else glow_col)
+		"volt_marsh":
+			# Tubería de cobre arqueada y chispas verdosas
+			PixelBrush.line(img, Vector2(6, 28), Vector2(9, 13), trim[1], 3)
+			PixelBrush.line(img, Vector2(9, 13), Vector2(27, 13), trim[2], 3)
+			PixelBrush.line(img, Vector2(27, 13), Vector2(30, 28), trim[0], 3)
+			if f < 3:
+				_arc(img, Vector2(11, 14), Vector2(17, 17), f, glow_col)
+			PixelBrush.px(img, 25, 15, Color("#f6ffd0") if pulse else glow_col)
+		"bone_clockwork":
+			# Costillas formando el arco y medio engranaje de latón encima
+			var bone: Array[Color] = PixelBrush.ramp(Color("#d8caa4"))
+			for i: int in range(3):
+				PixelBrush.line(img, Vector2(6 + i * 2, 26 - i * 4), Vector2(13 + i * 2, 12 - i), bone[2], 2)
+				PixelBrush.line(img, Vector2(30 - i * 2, 26 - i * 4), Vector2(23 - i * 2, 12 - i), bone[1], 2)
+			PixelBrush.blob(img, 18.0, 9.0, 6.0, 4.0, trim)
+			PixelBrush.disc(img, 18.0, 9.5, 2.0, 1.6, glow_col if pulse else Color("#fff0b8"))
+		"dungeon_boss":
+			# Arco ojival y runas cian/violetas
+			PixelBrush.line(img, Vector2(7, 29), Vector2(18, 5), trim[2], 2)
+			PixelBrush.line(img, Vector2(29, 29), Vector2(18, 5), trim[1], 2)
+			PixelBrush.rect(img, 17, 7, 2, 4, Color("#42f5e6") if pulse else glow_col)
+			PixelBrush.px(img, 10, 18, glow_col)
+			PixelBrush.px(img, 25, 18, glow_col)
+
+	PixelBrush.outline(img)
+	return img
+
+
+static func _cave_exit(f: int) -> Image:
+	# Escalera ascendiendo hacia un haz claro desde la superficie
+	var img: Image = PixelBrush.canvas(32, 34)
+	var stone: Array[Color] = PixelBrush.ramp(Color("#666270"))
+	var wood: Array[Color] = PixelBrush.ramp(Color("#7a5a3a"))
+	var pulse: float = 0.5 - 0.5 * cos(TAU * float(f) / 4.0)
+	# Haz de luz exterior cayendo desde arriba
+	for y: int in range(2, 26):
+		var hw: int = 5 + y / 4
+		var a: float = clampf((1.0 - float(y) / 30.0) * (0.42 + 0.14 * pulse), 0.08, 0.55)
+		PixelBrush.rect(img, 16 - hw, y, hw * 2, 1, Color(0.92, 0.96, 0.78, a))
+	# Arco de salida en piedra
+	PixelBrush.rect(img, 6, 8, 4, 23, stone[1])
+	PixelBrush.rect(img, 6, 8, 1, 23, stone[2])
+	PixelBrush.rect(img, 22, 8, 4, 23, stone[0])
+	PixelBrush.rect(img, 5, 6, 22, 3, stone[2])
+	# Escalera de peldaños claros subiendo hacia la luz
+	for i: int in range(6):
+		var sy: int = 28 - i * 3
+		PixelBrush.rect(img, 10, sy, 12, 2, stone[2] if i >= 4 else stone[1])
+		PixelBrush.rect(img, 10, sy, 12, 1, Color("#e8eed6") if i >= 4 else stone[2])
+	# Pasamanos de madera
+	PixelBrush.line(img, Vector2(9, 29), Vector2(10, 10), wood[2], 2)
+	PixelBrush.line(img, Vector2(22, 29), Vector2(21, 10), wood[0], 2)
+	PixelBrush.outline(img)
+	# Motas de polvo brillando en la luz
+	PixelBrush.px(img, 14 + (f % 4), 10 + f * 2, Color("#fffbe0"))
+	PixelBrush.px(img, 18 - (f % 3), 15 - f, Color("#fffbe0"))
+	return img
+
+
+static func _cave_down(f: int) -> Image:
+	# Pozo y escalones bajando a la segunda planta con farol guía en el brocal
+	var img: Image = PixelBrush.canvas(32, 32)
+	var stone: Array[Color] = PixelBrush.ramp(Color("#5a5562"))
+	var glow_c: Color = [Color("#d96828"), EMBER, EMBER_L, EMBER][f]
+	# Brocal de piedra octogonal
+	PixelBrush.blob(img, 16.0, 19.0, 13.0, 9.5, stone)
+	PixelBrush.disc(img, 16.0, 18.0, 9.5, 6.5, Color("#09070f"))
+	# Escalones descendiendo hacia la oscuridad
+	for i: int in range(4):
+		var sy: int = 14 + i * 3
+		var sw: int = 14 - i * 2
+		var c: Color = stone[2].darkened(float(i) * 0.22)
+		PixelBrush.rect(img, 16 - sw / 2, sy, sw, 2, c)
+		PixelBrush.rect(img, 16 - sw / 2, sy, sw, 1, c.lightened(0.2))
+	# Poste con farol cálido a la izquierda del brocal para ver la bajada de lejos
+	PixelBrush.rect(img, 5, 7, 2, 15, Color("#4a4854"))
+	PixelBrush.rect(img, 6, 7, 5, 2, Color("#6e6a7a"))
+	PixelBrush.rect(img, 9, 9, 3, 4, Color("#2a2220"))
+	PixelBrush.rect(img, 10, 10, 2, 2, glow_c)
+	PixelBrush.outline(img)
+	PixelBrush.px(img, 10, 9, EMBER_L if f % 2 == 0 else EMBER)
 	return img
