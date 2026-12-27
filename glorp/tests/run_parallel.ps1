@@ -5,7 +5,7 @@ $names = @('core') + (Get-ChildItem "$PSScriptRoot\suites\*.gd" | ForEach-Object
 $tmp = Join-Path $env:TEMP ('glorp_tests_{0:x}' -f $proj.GetHashCode())
 $realAppData = $env:APPDATA
 # Estas lanzan otros procesos del juego y miden tiempos de red: van solas, después de las demás.
-$alone = @('net_suite', 'net_boss_suite')
+$alone = @('net_suite', 'net_boss_suite', 'net_bridge_suite')
 $bad = 0
 foreach ($wave in @(@($names | Where-Object { $_ -notin $alone }), @($names | Where-Object { $_ -in $alone }))) {
 	$jobs = foreach ($n in $wave) {

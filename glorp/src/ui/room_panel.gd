@@ -551,7 +551,7 @@ func _build_in_room_view(parent: VBoxContainer) -> void:
 	net_row.add_child(_net_status_lbl)
 
 	_privacy_lbl = _make_clipped_label(7, UiTheme.TEXT_MUTED)
-	_privacy_lbl.text = "El código incluye tu dirección IP: compártelo solo con amigos."
+	_privacy_lbl.text = "Quien entra con el código puede ver tu dirección IP: compártelo solo con amigos."
 	_privacy_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	code_col.add_child(_privacy_lbl)
 
@@ -887,15 +887,19 @@ func _refresh_in_room() -> void:
 	match net_st:
 		"checking":
 			_net_dot.color = WARN_COLOR
-			_net_status_lbl.text = "Abriendo el puerto…"
+			_net_status_lbl.text = "Preparando la entrada por internet…"
 			_net_status_lbl.add_theme_color_override("font_color", WARN_COLOR)
 		"open":
 			_net_dot.color = ROOM_ACCENT
 			_net_status_lbl.text = "Listo para invitar por internet"
 			_net_status_lbl.add_theme_color_override("font_color", ROOM_ACCENT_SOFT)
+		"strict":
+			_net_dot.color = WARN_COLOR
+			_net_status_lbl.text = "Listo por internet. Tu router es estricto: si alguien no puede entrar, que cree la sala otra persona"
+			_net_status_lbl.add_theme_color_override("font_color", WARN_COLOR)
 		_:
 			_net_dot.color = UiTheme.TESLA_CYAN
-			_net_status_lbl.text = "Solo red local: para internet abre el puerto UDP %d en tu router y comparte tu IP pública" % int(n.call("room_port"))
+			_net_status_lbl.text = "Sin salida a internet: el código solo sirve en tu red local (puerto UDP %d)" % int(n.call("room_port"))
 			_net_status_lbl.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
 
 	_role_hint_lbl.text = ("Anfitrión · %d/%d jugadores" if is_host else "Invitado · %d/%d jugadores") % [shown, Net.MAX_PLAYERS]

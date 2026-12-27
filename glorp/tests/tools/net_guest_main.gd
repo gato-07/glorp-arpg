@@ -6,12 +6,17 @@ const LIFE: float = 100.0
 
 static func run(tree: SceneTree, port: int, hero: String, protocol: int) -> void:
 	NetProbe.boot(tree, 222, hero)
+	# Por internet: código de sala y servicios de mentira que pone la prueba.
+	var join: String = OS.get_environment("GLORP_TEST_CODE")
+	if join != "":
+		RoomBeacon.brokers = [OS.get_environment("GLORP_TEST_BROKER")]
+		NetTunnel.stun_servers = [OS.get_environment("GLORP_TEST_STUN")]
 	Net.session_failed.connect(func(reason: String) -> void: print("SALA: " + reason))
 	Net.hello_protocol = protocol
-	var problem: String = Net.join_room("127.0.0.1:%d" % port)
+	var problem: String = Net.join_room(join if join != "" else "127.0.0.1:%d" % port)
 	if problem != "":
 		printerr("ERROR: " + problem)
-	await NetProbe.wait_until(tree, func() -> bool: return Net.is_client() or Net.state == Net.State.OFFLINE, 12.0)
+	await NetProbe.wait_until(tree, func() -> bool: return Net.is_client() or Net.state == Net.State.OFFLINE, 30.0)
 	await NetProbe.wait_until(tree, func() -> bool: return Net.state == Net.State.OFFLINE, LIFE)
 	# Fuera de la sala: comprueba que vuelve a su propio mundo
 	if protocol == Net.PROTOCOL:

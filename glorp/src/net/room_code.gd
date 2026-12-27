@@ -1,13 +1,17 @@
 class_name RoomCode
 extends RefCounted
-## Dirección de una sala en un código para copiar o dictar: XXXX-XXXX-XXXX. Lleva la IPv4 y el
-## puerto (48 bits) y un CRC de 10 bits, que detecta cualquier letra mal o dos vecinas cambiadas.
+## Código de una sala para copiar o dictar: XXXX-XXXX-XXXX. Hay dos clases, que distinguen los dos
+## primeros bits: 01 es una sala por internet (48 bits al azar, ver NetBridge) y 00 una dirección
+## (IPv4 y puerto) para la red local. Un CRC de 10 bits detecta cualquier letra mal o dos vecinas cambiadas.
 
 const DEFAULT_PORT: int = 24847
 ## Sin I, L, O ni U: al leerlo, I y L valen 1 y O vale 0.
 const ALPHABET: String = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 const LENGTH: int = 12
 const CRC_POLY: int = 0x633
+const ROOM_TAG: int = 1
+## Separa las dos clases también en el CRC: un fallo en la primera letra no convierte una en otra.
+const ROOM_CRC: int = 0x2A5
 
 
 static func encode(ipv4: String, port: int) -> String:
@@ -18,17 +22,31 @@ static func encode(ipv4: String, port: int) -> String:
 	for o: int in octets:
 		value = (value << 8) | o
 	value = (value << 16) | port
-	value = (value << 10) | _crc(value)
-	# 58 bits en 12 letras de 5: sobran dos, que van a cero delante.
+	return pretty(_letters((value << 10) | _crc(value)))
+
+
+## Código nuevo para una sala por internet, sin guiones.
+static func new_room(secret: PackedByteArray = Crypto.new().generate_random_bytes(6)) -> String:
+	var value: int = 0
+	for b: int in secret.slice(0, 6):
+		value = (value << 8) | b
+	return _letters((ROOM_TAG << 58) | (value << 10) | (_crc(value) ^ ROOM_CRC))
+
+
+static func pretty(letters: String) -> String:
+	return "%s-%s-%s" % [letters.left(4), letters.substr(4, 4), letters.substr(8)] if letters.length() == LENGTH else ""
+
+
+# 58 bits y los dos de la clase en 12 letras de 5.
+static func _letters(value: int) -> String:
 	var out: String = ""
 	for i: int in range(LENGTH):
-		if i > 0 and i % 4 == 0:
-			out += "-"
 		out += ALPHABET[(value >> (5 * (LENGTH - 1 - i))) & 31]
 	return out
 
 
-## Acepta el código, "ip" e "ip:puerto". {} si no es ninguna de las tres cosas.
+## {"room"} si es una sala por internet; {"ip", "port"} si es una dirección en código, "ip" o
+## "ip:puerto"; {} si no es ninguna de esas cosas.
 static func parse(text: String) -> Dictionary:
 	var t: String = text.strip_edges().to_upper()
 	if t.contains("."):
@@ -43,6 +61,8 @@ static func parse(text: String) -> Dictionary:
 			return {}
 		value = (value << 5) | digit
 	var body: int = value >> 10
+	if value >> 58 == ROOM_TAG:
+		return {"room": t} if (_crc(body) ^ ROOM_CRC) == (value & 1023) else {}
 	var port: int = body & 0xFFFF
 	if value >> 58 != 0 or _crc(body) != (value & 1023) or port == 0:
 		return {}

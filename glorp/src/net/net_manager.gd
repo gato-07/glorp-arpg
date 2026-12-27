@@ -2,6 +2,7 @@ extends Node
 ## Autoload Net: sala cooperativa de hasta 4 jugadores, de igual a igual (ENet). El anfitrión
 ## simula enemigos, jefes y zonas (NetWorld); cada jugador manda sobre su personaje, sus golpes y
 ## su botín. Los invitados solo hablan con el anfitrión, que reenvía a los demás lo que toca.
+## Por internet, NetBridge encuentra al anfitrión con el código y abre el camino directo hasta él.
 ## Todo lo que llega de fuera se valida antes de usarse.
 
 ## Cambió el estado, los miembros, el código o el resultado de la apertura a internet.
@@ -21,6 +22,8 @@ const ROOM_NAME_MAX: int = 24
 ## Si el puerto está ocupado (dos copias en el mismo equipo) se prueban los siguientes.
 const PORT_TRIES: int = 5
 const JOIN_TIMEOUT: float = 10.0
+## Lo que se espera al tablón de salas antes de ofrecer solo el código de red local.
+const BRIDGE_PATIENCE: float = 9.0
 const HELLO_TIMEOUT: float = 6.0
 const POSE_EVERY: float = 0.05
 const PING_EVERY: float = 2.0
@@ -56,6 +59,10 @@ var _ping_left: float = 0.0
 var _look_dirty: bool = false
 var _discovery: LanDiscovery = null
 var _mapper: PortMapper = null
+var _bridge: NetBridge = null
+var _bridge_left: float = 0.0
+## "" sin acabar; si no, la IP pública que dio el router o "no".
+var _router_ip: String = ""
 
 
 func _ready() -> void:
@@ -75,6 +82,12 @@ func _ready() -> void:
 	_mapper.name = "Mapper"
 	add_child(_mapper)
 	_mapper.finished.connect(_on_port_opened)
+	_bridge = NetBridge.new()
+	_bridge.name = "Bridge"
+	add_child(_bridge)
+	_bridge.changed.connect(_refresh_code)
+	_bridge.linked.connect(_on_bridge_linked)
+	_bridge.failed.connect(_fail)
 	# Los invitados no pueden hablarse saltándose al anfitrión.
 	(multiplayer as SceneMultiplayer).server_relay = false
 	multiplayer.peer_connected.connect(_on_peer_connected)
@@ -114,7 +127,8 @@ func room_name() -> String:
 	return _room_name
 
 
-## Código para invitar; "" si aún no se sabe. Lleva dentro la dirección del anfitrión.
+## Código para invitar; "" si aún no se sabe. Con "open" o "strict" sirve desde cualquier sitio; con
+## "lan" lleva dentro la dirección de este equipo en su red.
 func room_code() -> String:
 	return _code
 
@@ -123,7 +137,8 @@ func room_port() -> int:
 	return _port
 
 
-## "checking" (abriendo el puerto), "open" (el código sirve por internet) o "lan" (solo red local).
+## "checking" (preparando la entrada), "open" (el código sirve por internet), "strict" (sirve, pero con
+## este router algunos podrían no entrar) o "lan" (solo red local).
 func internet_status() -> String:
 	return _internet
 
@@ -213,7 +228,9 @@ func host_room(p_name: String) -> String:
 	world.start_host()
 	if open_to_network:
 		_internet = "checking"
-		_mapper.open(_port)
+		_router_ip = ""
+		_bridge_left = BRIDGE_PATIENCE
+		_mapper.open(_port, _bridge.open_host(_port))
 		_discovery.advertise(func() -> Dictionary: return {
 			"name": _room_name, "host": _my_name(), "port": _port,
 			"players": _members.size(), "max": MAX_PLAYERS, "protocol": PROTOCOL,
@@ -230,14 +247,30 @@ func join_room(address: String) -> String:
 	var target: Dictionary = RoomCode.parse(address)
 	if target.is_empty():
 		return "Ese código o dirección no es válido"
-	var peer := ENetMultiplayerPeer.new()
-	if peer.create_client(str(target["ip"]), int(target["port"])) != OK:
+	if target.has("room"):
+		if not _bridge.join(target["room"]):
+			return "No se pudo iniciar la conexión"
+		# Los plazos de la búsqueda los lleva NetBridge.
+		_join_left = NetBridge.FIND_LIMIT + NetBridge.PUNCH_LIMIT + JOIN_TIMEOUT
+	elif not _connect_to(str(target["ip"]), int(target["port"])):
 		return "No se pudo iniciar la conexión"
-	multiplayer.multiplayer_peer = peer
 	state = State.CONNECTING
-	_join_left = JOIN_TIMEOUT
 	session_changed.emit()
 	return ""
+
+
+func _connect_to(ip: String, port: int) -> bool:
+	var peer := ENetMultiplayerPeer.new()
+	if peer.create_client(ip, port) != OK:
+		return false
+	multiplayer.multiplayer_peer = peer
+	_join_left = JOIN_TIMEOUT
+	return true
+
+
+func _on_bridge_linked(port: int) -> void:
+	if state == State.CONNECTING and not _connect_to("127.0.0.1", port):
+		_fail("No se pudo iniciar la conexión")
 
 
 ## Sale de la sala o cancela la conexión en curso.
@@ -289,6 +322,7 @@ func _end_session() -> void:
 	_internet = "lan"
 	_discovery.stop_advertising()
 	_mapper.close()
+	_bridge.stop()
 	world.stop(was_client)
 	session_changed.emit()
 
@@ -305,9 +339,28 @@ func _drop_peer() -> void:
 func _on_port_opened(ok: bool, external_ip: String) -> void:
 	if not is_host():
 		return
-	_internet = "open" if ok else "lan"
-	_code = RoomCode.encode(external_ip if ok else PortMapper.local_ipv4(), _port)
-	session_changed.emit()
+	_router_ip = external_ip if ok else "no"
+	if ok:
+		_bridge.set_router_ip(external_ip)
+	_refresh_code()
+
+
+## Decide qué código se reparte con lo que se sabe hasta ahora.
+func _refresh_code() -> void:
+	if not is_host():
+		return
+	var before: Array = [_code, _internet]
+	if _bridge.is_ready():
+		_code = _bridge.code()
+		_internet = "strict" if _bridge.is_strict() else "open"
+	elif _code != "" and _code == _bridge.code():
+		pass # Un corte del tablón: vuelve solo y el código repartido sigue siendo el bueno.
+	elif _router_ip != "" and _bridge_left <= 0.0:
+		var opened: bool = _router_ip != "no"
+		_internet = "open" if opened else "lan"
+		_code = RoomCode.encode(_router_ip if opened else PortMapper.local_ipv4(), _port)
+	if before != [_code, _internet]:
+		session_changed.emit()
 
 
 # --- Presentación -------------------------------------------------------------------
@@ -422,7 +475,7 @@ func _hello(protocol: int, look: Dictionary) -> void:
 	if not is_host() or not _strangers.has(id):
 		return
 	if protocol != PROTOCOL:
-		_refuse(id, "La sala usa otra versión del juego")
+		_refuse(id, "La sala usa otra versión del juego: actualicen desde el menú principal")
 		return
 	if _members.size() >= capacity:
 		_refuse(id, "La sala está llena (%d de %d)" % [_members.size(), capacity])
@@ -546,9 +599,13 @@ func _process(delta: float) -> void:
 		State.CONNECTING:
 			_join_left -= delta
 			if _join_left <= 0.0:
-				_fail("La sala no responde: comprueba el código y que el anfitrión tenga el puerto abierto")
+				_fail("La sala no responde: comprueba el código y que siga abierta")
 			return
 	if is_host():
+		if _bridge_left > 0.0:
+			_bridge_left -= delta
+			if _bridge_left <= 0.0:
+				_refresh_code()
 		for id: int in _strangers.keys():
 			_strangers[id] = float(_strangers[id]) + delta
 			if float(_strangers[id]) > HELLO_TIMEOUT:

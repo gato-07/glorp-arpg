@@ -18,23 +18,26 @@ var _jobs: Array[Callable] = []
 var _upnp: Variant = null
 ## Cambia con cada open/close: el resultado de un intento viejo ya no se anuncia.
 var _ticket: int = 0
-var _port: int = 0
+var _ports: Array[int] = []
 
 
-func open(port: int) -> void:
+## `also`: otros puertos del mismo equipo que conviene abrir (el del túnel).
+func open(port: int, also: int = 0) -> void:
 	close()
-	_port = port
-	_jobs.append(_open_job.bind(port, _ticket))
+	_ports = [port]
+	if also != 0:
+		_ports.append(also)
+	_jobs.append(_open_job.bind(_ports.duplicate(), _ticket))
 	_next()
 
 
-## Borra la regla del router.
+## Borra las reglas del router.
 func close() -> void:
 	_ticket += 1
-	if _port == 0:
+	if _ports.is_empty():
 		return
-	_jobs.append(_close_job.bind(_port))
-	_port = 0
+	_jobs.append(_close_job.bind(_ports))
+	_ports = []
 	_next()
 
 
@@ -55,20 +58,21 @@ func _exit_tree() -> void:
 	_jobs.clear()
 
 
-func _open_job(port: int, ticket: int) -> void:
+func _open_job(ports: Array[int], ticket: int) -> void:
 	var ip: String = ""
 	var client: Variant = factory.call()
 	if int(client.discover(DISCOVER_MS)) == UPNP.UPNP_RESULT_SUCCESS:
 		var gateway: Variant = client.get_gateway()
-		if gateway != null and gateway.is_valid_gateway() and int(client.add_port_mapping(port, port, "GLORP", "UDP", 0)) == UPNP.UPNP_RESULT_SUCCESS:
+		if gateway != null and gateway.is_valid_gateway() and ports.all(func(p: int) -> bool: return int(client.add_port_mapping(p, p, "GLORP", "UDP", 0)) == UPNP.UPNP_RESULT_SUCCESS):
 			_upnp = client
 			ip = str(client.query_external_address())
 	_done.call_deferred(ticket, ip)
 
 
-func _close_job(port: int) -> void:
+func _close_job(ports: Array[int]) -> void:
 	if _upnp != null:
-		_upnp.delete_port_mapping(port, "UDP")
+		for p: int in ports:
+			_upnp.delete_port_mapping(p, "UDP")
 		_upnp = null
 	_done.call_deferred(-1, "")
 

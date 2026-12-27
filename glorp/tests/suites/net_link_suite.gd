@@ -41,6 +41,16 @@ func _test_codes() -> void:
 	_check.call(RoomCode.parse("192.168.1.2") == {"ip": "192.168.1.2", "port": RoomCode.DEFAULT_PORT} and RoomCode.parse(" 10.0.0.7:5000 ") == {"ip": "10.0.0.7", "port": 5000}, "Código: acepta ip e ip:puerto")
 	for junk: String in ["", "basura", "999.1.1.1", "1.2.3", "1.2.3.4.5", "1.2.3.4:0", "1.2.3.4:70000", "1.2.3.4:x", "1.2.3.4:5:6", "-1.2.3.4", "01.2.3.4", "ABCD-234", "000000000000", "ZZZZZZZZZZZZ", "ñ".repeat(12), "A".repeat(5000)]:
 		_check.call(RoomCode.parse(junk).is_empty(), "Código: rechaza '%s'" % junk.left(20))
+	fine = true
+	caught = true
+	for i: int in range(300):
+		var room: String = RoomCode.new_room()
+		fine = fine and RoomCode.parse(RoomCode.pretty(room).to_lower()) == {"room": room}
+		for pos: int in range(room.length() if i < 30 else 0):
+			for c: String in RoomCode.ALPHABET:
+				if c != room[pos]:
+					caught = caught and RoomCode.parse(room.left(pos) + c + room.substr(pos + 1)).is_empty()
+	_check.call(fine and caught, "Código de internet: va y vuelve, y detecta toda letra mal")
 	_check.call(RoomCode.encode("hola", 5) == "" and RoomCode.encode("1.2.3.4", 0) == "", "Código: sin dirección válida no hay código")
 
 
@@ -54,17 +64,17 @@ func _test_lan() -> void:
 	_check.call(not second.listen(), "Red local: una segunda copia no puede escuchar y no falla")
 	var info: Dictionary = {"name": "Sala de prueba", "host": "Ana", "port": 24847, "players": 2, "max": 4, "protocol": Net.PROTOCOL}
 	host.advertise(func() -> Dictionary: return info)
-	_check.call(await _until(func() -> bool: return guest.rooms().size() == 1, 3.0), "Red local: la sala aparece una sola vez")
-	var room: Dictionary = guest.rooms()[0] if not guest.rooms().is_empty() else {}
+	_check.call(await _until(func() -> bool: return _mine(guest).size() == 1, 3.0), "Red local: la sala aparece una sola vez")
+	var room: Dictionary = _mine(guest)[0] if not _mine(guest).is_empty() else {}
 	_check.call(room.get("name") == "Sala de prueba" and room.get("host") == "Ana" and room.get("players") == 2 and room.get("compatible") == true, "Red local: datos de la sala %s" % room)
 	_check.call(not RoomCode.parse(str(room.get("address"))).is_empty(), "Red local: dirección utilizable")
 	info["players"] = 3
 	info["protocol"] = Net.PROTOCOL + 1
-	_check.call(await _until(func() -> bool: return guest.rooms().size() == 1 and guest.rooms()[0]["players"] == 3 and not guest.rooms()[0]["compatible"], 3.0), "Red local: se actualiza y avisa de otra versión")
+	_check.call(await _until(func() -> bool: return _mine(guest).size() == 1 and _mine(guest)[0]["players"] == 3 and not _mine(guest)[0]["compatible"], 3.0), "Red local: se actualiza y avisa de otra versión")
 	guest.stop_listening()
-	_check.call(guest.rooms().is_empty() and await _until(func() -> bool: return second.rooms().size() == 1, 5.0), "Red local: la segunda copia escucha cuando queda libre")
+	_check.call(_mine(guest).is_empty() and await _until(func() -> bool: return _mine(second).size() == 1, 5.0), "Red local: la segunda copia escucha cuando queda libre")
 	host.stop_advertising()
-	_check.call(await _until(func() -> bool: return second.rooms().is_empty(), 6.0), "Red local: la sala cerrada caduca")
+	_check.call(await _until(func() -> bool: return _mine(second).is_empty(), 6.0), "Red local: la sala cerrada caduca")
 	# Paquetes que no son de una sala
 	var good: Dictionary = {"mark": "GLORP", "id": "x", "name": "a", "host": "b", "port": 5.0, "players": 1.0, "max": 4.0, "protocol": 1.0}
 	var refused: bool = true
@@ -75,14 +85,19 @@ func _test_lan() -> void:
 			refused = refused and not second._hear(JSON.stringify(d).to_utf8_buffer(), "10.0.0.1")
 	for raw: PackedByteArray in [PackedByteArray(), "hola".to_utf8_buffer(), "[1,2]".to_utf8_buffer(), PackedByteArray([255, 0, 12]), (JSON.stringify(good) + " ".repeat(600)).to_utf8_buffer()]:
 		refused = refused and not second._hear(raw, "10.0.0.1")
-	_check.call(refused and second.rooms().is_empty(), "Red local: descarta paquetes basura")
+	_check.call(refused and _mine(second).is_empty(), "Red local: descarta paquetes basura")
 	for i: int in range(60):
 		good["id"] = "sala%d" % i
 		good["name"] = "N".repeat(200)
 		second._hear(JSON.stringify(good).to_utf8_buffer(), "10.0.0.1")
-	_check.call(second.rooms().size() == LanDiscovery.MAX_ROOMS and str(second.rooms()[0]["name"]).length() <= Net.ROOM_NAME_MAX, "Red local: lista y nombres con límite")
+	_check.call(second.rooms().size() == LanDiscovery.MAX_ROOMS and str(_mine(second)[0]["name"]).length() <= Net.ROOM_NAME_MAX, "Red local: lista y nombres con límite")
 	for n: Node in [host, guest, second]:
 		n.queue_free()
+
+
+## Solo las salas de esta prueba: puede haber una partida de verdad abierta en la red.
+func _mine(who: LanDiscovery) -> Array[Dictionary]:
+	return who.rooms().filter(func(r: Dictionary) -> bool: return r["host"] in ["Ana", "b"])
 
 
 func _until(cond: Callable, seconds: float) -> bool:
@@ -161,6 +176,8 @@ func _test_mapper() -> void:
 	mapper.open(24850)
 	_check.call(Time.get_ticks_msec() - start < 150, "Router: ni abrir ni cerrar frenan el juego")
 	_check.call(await _until(func() -> bool: return said == [[true, "8.8.8.8"]], 4.0) and router.rules.keys() == [24850], "Router: cerrar a mitad anula el primer intento")
+	mapper.open(24852, 50000)
+	_check.call(await _until(func() -> bool: return router.rules.keys() == [24852, 50000], 4.0), "Router: abre también el puerto del túnel")
 	mapper.open(24851)
 	mapper.queue_free()
 	await _tree.process_frame

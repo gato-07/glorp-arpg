@@ -287,6 +287,16 @@ func _test_room_panel_states(tree: SceneTree) -> void:
 	_check.call(panel._net_status_lbl.text == "Listo para invitar por internet", "HOST: internet_status 'open'")
 	_check.call(panel._privacy_lbl.visible and panel._privacy_lbl.text.to_lower().contains("ip"), "HOST: aviso sobre dirección IP visible")
 
+	fake.fake_internet = "strict"
+	fake.session_changed.emit()
+	await tree.process_frame
+	await tree.process_frame
+	_check_layout(panel, "HOST (router estricto)")
+	_check.call(panel._net_status_lbl.text.contains("estricto"), "HOST: internet_status 'strict' avisa")
+	fake.fake_internet = "open"
+	fake.session_changed.emit()
+	await tree.process_frame
+
 	# Expulsar solo en invitados (plazas 1..3), nunca en el anfitrión (plaza 0)
 	_check.call(not (panel._slot_cards[0]["kick"] as Button).visible, "HOST: no hay botón Expulsar sobre el anfitrión")
 	_check.call((panel._slot_cards[1]["kick"] as Button).visible and (panel._slot_cards[3]["kick"] as Button).visible,
@@ -306,7 +316,7 @@ func _test_room_panel_states(tree: SceneTree) -> void:
 	await tree.process_frame
 	_check.call(panel._code_label.text == "Preparando código…" and panel._copy_btn.disabled,
 		"HOST: código vacío muestra 'Preparando código…' y desactiva Copiar")
-	_check.call(panel._net_status_lbl.text == "Abriendo el puerto…", "HOST: internet_status 'checking'")
+	_check.call(panel._net_status_lbl.text == "Preparando la entrada por internet…", "HOST: internet_status 'checking'")
 
 	fake.fake_internet = "lan"
 	fake.session_changed.emit()
