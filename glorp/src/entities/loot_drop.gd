@@ -167,6 +167,11 @@ func _apply_visuals() -> void:
 		if item.quantity > 1:
 			display_txt = "%s x%d" % [item.display_name, item.quantity]
 		_glow_power = [0.0, 0.45, 0.75, 1.0][clampi(item.rarity, 0, 3)]
+		if item.is_quest(): # lo que se ha venido a buscar no queda debajo de otro cartel
+			border_color = Color("#FFD94A")
+			_label_panel.z_index = 26
+		elif item.level_block(GameState.level) != "":
+			display_txt += " (Nv. %d)" % item.required_level()
 
 	_glow_color = border_color
 	_has_texture = tex != null

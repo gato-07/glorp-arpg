@@ -4,6 +4,8 @@ extends Control
 const MAP_WIDTH: float = 140.0
 const MAP_HEIGHT: float = 110.0
 const HEADER_HEIGHT: float = 14.0
+## Franja de abajo con lo pendiente de la zona.
+const GOAL_HEIGHT: float = 11.0
 const REDRAW_INTERVAL: float = 0.08
 ## Mapa grande: segunda pulsación de Tab. Cabe por encima del HUD (273 px).
 const LARGE_SIZE: Vector2 = Vector2(312.0, 254.0)
@@ -17,10 +19,13 @@ const GAP_COL: Color = Color(0.10, 0.20, 0.32, 0.55)
 
 var zone_ref: ZoneData = null
 var player_ref: Node2D = null
+## Lo que se sabe de la zona en esta expedición; null fuera del mundo.
+var memory: ZoneMemory = null
 
 var _timer: float = 0.0
 var _pulse: float = 0.0
 var _title_label: Label
+var _goal_label: Label
 var _large: bool = false
 var _corner_pos: Vector2 = Vector2.ZERO
 # Un píxel por casilla explorada; solo se repinta el entorno del jugador cuando descubre algo
@@ -35,22 +40,29 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(MAP_WIDTH, MAP_HEIGHT)
 	size = Vector2(MAP_WIDTH, MAP_HEIGHT)
 
-	_title_label = Label.new()
-	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_label = _make_label(8, UiTheme.BRASS_BRIGHT)
 	_title_label.position = Vector2(6.0, 3.0)
-	_title_label.size = Vector2(MAP_WIDTH - 12.0, 12.0)
-	_title_label.add_theme_font_size_override("font_size", 8)
-	_title_label.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT)
-	_title_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.92))
-	_title_label.add_theme_constant_override("shadow_offset_x", 1)
-	_title_label.add_theme_constant_override("shadow_offset_y", 1)
-	_title_label.clip_text = true
 	_title_label.text = "Mapa"
-	add_child(_title_label)
+	_goal_label = _make_label(7, UiTheme.TEXT_PARCHMENT)
+	_goal_label.position = Vector2(6.0, MAP_HEIGHT - GOAL_HEIGHT - 1.0)
 
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, UiTheme.TESLA_CYAN)
+
+
+func _make_label(font_size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.size = Vector2(MAP_WIDTH - 12.0, 12.0)
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.92))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.clip_text = true
+	add_child(l)
+	return l
 
 
 ## Tab: oculto, esquina, grande, oculto.
@@ -78,6 +90,8 @@ func _set_large(on: bool) -> void:
 	size = custom_minimum_size
 	position = LARGE_POS if on else _corner_pos
 	_title_label.size.x = size.x - 12.0
+	_goal_label.size.x = size.x - 12.0
+	_goal_label.position.y = size.y - GOAL_HEIGHT - 1.0
 	queue_redraw()
 
 
@@ -93,6 +107,7 @@ func _process(delta: float) -> void:
 
 
 func _update_title() -> void:
+	_goal_label.text = memory.objective() if memory != null else ""
 	if zone_ref == null:
 		_title_label.text = "Mapa"
 		return
@@ -117,7 +132,7 @@ func _draw() -> void:
 	if zw <= 0 or zh <= 0:
 		return
 
-	var inner := Rect2(4.0, HEADER_HEIGHT + 3.0, size.x - 8.0, size.y - HEADER_HEIGHT - 8.0)
+	var inner := Rect2(4.0, HEADER_HEIGHT + 3.0, size.x - 8.0, size.y - HEADER_HEIGHT - 8.0 - (GOAL_HEIGHT if _goal_label.text != "" else 0.0))
 	var fit: float = minf(inner.size.x / float(zw), inner.size.y / float(zh))
 	var cell: int = clampi(floori(fit), 2, 5 if _large else 4)
 
@@ -136,7 +151,7 @@ func _draw() -> void:
 
 	# Cofres vistos y sin abrir (dorado)
 	for ch: Vector2i in zone_ref.chests:
-		if zone_ref.is_explored(ch.x, ch.y) and not GameState.opened_chests.has(zone_ref.chest_key(ch)):
+		if zone_ref.is_explored(ch.x, ch.y) and not Net.world.opened_chests().has(zone_ref.chest_key(ch)):
 			var cp := _tile_center(origin_x, origin_y, ch, cell)
 			if inner.has_point(cp):
 				draw_rect(Rect2(cp.x - 1.5, cp.y - 1.5, 3.0, 3.0), Color("#FFD94A"), true)
@@ -162,13 +177,28 @@ func _draw() -> void:
 		])
 		draw_colored_polygon(pts, UiTheme.TESLA_CYAN)
 
-	# Boss arena marker (Crimson cross)
+	# Lugares de interés ya descubiertos; apagados si no les queda nada
+	if memory != null:
+		for i: int in range(zone_ref.pois.size()):
+			if bool(memory.pois[i]["found"]):
+				var spent: bool = int(memory.pois[i]["stage"]) == PoiDirector.DONE
+				var mark: Texture2D = PoiArt.mark(str(zone_ref.pois[i]["kind"]), Color("#8A8798") if spent else PoiCatalog.color(zone_ref.pois[i]))
+				var at := _pinned(_tile_center(origin_x, origin_y, zone_ref.pois[i]["tile"] as Vector2i, cell), inner)
+				draw_texture(mark, (at - mark.get_size() * 0.5).round())
+	var gate: Node2D = get_tree().get_first_node_in_group("town_portal") as Node2D
+	if gate != null:
+		var gp := _pinned(_tile_center(origin_x, origin_y, zone_ref.world_to_tile(gate.global_position), cell), inner)
+		draw_rect(Rect2(gp.x - 2.0, gp.y - 3.0, 5.0, 7.0), Color("#DFF2FF"), true)
+		draw_rect(Rect2(gp.x - 1.0, gp.y - 2.0, 3.0, 5.0), Color("#2F7FE8"), true)
+
+	# Jefe: aspa roja, gris cuando ya ha caído
 	var boss_tile: Vector2i = zone_ref.boss_spawn
 	if boss_tile.x >= 0 and boss_tile.y >= 0:
 		var bp := _pinned(_tile_center(origin_x, origin_y, boss_tile, cell), inner)
-		draw_rect(Rect2(bp.x - 3.0, bp.y - 3.0, 6.0, 6.0), Color(0.79, 0.20, 0.27, 0.40), true)
-		draw_line(bp + Vector2(-2.5, -2.5), bp + Vector2(2.5, 2.5), Color("#FF4C5E"), 1.0)
-		draw_line(bp + Vector2(-2.5, 2.5), bp + Vector2(2.5, -2.5), Color("#FF4C5E"), 1.0)
+		var cross: Color = Color("#77747F") if memory != null and memory.boss_dead else Color("#FF4C5E")
+		draw_rect(Rect2(bp.x - 3.0, bp.y - 3.0, 6.0, 6.0), Color(cross.darkened(0.3), 0.40), true)
+		draw_line(bp + Vector2(-2.5, -2.5), bp + Vector2(2.5, 2.5), cross, 1.0)
+		draw_line(bp + Vector2(-2.5, 2.5), bp + Vector2(2.5, -2.5), cross, 1.0)
 
 	# Player marker (gold pulsing beacon)
 	if has_player:

@@ -350,8 +350,14 @@ static func _roll_consumable_id(rng: RandomNumberGenerator) -> String:
 	return "potion_hp"
 
 
-## zone_tier: progreso de la zona (ZoneRegistry.tier_of). Los mapas grandes traen unas 2,4 veces más
-## grupos y el doble de cofres: cada uno suelta menos equipo para que el total por zona sea similar.
+## Nivel de lo que cae: el de quien lo suelta, sin pasar mucho del jugador. Así un arma sin nivel
+## suficiente es una promesa cercana y no chatarra.
+static func drop_level(source_level: int, player_level: int, source: String = "normal") -> int:
+	return maxi(1, mini(source_level, player_level + (2 if source == "boss" else 1)))
+
+
+## zone_tier: progreso de la zona (ZoneRegistry.tier_of). Cae poco y con criterio: una
+## zona limpia deja una docena de piezas, y casi la mitad viene del jefe, los campeones y los cofres.
 static func roll_enemy_drops(
 	tier: String,
 	level: int,
@@ -367,31 +373,30 @@ static func roll_enemy_drops(
 		"boss":
 			_add_gear(drops, lvl, _roll_rarity("boss", zone_tier, r, 1.0, 1.0), r, tree_points, zone_tier)
 			_add_gear(drops, lvl, GameEnums.ItemRarity.RARE if r.randf() < 0.35 else GameEnums.ItemRarity.MAGIC, r, tree_points, zone_tier)
-			if r.randf() < 0.50:
-				_add_gear(drops, lvl, GameEnums.ItemRarity.MAGIC, r, tree_points, zone_tier)
 			_add_stack(drops, "potion_hp", 2)
 			_add_stack(drops, "potion_mana", 1)
 			_add_stack(drops, _roll_consumable_id(r), 1)
 			_add_stack(drops, "glorp_shard", r.randi_range(8, 16))
 
 		"champion":
-			if r.randf() < 0.65:
-				_add_gear(drops, lvl, _roll_rarity("champion", zone_tier, r, 0.26, 1.0), r, tree_points, zone_tier)
-			if r.randf() < 0.40:
+			if r.randf() < 0.42:
+				_add_gear(drops, lvl, _roll_rarity("champion", zone_tier, r, 0.32, 1.0), r, tree_points, zone_tier)
+			if r.randf() < 0.30:
 				_add_stack(drops, _roll_consumable_id(r), 1)
 			if r.randf() < 0.50:
 				_add_stack(drops, "glorp_shard", r.randi_range(1, 3))
 
 		"chest":
-			for i: int in range(2 if r.randf() < 0.25 else 1):
-				_add_gear(drops, lvl, _roll_rarity("chest", zone_tier, r, 0.24, 0.72), r, tree_points, zone_tier)
-			_add_stack(drops, _roll_consumable_id(r), 1)
+			if r.randf() < 0.70:
+				_add_gear(drops, lvl, _roll_rarity("chest", zone_tier, r, 0.28, 0.85), r, tree_points, zone_tier)
+			if r.randf() < 0.65:
+				_add_stack(drops, _roll_consumable_id(r), 1)
 
 		_:
 			var roll: float = r.randf()
-			if roll < 0.10:
+			if roll < 0.06:
 				_add_stack(drops, _roll_consumable_id(r), 1)
-			elif roll < 0.19:
+			elif roll < 0.09:
 				_add_gear(drops, lvl, -1, r, tree_points, zone_tier)
 
 	return drops

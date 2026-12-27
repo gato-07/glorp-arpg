@@ -23,6 +23,11 @@ var dialog_box: DialogBox
 var codex_panel: CodexPanel
 var room_panel: RoomPanel
 var meal_panel: MealPanel
+var quest_panel: QuestPanel
+var quest_journal_panel: QuestJournalPanel
+var quest_tracker: QuestHudTracker
+var trade_panel: TradePanel
+var trade_notice: TradePanel.Notice
 var meal_scene: MealScene
 var _dish: Dictionary = {}
 var settings_panel: SettingsPanel
@@ -266,8 +271,9 @@ func _ready() -> void:
 	inventory_panel.tooltip_ref = item_tooltip
 	inventory_panel.belt_panels = _belt_panels
 	inventory_panel.visibility_changed.connect(_refresh_belt)
+	trade_panel.tooltip_ref = item_tooltip
 	inventory_panel.console_rect = Rect2(CONSOLE_POS, Vector2(UiArt.CONSOLE_SIZE))
-	for shared: Control in [shop_panel, trainer_panel]:
+	for shared: Control in [shop_panel, trainer_panel, quest_panel]:
 		if "tooltip_ref" in shared:
 			shared.set("tooltip_ref", item_tooltip)
 
@@ -291,6 +297,8 @@ func _process(delta: float) -> void:
 	_top_row.visible = not _panel_covers_top_row()
 	_buff_strip.visible = not _panels().any(func(p: Control) -> bool: return p.visible and p.position.x < 151.0 and p.position.y < 69.0)
 	party_strip.visible = not is_modal_open()
+	if quest_tracker != null:
+		quest_tracker.update_layout(is_modal_open(), minimap_overlay)
 	_toast_box.position.y = 4.0 if is_modal_open() and not _boss_container.visible else 42.0
 
 	var idx: int = _active_toasts.size() - 1
@@ -355,11 +363,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("toggle_map"):
 		toggle_map()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("toggle_quests"):
+		toggle_quests()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("town_portal") and not event.is_echo():
+		EventBus.town_portal_requested.emit()
+		get_viewport().set_input_as_handled()
 
 
-func bind_world(zone: ZoneData, player: Node2D) -> void:
+func bind_world(zone: ZoneData, player: Node2D, memory: ZoneMemory = null) -> void:
 	if minimap_overlay != null:
 		minimap_overlay.zone_ref = zone
+		minimap_overlay.memory = memory
 		minimap_overlay.player_ref = player
 		minimap_overlay.queue_redraw()
 	_boss_container.visible = false
@@ -367,7 +382,7 @@ func bind_world(zone: ZoneData, player: Node2D) -> void:
 
 
 func _panels() -> Array[Control]:
-	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel, meal_panel]
+	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel, meal_panel, trade_panel, quest_panel, quest_journal_panel]
 
 
 # Un panel alto ocupa la franja superior: se oculta para no dejar iconos a medias.
@@ -464,6 +479,10 @@ func toggle_map() -> void:
 	if _pause_backdrop.visible:
 		return
 	minimap_overlay.cycle()
+
+
+func toggle_quests() -> void:
+	_toggle_panel(quest_journal_panel)
 
 
 func _handle_escape() -> void:
@@ -575,7 +594,9 @@ func _build_top_bar() -> void:
 	_tree_badge = _attach_badge(tree_btn)
 	tr_box.add_child(tree_btn)
 	tr_box.add_child(_make_icon_btn("map", "Tab", "Mapa", toggle_map))
+	tr_box.add_child(_make_icon_btn("portal", "B", "Portal al Bastión", func() -> void: EventBus.town_portal_requested.emit()))
 	tr_box.add_child(_make_icon_btn("menu", "Esc", "Pausa", func() -> void: _set_paused(not _pause_backdrop.visible)))
+	tr_box.position.x = 635.0 - 24.0 * float(tr_box.get_child_count())
 
 	# Cartel de zona: aparece al entrar y se desvanece
 	_zone_banner = Control.new()
@@ -754,6 +775,9 @@ func _build_overlays_and_modals() -> void:
 	_root.add_child(party_strip)
 	party_strip.position = Vector2(7.0, 72.0)
 
+	quest_tracker = QuestHudTracker.new()
+	_root.add_child(quest_tracker)
+
 	inventory_panel = InventoryPanel.new()
 	character_panel = CharacterPanel.new()
 	skill_tree_panel = SkillTreePanel.new()
@@ -764,9 +788,15 @@ func _build_overlays_and_modals() -> void:
 	codex_panel = CodexPanel.new()
 	room_panel = RoomPanel.new()
 	meal_panel = MealPanel.new()
+	trade_panel = TradePanel.new()
+	quest_panel = QuestPanel.new()
+	quest_journal_panel = QuestJournalPanel.new()
 	for p: Control in _panels():
 		p.visible = false
 		_root.add_child(p)
+	dialog_box.quest_panel_requested.connect(func() -> void: _open_panel(quest_panel))
+	trade_notice = TradePanel.Notice.new()
+	_root.add_child(trade_notice)
 	meal_panel.ordered.connect(_on_meal_ordered)
 	meal_panel.closed.connect(_leave_table)
 	meal_scene = MealScene.new()
@@ -875,6 +905,8 @@ func _connect_signals() -> void:
 		EventBus.room_requested.connect(_on_room_requested)
 	if not EventBus.meal_requested.is_connected(_on_meal_requested):
 		EventBus.meal_requested.connect(_on_meal_requested)
+	if not Net.trade.party.opened.is_connected(_on_trade_opened):
+		Net.trade.party.opened.connect(_on_trade_opened)
 	if not EventBus.shop_requested.is_connected(_on_shop_requested):
 		EventBus.shop_requested.connect(_on_shop_requested)
 	if not EventBus.trainer_requested.is_connected(_on_trainer_requested):
@@ -921,6 +953,8 @@ func _disconnect_signals() -> void:
 		EventBus.room_requested.disconnect(_on_room_requested)
 	if EventBus.meal_requested.is_connected(_on_meal_requested):
 		EventBus.meal_requested.disconnect(_on_meal_requested)
+	if Net.trade.party.opened.is_connected(_on_trade_opened):
+		Net.trade.party.opened.disconnect(_on_trade_opened)
 	if EventBus.shop_requested.is_connected(_on_shop_requested):
 		EventBus.shop_requested.disconnect(_on_shop_requested)
 	if EventBus.trainer_requested.is_connected(_on_trainer_requested):
@@ -945,6 +979,9 @@ func _sync_from_game_state() -> void:
 		_on_vitals_changed(GameState.current_hp, cs.max_hp, GameState.current_mana, cs.max_mana, GameState.current_shield)
 	_refresh_belt()
 	_refresh_skills()
+	if quest_tracker != null:
+		quest_tracker.sync_baseline()
+		quest_tracker.refresh()
 
 
 func _refresh_badges() -> void:
@@ -990,6 +1027,8 @@ func _on_zone_changed(_zone_id: String, zname: String) -> void:
 	var sub: String = ""
 	if minimap_overlay.zone_ref != null:
 		sub = minimap_overlay.zone_ref.subtitle
+		if minimap_overlay.memory != null and minimap_overlay.memory.objective() != "":
+			sub += "\n" + minimap_overlay.memory.objective()
 	_show_zone_banner(zname, sub)
 
 
@@ -1050,6 +1089,13 @@ func _leave_table() -> void:
 
 func _on_codex_entry_unlocked(id: String) -> void:
 	EventBus.toast_message.emit("Códice: %s" % str(CodexData.get_entry(id)["name"]), Color("#8FB8FF"))
+
+
+func _on_trade_opened() -> void:
+	if not meal_scene.visible:
+		_open_panel(trade_panel)
+	if not trade_panel.visible: # en pausa o comiendo
+		Net.trade.party.cancel()
 
 
 func _on_shop_requested() -> void:

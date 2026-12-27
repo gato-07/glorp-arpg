@@ -104,7 +104,7 @@ static func totem(ctx: SkillContext) -> bool:
 	t.radius = ctx.node.range_px
 	t.damage_bonus = ctx.by_rank([0.15, 0.25, 0.35]) * ctx.power
 	if GameState.is_mastered("orc_totem"):
-		t.stomp_damage = (8.0 + ctx.phys() * 0.35 + ctx.attr("strength") * 0.8) * ctx.power
+		t.stomp_damage = (8.0 + ctx.phys() * 0.35 + ctx.attr("strength") * 0.8) * ctx.power * ctx.node.damage_multiplier
 	ctx.deploy(t, ctx.player.last_walkable_towards(ctx.player.global_position + ctx.aim * 20.0, false))
 	ctx.sfx("totem", 0.04, -5.0)
 	return true

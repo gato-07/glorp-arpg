@@ -35,6 +35,7 @@ var _main: Sprite2D = null
 var _off: Sprite2D = null
 var _trail: HeroTrail = null
 var _label: Label = null
+var _prompt: PanelContainer = null
 var _anims: Dictionary = {}
 var _anim_names: Array = []
 var _look: Dictionary = {}
@@ -80,6 +81,37 @@ func _make_sprite() -> Sprite2D:
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(s)
 	return s
+
+
+## Aviso sobre la cabeza («[E] Comerciar con Ana»); "" lo quita.
+func show_prompt(text: String) -> void:
+	if text == "":
+		if _prompt != null:
+			_prompt.visible = false
+		return
+	if _prompt == null:
+		_prompt = PanelContainer.new()
+		_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_prompt.z_index = 26
+		var box: StyleBoxFlat = UiTheme.make_slot_style(Color("#42F5E6"), Color(0.05, 0.05, 0.10, 0.90))
+		box.content_margin_left = 4.0
+		box.content_margin_right = 4.0
+		box.content_margin_top = 1.0
+		box.content_margin_bottom = 1.0
+		_prompt.add_theme_stylebox_override("panel", box)
+		var lbl := Label.new()
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lbl.add_theme_font_size_override("font_size", 7)
+		lbl.add_theme_color_override("font_color", Color("#EAFDFB"))
+		_prompt.add_child(lbl)
+		add_child(_prompt)
+	var shown: Label = _prompt.get_child(0) as Label
+	if shown.text != text or not _prompt.visible:
+		shown.text = text
+		_prompt.visible = true
+		_prompt.reset_size()
+		var sz: Vector2 = _prompt.get_combined_minimum_size()
+		_prompt.position = Vector2(-roundf(sz.x * 0.5), -40.0 - sz.y)
 
 
 ## Nombre, color, apariencia y armas. Solo reconstruye lo que cambió.

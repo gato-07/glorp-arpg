@@ -123,7 +123,7 @@ func after_hit(status: StatusEffects) -> void:
 		return
 	for id: Variant in status.dots:
 		var d: Dictionary = status.dots[id] as Dictionary
-		d["time"] = maxf(float(d["time"]), minf(8.0, float(d["time"]) + 0.5))
+		d["time"] = maxf(float(d["time"]), minf(12.0, float(d["time"]) + 1.0))
 
 
 ## Lucidez Prismática: con una carga activa, las siguientes se guardan.

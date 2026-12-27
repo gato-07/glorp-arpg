@@ -253,7 +253,7 @@ func _test_ninja_actives() -> void:
 				dance = n
 		await _secs(2.6)
 		_ok(is_instance_valid(dance) == false, "la Danza termina")
-		var per: float = (8.0 + _gs.computed_stats.physical_damage * 0.6 + float(_gs.computed_stats.attributes.dexterity) * 0.9) * (1.0 + 0.25 * float(r - 1))
+		var per: float = (8.0 + _gs.computed_stats.physical_damage * 0.6 + float(_gs.computed_stats.attributes.dexterity) * 0.9) * (1.0 + 0.25 * float(r - 1)) * _db.get_node("ninja_thousand").damage_multiplier
 		var dead: int = 6 - _tree.get_nodes_in_group("enemies").size()
 		var cuts: int = int(round(_lost(tank) / per)) + dead
 		_ok(cuts == (8 if r == 2 else 10 + mini(6, dead * 2)), "la Danza da %d tajos con %d muertes (rango %d)" % [cuts, dead, r])

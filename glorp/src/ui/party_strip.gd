@@ -5,21 +5,56 @@ extends Control
 const ROW: Vector2 = Vector2(104.0, 19.0)
 const FONT_SIZE: int = 8
 const DOWN: Color = Color("#FF6B73")
+## Botón «Comerciar» a la derecha de cada fila.
+const TRADE: Vector2 = Vector2(13.0, 13.0)
 
 var _shown: Array[Dictionary] = []
 
 
 func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(ROW.x, ROW.y * 3.0)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	custom_minimum_size = Vector2(ROW.x + 3.0 + TRADE.x, ROW.y * 3.0)
 	size = custom_minimum_size
+
+
+func _trade_rect(row: int) -> Rect2:
+	return Rect2(Vector2(ROW.x + 3.0, ROW.y * float(row) + 2.0), TRADE)
+
+
+func _row_at(point: Vector2) -> int:
+	for i: int in range(mini(3, _shown.size())):
+		if _trade_rect(i).has_point(point):
+			return i
+	return -1
+
+
+# Solo los botones paran el ratón: el resto de la tira no debe tapar un golpe.
+func _has_point(point: Vector2) -> bool:
+	return _row_at(point) >= 0
+
+
+func _get_tooltip(at: Vector2) -> String:
+	var row: int = _row_at(at)
+	return "Comerciar con %s" % _shown[row]["name"] if row >= 0 else ""
+
+
+func _gui_input(event: InputEvent) -> void:
+	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var row: int = _row_at(mb.position)
+	if row >= 0:
+		accept_event()
+		SoundManager.play_sfx("ui_click")
+		EventBus.trade_requested.emit(int(_shown[row]["id"]))
 
 
 func _process(_delta: float) -> void:
 	var now: Array[Dictionary] = []
 	for m: Dictionary in Net.members():
 		if not m["is_me"]:
-			now.append({"name": m["name"], "level": m["level"], "hp": snappedf(m["hp"], 0.01), "down": m["down"], "color": Net.member_color(m["id"])})
+			now.append({"id": m["id"], "name": m["name"], "level": m["level"], "hp": snappedf(m["hp"], 0.01), "down": m["down"], "color": Net.member_color(m["id"])})
 	if now != _shown:
 		_shown = now
 		queue_redraw()
@@ -37,7 +72,19 @@ func _draw() -> void:
 		_text(font, Vector2(5.0, y + 9.0), _clip(font, m["name"], ROW.x - side_w - 12.0), Color("#F2EAD8") if not m["down"] else Color("#A9A3B5"))
 		_text(font, Vector2(ROW.x - side_w - 3.0, y + 9.0), side, DOWN if m["down"] else Color("#A9A3B5"))
 		draw_rect(Rect2(5.0, y + 12.0, ROW.x - 8.0, 3.0), Color(0.12, 0.11, 0.16))
+		_draw_trade(_trade_rect(i), Color("#F0CA74") if not m["down"] else Color("#5C5A66"))
 		draw_rect(Rect2(5.0, y + 12.0, roundf((ROW.x - 8.0) * clampf(m["hp"], 0.0, 1.0)), 3.0), m["color"])
+
+
+# Dos flechas que se cruzan.
+func _draw_trade(r: Rect2, color: Color) -> void:
+	draw_rect(r, Color(0.03, 0.03, 0.06, 0.80))
+	draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), Color(color, 0.6), false, 1.0)
+	for k: int in range(2):
+		var y: float = r.position.y + (4.0 if k == 0 else 8.0)
+		draw_rect(Rect2(r.position.x + 3.0, y, 7.0, 1.0), color)
+		var tip: float = r.position.x + (8.0 if k == 0 else 4.0)
+		draw_rect(Rect2(tip, y - 1.0, 1.0, 3.0), color)
 
 
 func _text(font: Font, at: Vector2, text: String, color: Color) -> void:

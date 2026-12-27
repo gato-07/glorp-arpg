@@ -4,12 +4,16 @@ extends SceneTree
 
 # [nombre, velocidad que pide quien dispara, duración, sprite, del jugador]
 const SHOTS: Array = [
-	["Shuriken / kunai", 260.0, 0.95, "proj_shuriken", true],
+	["Shuriken", 260.0, 0.95, "proj_shuriken", true],
 	["Arma mágica (arcano)", 245.0, 0.95, "proj_arcane", true],
 	["Arma sagrada", 245.0, 0.95, "proj_holy", true],
 	["Arma oscura", 245.0, 0.95, "proj_void", true],
-	["Ballesta / arma tech", 245.0, 0.95, "proj_tech", true],
-	["Escopeta (perdigón)", 235.0, 0.48, "proj_magma", true],
+	["Arma tech", 245.0, 0.95, "proj_tech", true],
+	["Ballesta", 245.0, 0.95, "proj_bolt", true],
+	["Pistola", 620.0, 0.38, "proj_bullet", true],
+	["Rifle", 820.0, 0.42, "proj_slug", true],
+	["Escopeta (perdigón)", 540.0, 0.22, "proj_pellet", true],
+	["Cañón", 330.0, 0.62, "proj_cannonball", true],
 	["Bumerán (ida)", 218.0, 0.36, "proj_boomerang", true],
 	["Torreta", 225.0, 0.9, "proj_tech", true],
 	["Dron avispa", 230.0, 0.9, "proj_tech", true],

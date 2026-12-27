@@ -2,6 +2,7 @@ class_name ItemTooltip
 extends PanelContainer
 
 const MAX_TOOLTIP_WIDTH: float = 176.0
+const TOO_HIGH := Color("#FF6B73")
 
 var _title_label: Label
 var _separator: ColorRect
@@ -85,6 +86,10 @@ func show_item(item: ItemInstance, screen_pos: Vector2) -> void:
 	if item.base_data != null:
 		desc_text = item.base_data.description
 
+	var need: int = item.required_level()
+	if need > 1:
+		var reached: bool = GameState.level >= need
+		_add_line(_lines_box, "Requiere nivel %d" % need if reached else "Requiere nivel %d (tienes %d)" % [need, GameState.level], UiTheme.TEXT_MUTED if reached else TOO_HIGH)
 	var lines: Array[String] = item.get_tooltip_lines()
 	# Con muchos afijos los bonos van en dos columnas para que quepa en pantalla.
 	var bonus_grid: GridContainer = null

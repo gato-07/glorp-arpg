@@ -10,14 +10,14 @@ var world: Node = null
 var node: SkillNodeDefinition = null
 var stats: ComputedStats = null
 var rank: int = 1
-## Multiplicador por rango (+25% por rango) y bonos de lanzamiento.
+## Multiplicador del daño: peso de la habilidad (SkillTuning), +25% por rango y bonos de lanzamiento.
 var scale: float = 1.0
 ## Solo los bonos de lanzamiento (p. ej. pago con sangre).
 var power: float = 1.0
 var origin: Vector2 = Vector2.ZERO
 var aim: Vector2 = Vector2.RIGHT
 var cursor: Vector2 = Vector2.ZERO
-## El handler puede ponerlo a true para que la habilidad quede lista de inmediato.
+## El handler puede ponerlo a true para que la espera baje a SkillTuning.REFRESH_WAIT.
 var refresh_cooldown: bool = false
 ## Segundos que el handler resta a la espera de este lanzamiento.
 var cooldown_cut: float = 0.0

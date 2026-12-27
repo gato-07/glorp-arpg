@@ -5,9 +5,21 @@ const INTERACT_RANGE: float = 42.0
 const DASH_SPEED: float = 340.0
 const DASH_DURATION: float = 0.18
 const DASH_INVULN: float = 0.28
-const BASE_ATTACK_CD: float = 0.34
 const BASE_ATTACK_RANGE: float = 44.0
 const BASE_DASH_CD: float = 1.8
+## El golpe cae en HeroMotion.STRIKE_AT de la animación y nunca más tarde de esto tras pulsar.
+const MAX_WINDUP: float = 0.16
+const MIN_SWING: float = 0.20
+## Parte del intervalo entre ataques que ocupa el gesto; el resto es recuperación en guardia.
+const SWING_SHARE: float = 0.70
+## Una pulsación durante la recuperación se guarda este tiempo.
+const ATTACK_BUFFER: float = 0.22
+## Empuje de un golpe a un ataque por segundo; un arma rápida empuja menos.
+const PUSH_AT_ONE: float = 165.0
+## Empuje que ya aplica Enemy.take_damage por su cuenta.
+const HIT_PUSH: float = 82.0
+const STEP_SPEED: float = 92.0
+const PUSH_BRAKE: float = 780.0
 const DEATH_TIME: float = 1.25
 const COOP_DOWN_TIME: float = 6.0
 const HURT_TIME: float = 0.22
@@ -30,7 +42,7 @@ var _has_texture: bool = false
 var _anim_frames: Dictionary = {}
 
 var _cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-var _durations: Array[float] = [BASE_ATTACK_CD, BASE_DASH_CD, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+var _durations: Array[float] = [0.7, BASE_DASH_CD, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 ## La espera sigue a la habilidad al reordenar ranuras: id por ranura y esperas de las desequipadas.
 var _slot_skill_ids: Array[String] = ["", "", "", "", "", ""]
 var _parked_cooldowns: Dictionary = {}
@@ -60,6 +72,13 @@ var _action_anim_timer: float = 0.0
 var _action_anim_duration: float = 0.24
 var _squash_scale: Vector2 = Vector2.ONE
 
+## Ataque en curso: segundos hasta el contacto (< 0 = nada pendiente) y arma con la que empezó.
+var _windup: float = -1.0
+var _windup_item: ItemInstance = null
+var _buffer_left: float = 0.0
+## Impulso corto sobre el cuerpo: paso adelante o retroceso del arma.
+var _body_push: Vector2 = Vector2.ZERO
+
 var _swing_timer: float = 0.0
 var _swing_duration: float = 0.22
 var _swing_parity: float = 1.0
@@ -71,6 +90,7 @@ var _has_main_tex: bool = false
 var _has_off_tex: bool = false
 ## Hacia dónde apunta el dibujo del arma en su icono: en diagonal salvo armas de fuego.
 var _main_is_gun: bool = false
+var _off_is_gun: bool = false
 var _main_spins: bool = false
 
 var _vitals_emit_timer: float = 0.0
@@ -133,6 +153,8 @@ func _exit_tree() -> void:
 
 func _on_zone_changed(_zone_id: String, _zone_name: String) -> void:
 	_cancel_force_move()
+	cancel_attack()
+	_body_push = Vector2.ZERO
 	_whirlwind_timer = 0.0
 	_trail.clear()
 
@@ -247,7 +269,7 @@ func _refresh_equipped_weapons() -> void:
 	var main_s: float = main_hand_scale(_is_two_hand)
 	_main_hand_sprite.scale = Vector2(main_s, main_s)
 	var main_icon: String = main_item.base_data.icon_id if main_item != null and main_item.base_data != null else ""
-	_main_is_gun = main_item != null and main_item.base_data != null and main_item.base_data.attack_style == GameEnums.WeaponAttackStyle.BURST_SHOT
+	_main_is_gun = main_item != null and main_item.base_data != null and main_item.base_data.firearm != ""
 	_main_spins = main_icon.contains("shuriken") or main_icon.contains("boomerang")
 
 	var off_tex: Texture2D = null
@@ -260,6 +282,7 @@ func _refresh_equipped_weapons() -> void:
 	else:
 		_off_is_weapon = false
 
+	_off_is_gun = _off_is_weapon and off_item.base_data.firearm != ""
 	_has_off_tex = off_tex != null
 	_off_hand_sprite.texture = off_tex
 	_off_hand_sprite.visible = _has_off_tex
@@ -276,29 +299,32 @@ static func off_hand_scale(weapon: bool) -> float:
 
 
 func _sync_skill_durations() -> void:
-	_durations[0] = _effective_cooldown(BASE_ATTACK_CD, true)
-	_durations[1] = _effective_cooldown(BASE_DASH_CD, false)
+	_durations[0] = attack_interval()
+	_durations[1] = _effective_cooldown(BASE_DASH_CD)
 	for active_idx: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
 		var slot_idx: int = 2 + active_idx
 		var skill_id: String = GameState.skill_tree.get_equipped_skill_id(active_idx)
 		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(skill_id) if skill_id != "" else null
 		if node != null:
-			_durations[slot_idx] = _effective_cooldown(node.cooldown, false)
+			_durations[slot_idx] = _effective_cooldown(node.cooldown)
 		else:
 			_durations[slot_idx] = 1.0
 
 
-func _effective_cooldown(base_cd: float, is_attack_speed_scaled: bool = false) -> float:
+func _effective_cooldown(base_cd: float) -> float:
 	var stats: ComputedStats = GameState.computed_stats
 	var cdr: float = stats.cooldown_reduction if stats != null else 0.0
-	var cd: float = base_cd * (1.0 - clampf(cdr, 0.0, 0.5))
-	if is_attack_speed_scaled:
-		var atk_spd: float = stats.attack_speed if stats != null else 1.0
-		if _warcry_timer > 0.0:
-			atk_spd *= 1.25
-		atk_spd *= passives.attack_speed_mult()
-		cd = cd / maxf(0.5, atk_spd)
-	return maxf(0.14, cd)
+	return maxf(0.14, base_cd * (1.0 - clampf(cdr, 0.0, StatCalculator.MAX_COOLDOWN_REDUCTION)))
+
+
+## Segundos entre ataques básicos. La reducción de espera es solo de las habilidades; Grito de
+## Guerra y Festín de Cráneos pasan por la misma curva que el equipo.
+func attack_interval() -> float:
+	var stats: ComputedStats = GameState.computed_stats
+	var raw: float = stats.attack_speed_raw if stats != null else 1.0
+	if _warcry_timer > 0.0:
+		raw *= 1.25
+	return 1.0 / StatCalculator.attack_rate(raw * passives.attack_speed_mult())
 
 
 func get_phys_damage_mult() -> float:
@@ -369,6 +395,7 @@ static func draw_shield(ci: CanvasItem, time: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_lmb_held = false
+		_buffer_left = 0.0
 
 
 func _input(event: InputEvent) -> void:
@@ -391,6 +418,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _is_ui_blocking():
 		_lmb_held = false
+		_buffer_left = 0.0
 		return
 
 	if event is InputEventMouseButton:
@@ -398,7 +426,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_lmb_held = true
-				_try_cast_primary()
+				_press_primary()
 			else:
 				_lmb_held = false
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
@@ -406,7 +434,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("attack_primary"):
-		_try_cast_primary()
+		_press_primary()
 	elif event.is_action_pressed("dash"):
 		_try_cast_dash()
 	elif event.is_action_pressed("attack_secondary"):
@@ -481,9 +509,11 @@ func _physics_process(delta: float) -> void:
 	var ui_blocked: bool = _is_ui_blocking()
 	if ui_blocked:
 		_lmb_held = false
+		_buffer_left = 0.0
+	_tick_attack(delta)
 
 	# Held primary attack (mouse button outside UI or J key)
-	if not ui_blocked and (_lmb_held or Input.is_key_pressed(KEY_J)):
+	if not ui_blocked and (_lmb_held or Input.is_key_pressed(KEY_J) or _buffer_left > 0.0):
 		_try_cast_primary()
 
 	var input_vec: Vector2 = Vector2.ZERO if ui_blocked else Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -492,9 +522,11 @@ func _physics_process(delta: float) -> void:
 		velocity = _dash_dir * DASH_SPEED
 	else:
 		var spd: float = GameState.computed_stats.move_speed if GameState.computed_stats != null else 110.0
-		velocity = input_vec * spd * passives.move_speed_mult()
+		velocity = input_vec * spd * passives.move_speed_mult() + _body_push
 		if input_vec.length_squared() > 0.01:
 			_facing = input_vec.normalized()
+
+	_body_push = _body_push.move_toward(Vector2.ZERO, PUSH_BRAKE * delta)
 
 	if _forced_time > 0.0:
 		velocity = Vector2.ZERO
@@ -590,16 +622,16 @@ func _leave_echo(delta: float) -> void:
 
 
 # Orienta un icono de arma para que su filo apunte a `angle`. El puño del icono queda en la mano.
-func _aim_weapon(spr: Sprite2D, hand: Vector2, angle: float, gun: bool, centered: bool) -> void:
+func _aim_weapon(spr: Sprite2D, hand: Vector2, angle: float, centered: bool) -> void:
 	var left: bool = cos(angle) < 0.0
-	var drawn: float = 0.0 if gun else -PI * 0.25
+	var drawn: float = -PI * 0.25
 	spr.flip_h = left
 	if left:
 		drawn = PI - drawn
 	spr.rotation = angle - drawn
 	var grip: Vector2 = Vector2.ZERO
 	if not centered:
-		grip = spr.texture.get_size() * (Vector2(0.22, -0.06) if gun else Vector2(0.28, -0.28))
+		grip = spr.texture.get_size() * Vector2(0.28, -0.28)
 	spr.offset = Vector2(-grip.x if left else grip.x, grip.y)
 	spr.position = hand
 
@@ -628,23 +660,33 @@ func _update_weapon_visuals(tint: Color) -> void:
 		elif _swing_timer > 0.0:
 			var t: float = clampf(1.0 - _swing_timer / maxf(0.01, _swing_duration), 0.0, 1.0)
 			var aim: float = _swing_aim_dir.angle()
+			# wind: 0..1 hasta el contacto. after: 0..1 desde el contacto hasta el final.
+			var wind: float = minf(1.0, t / HeroMotion.STRIKE_AT)
+			var after: float = clampf((t - HeroMotion.STRIKE_AT) / (1.0 - HeroMotion.STRIKE_AT), 0.0, 1.0)
 			match _attack_anim:
 				"thrust":
 					angle = aim
-					hand = chest + _swing_aim_dir * (2.0 + 11.0 * sin(clampf(t * 1.35, 0.0, 1.0) * PI * 0.62))
+					# Recoge el brazo y lo estira de golpe: el contacto es el punto más lejano
+					var reach: float = lerpf(4.0, 0.0, wind / 0.6) if wind < 0.6 else lerpf(0.0, 13.0, clampf((wind - 0.6) / 0.4, 0.0, 1.0))
+					hand = chest + _swing_aim_dir * (reach - 5.0 * after)
 				"shoot":
-					var kick: float = pow(1.0 - t, 2.0)
+					# Apunta firme y cocea justo al disparar
+					var kick: float = pow(1.0 - after, 2.0) if wind >= 1.0 else 0.0
 					angle = aim - side * kick * 0.42
 					hand = chest + _swing_aim_dir * (8.0 - 5.0 * kick)
 				"slam":
-					var fall: float = clampf((t - 0.16) / 0.26, 0.0, 1.0)
+					var fall: float = clampf((wind - 0.45) / 0.55, 0.0, 1.0)
 					angle = lerpf(-PI * 0.5 - side * 0.75, PI * 0.5 - side * 1.05, fall * fall)
 					hand = chest + Vector2.from_angle(angle) * 7.0
 				_:
 					# Tajo: toma aire un instante y barre el arco alrededor de la mira
-					var sweep: float = 1.0 - pow(1.0 - clampf((t - 0.10) / 0.70, 0.0, 1.0), 2.6)
 					var turn: float = _swing_parity * side
-					angle = aim + turn * lerpf(-1.95, 1.55, sweep)
+					if wind < 0.6:
+						angle = aim + turn * lerpf(-1.6, -2.1, wind / 0.6)
+					elif wind < 1.0:
+						angle = aim + turn * lerpf(-2.1, 0.1, (wind - 0.6) / 0.4)
+					else:
+						angle = aim + turn * lerpf(0.1, 1.55, 1.0 - pow(1.0 - minf(1.0, after * 1.8), 2.4))
 					hand = chest + Vector2.from_angle(angle) * (6.0 + sin(t * PI) * 4.0)
 					# La mano dibujada manda: si no, el puño acaba flotando sobre la cabeza
 					hand = hand.lerp(grip, 0.65)
@@ -660,7 +702,7 @@ func _update_weapon_visuals(tint: Color) -> void:
 			angle = PI - 0.35 if not left else 0.35
 
 		if _main_is_weapon:
-			_aim_weapon(_main_hand_sprite, hand, angle, _main_is_gun, _main_spins)
+			_aim_weapon(_main_hand_sprite, hand, angle, _main_spins)
 		else:
 			_main_hand_sprite.flip_h = left
 			_main_hand_sprite.offset = Vector2.ZERO
@@ -675,9 +717,11 @@ func _update_weapon_visuals(tint: Color) -> void:
 		var off_hand: Vector2 = HeroMotion.hand_offset(_shown_anim, _shown_frame, false) * flip + lifted
 		if _off_is_weapon:
 			var off_angle: float = -PI * 0.62 - sin(_walk_phase * TAU) * 0.16
-			if _swing_timer > 0.0:
+			if _off_is_gun:
+				off_angle = 0.45 - sin(_walk_phase * TAU) * 0.10
+			elif _swing_timer > 0.0:
 				off_angle += sin((1.0 - _swing_timer / maxf(0.01, _swing_duration)) * PI) * 1.4
-			_aim_weapon(_off_hand_sprite, off_hand, off_angle if not left else PI - off_angle, false, false)
+			_aim_weapon(_off_hand_sprite, off_hand, off_angle if not left else PI - off_angle, false)
 		else:
 			_off_hand_sprite.flip_h = left
 			_off_hand_sprite.offset = Vector2.ZERO
@@ -858,17 +902,18 @@ func _compute_weapon_hit(
 	var phys_mult: float = get_phys_damage_mult()
 	var crit_p: float = clampf(stats.crit_chance + bonus_crit, 0.0, 0.95)
 	var is_crit: bool = randf() < crit_p
-	var base_dmg: float = randf_range(stats.min_damage, stats.max_damage)
+	var base_dmg: float = randf_range(stats.min_damage, stats.max_damage) # la escuela de magia ya va dentro
 	if dmg_type == GameEnums.DamageType.PHYSICAL:
 		base_dmg *= phys_mult
-	base_dmg += stats.white_damage * 0.22 + stats.dark_damage * 0.35 + stats.tech_damage * 0.30
 	base_dmg *= scale_mult
 	if is_crit:
 		base_dmg *= stats.crit_multiplier
 	return {"damage": base_dmg, "is_crit": is_crit}
 
 
-func _pick_weapon_projectile_sprite(w_dmg_type: int, icon_id: String) -> String:
+func _pick_weapon_projectile_sprite(w_dmg_type: int, icon_id: String, data: ItemData = null) -> String:
+	if data != null and data.ammo != "":
+		return "proj_" + data.ammo
 	if icon_id.find("shuriken") >= 0:
 		return "proj_shuriken"
 	match w_dmg_type:
@@ -894,12 +939,23 @@ func _dist_point_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
 	return p.distance_to(closest)
 
 
-# Slot 0: Ataque de Arma (LMB / J) — Soporta los 7 estilos de arma
-func _try_cast_primary() -> void:
-	if _cooldowns[0] > 0.0:
-		return
+# --- Slot 0: ataque de arma (clic izquierdo / J) ---------------------------------
+# Pulsar empieza el gesto; el golpe sale en _strike() al llegar al contacto.
 
-	var cd: float = _effective_cooldown(BASE_ATTACK_CD, true)
+func _press_primary() -> void:
+	if not _try_cast_primary():
+		_buffer_left = ATTACK_BUFFER
+
+
+## Empieza un ataque. Devuelve false si todavía no puede.
+func _try_cast_primary() -> bool:
+	if _cooldowns[0] > 0.0 or _windup >= 0.0 or _dash_timer > 0.0 or _forced_time > 0.0 or _seated or _respawning:
+		return false
+	if GameState.computed_stats == null:
+		return false
+	_buffer_left = 0.0
+
+	var cd: float = attack_interval()
 	_durations[0] = cd
 	_cooldowns[0] = cd
 	EventBus.skill_cooldown_updated.emit(0, cd, cd)
@@ -907,31 +963,90 @@ func _try_cast_primary() -> void:
 	var aim: Vector2 = _get_aim_dir()
 	_facing = aim
 	_swing_aim_dir = aim
-	_swing_duration = clampf(cd * 0.72, 0.16, 0.26)
+	_swing_duration = clampf(cd * SWING_SHARE, MIN_SWING, MAX_WINDUP / HeroMotion.STRIKE_AT)
 	_swing_timer = _swing_duration
 	_swing_parity = -_swing_parity
+	_windup = _swing_duration * HeroMotion.STRIKE_AT
+	_windup_item = GameState.equipment.get_item(GameEnums.EquipSlot.MAIN_HAND)
 
-	var w_summary: Dictionary = GameState.equipment.get_weapon_summary()
-	var w_dmg_type: int = int(w_summary.get("damage_type", GameEnums.DamageType.PHYSICAL))
-	var attack_style: int = int(w_summary.get("attack_style", GameEnums.WeaponAttackStyle.SWING))
-	var main_item: ItemInstance = GameState.equipment.get_item(GameEnums.EquipSlot.MAIN_HAND)
-	var w_icon_id: String = str(w_summary.get("icon_id", ""))
-	if w_icon_id == "" and main_item != null and main_item.base_data != null:
-		w_icon_id = main_item.base_data.icon_id
-
+	var attack_style: int = int(GameState.equipment.get_weapon_summary().get("attack_style", GameEnums.WeaponAttackStyle.SWING))
 	_attack_anim = str(STYLE_ANIMS.get(attack_style, "attack"))
 	if _attack_anim == "attack" and _swing_parity < 0.0:
 		_attack_anim = "attack_up"
+	_trigger_action_anim("attack", _swing_duration, Vector2(0.92, 1.08))
+	if attack_style == GameEnums.WeaponAttackStyle.SWING or attack_style == GameEnums.WeaponAttackStyle.THRUST:
+		_step_forward(aim)
+	return true
+
+
+func _tick_attack(delta: float) -> void:
+	_buffer_left = maxf(0.0, _buffer_left - delta)
+	if _windup < 0.0:
+		return
+	_windup -= delta
+	if _windup > 0.0001:
+		return
+	_windup = -1.0
+	# Con otra arma en la mano, el gesto que empezó la anterior no vale.
+	if _windup_item == GameState.equipment.get_item(GameEnums.EquipSlot.MAIN_HAND):
+		_strike()
+	_windup_item = null
+
+
+## Corta el gesto. Si el golpe no había salido no sale, y se puede atacar otra vez.
+func cancel_attack() -> void:
+	_buffer_left = 0.0
+	if _windup >= 0.0:
+		_windup = -1.0
+		_windup_item = null
+		_cooldowns[0] = 0.0
+		EventBus.skill_cooldown_updated.emit(0, 0.0, _durations[0])
+	if _swing_timer > 0.0:
+		_swing_timer = 0.0
+		_action_anim_timer = 0.0
+
+
+# Paso corto hacia el golpe, salvo que ya tenga a alguien pegado.
+func _step_forward(aim: Vector2) -> void:
+	if SkillContext.nearest_enemy(get_tree(), global_position + aim * 8.0, 12.0) == null:
+		_body_push = aim * STEP_SPEED
+
+
+## Empuje del arma equipada: cuanto más lenta, más desplaza.
+func weapon_push() -> float:
+	return clampf(PUSH_AT_ONE * attack_interval(), 60.0, 190.0)
+
+
+# Lleva el empuje fijo de take_damage al que le toca al arma.
+func _shove(enemy: Node2D, dir: Vector2, strength: float) -> void:
+	if enemy.has_method("apply_knockback") and SkillContext.is_alive(enemy):
+		enemy.call("apply_knockback", dir * (strength - HIT_PUSH))
+
+
+# El contacto: daño, sonido y efectos de los 7 estilos.
+func _strike() -> void:
+	var stats: ComputedStats = GameState.computed_stats
+	if stats == null:
+		return
+	var aim: Vector2 = _get_aim_dir()
+	_facing = aim
+	_swing_aim_dir = aim
+	var push: float = weapon_push()
+	var w_summary: Dictionary = GameState.equipment.get_weapon_summary()
+	var w_dmg_type: int = int(w_summary.get("damage_type", GameEnums.DamageType.PHYSICAL))
+	var attack_style: int = int(w_summary.get("attack_style", GameEnums.WeaponAttackStyle.SWING))
+	var weapon: ItemData = _attack_weapon()
+	var w_icon_id: String = weapon.icon_id if weapon != null else ""
 	var effect_col: Color = Color("#F4F8FF") if w_dmg_type == GameEnums.DamageType.PHYSICAL else GameEnums.damage_type_color(w_dmg_type)
 	var origin: Vector2 = global_position + Vector2(0.0, -6.0)
 	var wr: Node = _get_world_root()
-	var stats: ComputedStats = GameState.computed_stats
-	if stats == null:
+	if weapon != null and ProjectileTuning.FIREARMS.has(weapon.firearm):
+		_fire_gun(weapon.firearm, origin, aim, w_dmg_type, push)
 		return
 
 	match attack_style:
 		GameEnums.WeaponAttackStyle.THRUST:
-			_trigger_action_anim("attack", clampf(cd * 0.72, 0.16, 0.24), Vector2(1.24, 0.84))
+			_squash_scale = Vector2(1.24, 0.84)
 			SoundManager.play_sfx("thrust", 0.08, -6.5)
 			var thrust_len: float = 64.0
 			var end_pt: Vector2 = origin + aim * thrust_len
@@ -953,6 +1068,7 @@ func _try_cast_primary() -> void:
 					var dmg_t: float = float(hit_t["damage"])
 					var crit_t: bool = bool(hit_t["is_crit"])
 					var dealt_t: float = float(enemy.call("take_damage", dmg_t, w_dmg_type, crit_t))
+					_shove(enemy, aim, push)
 					t_hit = true
 					if crit_t:
 						t_crit = true
@@ -964,15 +1080,15 @@ func _try_cast_primary() -> void:
 				if wr != null and wr.has_method("add_shake"):
 					wr.call("add_shake", 2.6 if t_crit else 1.4)
 				if t_first != null and stats.tech_proc_chance > 0.0 and randf() < stats.tech_proc_chance:
-					trigger_chain_lightning(t_first, maxf(6.0, stats.tech_damage * 0.9 + 5.0), 2 + GameState.get_tag_rank("chain_mastery"))
+					trigger_chain_lightning(t_first, _proc_damage(stats), 2 + GameState.get_tag_rank("chain_mastery"))
 
 		GameEnums.WeaponAttackStyle.PROJECTILE:
-			_trigger_action_anim("attack", clampf(cd * 0.72, 0.16, 0.24), Vector2(1.08, 0.94))
-			var p_spr: String = _pick_weapon_projectile_sprite(w_dmg_type, w_icon_id)
-			var is_shuriken: bool = (p_spr == "proj_shuriken")
+			_squash_scale = Vector2(1.08, 0.94)
+			var p_spr: String = _pick_weapon_projectile_sprite(w_dmg_type, w_icon_id, weapon)
+			var is_shuriken: bool = p_spr == "proj_shuriken" or p_spr == "proj_kunai"
 			SoundManager.play_sfx("shuriken" if is_shuriken else "shoot", 0.08, -7.0)
 			var hit_p: Dictionary = _compute_weapon_hit(stats, w_dmg_type, 0.0, 1.0)
-			spawn_projectile(
+			var shot: Projectile = spawn_projectile(
 				origin + aim * 9.0,
 				aim,
 				260.0 if is_shuriken else 245.0,
@@ -984,16 +1100,18 @@ func _try_cast_primary() -> void:
 				bool(hit_p["is_crit"]),
 				stats.life_leech
 			)
-			if wr != null and wr.has_method("spawn_burst"):
+			if shot != null:
+				shot.push = push - HIT_PUSH
+			if (weapon == null or weapon.ammo == "") and wr != null and wr.has_method("spawn_burst"):
 				wr.call("spawn_burst", origin + aim * 8.0, effect_col, 9.0)
 
 		GameEnums.WeaponAttackStyle.BURST_SHOT:
-			_trigger_action_anim("attack", clampf(cd * 0.78, 0.18, 0.26), Vector2(0.86, 1.14))
+			_squash_scale = Vector2(0.86, 1.14)
 			SoundManager.play_sfx("shotgun", 0.06, -6.5)
 			var base_ang: float = aim.angle()
 			var pellet_count: int = 5
 			var half_spread: float = deg_to_rad(38.0) * 0.5
-			var b_spr: String = "proj_magma" if w_dmg_type == GameEnums.DamageType.PHYSICAL else _pick_weapon_projectile_sprite(w_dmg_type, w_icon_id)
+			var b_spr: String = _pick_weapon_projectile_sprite(w_dmg_type, w_icon_id, weapon)
 			for i: int in range(pellet_count):
 				var frac: float = float(i) / float(pellet_count - 1)
 				var ang: float = base_ang + lerpf(-half_spread, half_spread, frac)
@@ -1017,7 +1135,7 @@ func _try_cast_primary() -> void:
 				wr.call("add_shake", 2.2)
 
 		GameEnums.WeaponAttackStyle.BEAM:
-			_trigger_action_anim("attack", clampf(cd * 0.78, 0.18, 0.26), Vector2(0.92, 1.12))
+			_squash_scale = Vector2(0.92, 1.12)
 			SoundManager.play_sfx("beam", 0.06, -6.5)
 			var beam_len: float = 190.0
 			var beam_half_w: float = 7.0
@@ -1035,6 +1153,7 @@ func _try_cast_primary() -> void:
 				if _dist_point_to_segment(e_pos, origin, beam_end) <= beam_half_w + e_rad:
 					var hit_bm: Dictionary = _compute_weapon_hit(stats, w_dmg_type, 0.0, 1.05)
 					var dealt_bm: float = float(enemy.call("take_damage", float(hit_bm["damage"]), w_dmg_type, bool(hit_bm["is_crit"])))
+					_shove(enemy, aim, push)
 					if bm_first == null:
 						bm_first = enemy
 					if dealt_bm > 0.0 and stats.life_leech > 0.0:
@@ -1042,10 +1161,10 @@ func _try_cast_primary() -> void:
 			if wr != null and wr.has_method("add_shake"):
 				wr.call("add_shake", 1.8)
 			if bm_first != null and stats.tech_proc_chance > 0.0 and randf() < stats.tech_proc_chance:
-				trigger_chain_lightning(bm_first, maxf(6.0, stats.tech_damage * 0.9 + 5.0), 2 + GameState.get_tag_rank("chain_mastery"))
+				trigger_chain_lightning(bm_first, _proc_damage(stats), 2 + GameState.get_tag_rank("chain_mastery"))
 
 		GameEnums.WeaponAttackStyle.BOOMERANG:
-			_trigger_action_anim("attack", clampf(cd * 0.72, 0.16, 0.24), Vector2(1.12, 0.90))
+			_squash_scale = Vector2(1.12, 0.90)
 			SoundManager.play_sfx("boomerang", 0.06, -6.5)
 			var hit_br: Dictionary = _compute_weapon_hit(stats, w_dmg_type, 0.0, 0.85)
 			var b_proj: Projectile = spawn_projectile(
@@ -1062,9 +1181,10 @@ func _try_cast_primary() -> void:
 			)
 			if b_proj != null:
 				b_proj.configure_boomerang(self, 0.36)
+				b_proj.push = push * 0.6 - HIT_PUSH
 
 		GameEnums.WeaponAttackStyle.NOVA_SLAM:
-			_trigger_action_anim("attack", clampf(cd * 0.80, 0.18, 0.28), Vector2(1.26, 0.78))
+			_squash_scale = Vector2(1.26, 0.78)
 			SoundManager.play_sfx("slam", 0.06, -5.5)
 			var slam_r: float = 56.0
 			if wr != null and wr.has_method("spawn_burst"):
@@ -1080,10 +1200,9 @@ func _try_cast_primary() -> void:
 				var hit_r: float = slam_r + (12.0 if enemy.is_in_group("boss") else 6.0)
 				if dist <= hit_r:
 					var push_dir: Vector2 = offset / dist if dist > 0.001 else aim
-					if enemy.has_method("apply_knockback"):
-						enemy.call("apply_knockback", push_dir * 190.0)
 					var hit_ns: Dictionary = _compute_weapon_hit(stats, w_dmg_type, 0.0, 1.15)
 					var dealt_ns: float = float(enemy.call("take_damage", float(hit_ns["damage"]), w_dmg_type, bool(hit_ns["is_crit"])))
+					_shove(enemy, push_dir, push * 1.25)
 					if s_first == null:
 						s_first = enemy
 					if dealt_ns > 0.0 and stats.life_leech > 0.0:
@@ -1091,11 +1210,11 @@ func _try_cast_primary() -> void:
 			if wr != null and wr.has_method("add_shake"):
 				wr.call("add_shake", 3.4)
 			if s_first != null and stats.tech_proc_chance > 0.0 and randf() < stats.tech_proc_chance:
-				trigger_chain_lightning(s_first, maxf(6.0, stats.tech_damage * 0.9 + 5.0), 2 + GameState.get_tag_rank("chain_mastery"))
+				trigger_chain_lightning(s_first, _proc_damage(stats), 2 + GameState.get_tag_rank("chain_mastery"))
 
 		_:
 			# SWING clásico
-			_trigger_action_anim("attack", clampf(cd * 0.78, 0.18, 0.28), Vector2(1.16, 0.88))
+			_squash_scale = Vector2(1.16, 0.88)
 			SoundManager.play_sfx("swing", 0.08, -7.0)
 			var range_px: float = BASE_ATTACK_RANGE + (8.0 if _is_two_hand else 0.0)
 			if wr != null and wr.has_method("spawn_slash_arc"):
@@ -1119,6 +1238,7 @@ func _try_cast_primary() -> void:
 				var base_dmg: float = float(hit_s["damage"])
 				var is_crit: bool = bool(hit_s["is_crit"])
 				var dealt: float = float(enemy.call("take_damage", base_dmg, w_dmg_type, is_crit))
+				_shove(enemy, offset.normalized() if dist > 0.001 else aim, push)
 				any_hit = true
 				if is_crit:
 					any_crit = true
@@ -1131,15 +1251,63 @@ func _try_cast_primary() -> void:
 					wr.call("add_shake", 2.4 if any_crit else 1.1)
 				if first_struck != null and stats.tech_proc_chance > 0.0 and randf() < stats.tech_proc_chance:
 					var extra_jumps: int = GameState.get_tag_rank("chain_mastery")
-					trigger_chain_lightning(first_struck, maxf(6.0, stats.tech_damage * 0.9 + 5.0), 2 + extra_jumps)
+					trigger_chain_lightning(first_struck, _proc_damage(stats), 2 + extra_jumps)
+
+
+# Arco Tesla del golpe de arma: pesa como el golpe, porque también sale menos veces.
+func _proc_damage(stats: ComputedStats) -> float:
+	return (stats.tech_damage * 0.9 + 5.0) * StatCalculator.ATTACK_WEIGHT
+
+
+# Arma con la que se ataca: la principal o, si no hay, la de la otra mano.
+func _attack_weapon() -> ItemData:
+	for slot: int in [GameEnums.EquipSlot.MAIN_HAND, GameEnums.EquipSlot.OFF_HAND]:
+		var item: ItemInstance = GameState.equipment.get_item(slot)
+		if item != null and item.base_data != null and item.base_data.base_max_damage > 0.0:
+			return item.base_data
+	return null
+
+
+# Pistola, rifle, escopeta o cañón: las cifras de cada una están en ProjectileTuning.FIREARMS.
+func _fire_gun(kind: String, origin: Vector2, aim: Vector2, dmg_type: int, push: float) -> void:
+	var stats: ComputedStats = GameState.computed_stats
+	var gun: Dictionary = ProjectileTuning.FIREARMS[kind]
+	var count: int = int(gun["count"])
+	var spread: float = deg_to_rad(float(gun["spread"]))
+	SoundManager.play_sfx(str(gun["sfx"]), 0.07, -6.5)
+	# La boca no asoma al otro lado de un muro ni de quien esté pegado
+	var tip: Vector2 = last_walkable_between(global_position, global_position + aim * float(gun["muzzle"])) + (origin - global_position)
+	for enemy: Node2D in SkillContext.enemies_in(get_tree(), global_position, float(gun["muzzle"])):
+		if (enemy.global_position - global_position).dot(aim) > 0.0:
+			tip = origin + aim * 3.0
+			break
+	for i: int in range(count):
+		var dir: Vector2 = aim
+		if count > 1:
+			# Abanico repartido con un temblor pequeño, para que no parezca una regla
+			dir = aim.rotated(lerpf(-0.5, 0.5, float(i) / float(count - 1)) * spread + randf_range(-0.03, 0.03))
+		var hit: Dictionary = _compute_weapon_hit(stats, dmg_type, float(gun["crit"]), float(gun["damage"]))
+		var shot: Projectile = spawn_projectile(
+			tip, dir, float(gun["speed"]), float(hit["damage"]), dmg_type,
+			str(gun["sprite"]), float(gun["life"]), bool(gun["pierce"]), bool(hit["is_crit"]), stats.life_leech)
+		if shot != null:
+			shot.push = push / sqrt(float(count)) - HIT_PUSH
+			shot.blast_radius = float(gun["blast"])
+	_squash_scale = Vector2(0.86, 1.12)
+	_body_push = -aim * float(gun["recoil"])
+	var wr: Node = _get_world_root()
+	if wr != null and wr.has_method("add_shake"):
+		wr.call("add_shake", float(gun["shake"]))
 
 
 # Slot 1: Impulso Cinético (Shift / Space)
 func _try_cast_dash() -> void:
 	if _cooldowns[1] > 0.0 or _forced_time > 0.0:
 		return
+	cancel_attack()
+	_body_push = Vector2.ZERO
 
-	var cd: float = _effective_cooldown(BASE_DASH_CD, false)
+	var cd: float = _effective_cooldown(BASE_DASH_CD)
 	_durations[1] = cd
 	_cooldowns[1] = cd
 	EventBus.skill_cooldown_updated.emit(1, cd, cd)
@@ -1213,7 +1381,7 @@ func _try_cast_active_slot(active_idx: int) -> void:
 	ctx.stats = stats
 	ctx.rank = maxi(1, GameState.get_skill_rank(skill_id))
 	ctx.power = float(paid["power"])
-	ctx.scale = (1.0 + float(ctx.rank - 1) * 0.25) * ctx.power
+	ctx.scale = (1.0 + float(ctx.rank - 1) * 0.25) * ctx.power * node.damage_multiplier
 	ctx.origin = global_position + Vector2(0.0, -6.0)
 	ctx.aim = _get_aim_dir()
 	ctx.cursor = get_aim_point()
@@ -1226,10 +1394,10 @@ func _try_cast_active_slot(active_idx: int) -> void:
 	_facing = ctx.aim
 	if skill_id != "orc_whirlwind" and ctx.pose != "":
 		_trigger_action_anim(ctx.pose, ctx.pose_time, ctx.pose_squash)
-	var cd: float = _effective_cooldown(node.cooldown, false)
+	var cd: float = _effective_cooldown(node.cooldown)
 	_durations[slot_idx] = cd
-	var wait: float = maxf(0.14, cd - ctx.cooldown_cut) * passives.arcane.after_cast(paid)
-	_cooldowns[slot_idx] = 0.0 if ctx.refresh_cooldown else wait
+	var wait: float = SkillTuning.final_wait(cd, ctx.cooldown_cut, passives.arcane.after_cast(paid))
+	_cooldowns[slot_idx] = minf(wait, SkillTuning.REFRESH_WAIT) if ctx.refresh_cooldown else wait
 	_slot_skill_ids[active_idx] = skill_id
 	EventBus.skill_cooldown_updated.emit(slot_idx, _cooldowns[slot_idx], cd)
 
@@ -1271,6 +1439,7 @@ func is_facing_left() -> bool:
 ## Traslado instantáneo. El destino debe venir de last_walkable_*.
 func teleport(target: Vector2) -> void:
 	_cancel_force_move()
+	cancel_attack()
 	_dash_timer = 0.0
 	velocity = Vector2.ZERO
 	global_position = target
@@ -1279,6 +1448,8 @@ func teleport(target: Vector2) -> void:
 
 ## Desplazamiento forzado (saltos y embestidas). El destino debe venir de last_walkable_*.
 func force_move(target: Vector2, duration: float, arc_height: float, on_arrive: Callable) -> void:
+	cancel_attack()
+	_body_push = Vector2.ZERO
 	_dash_timer = 0.0
 	_forced_from = global_position
 	_forced_to = target
@@ -1413,7 +1584,7 @@ func set_skill_cooldown(skill_id: String, seconds: float) -> void:
 
 ## Espera completa de una habilidad con la reducción actual.
 func full_skill_cooldown(skill_id: String) -> float:
-	return _effective_cooldown(SkillTreeDatabase.get_node(skill_id).cooldown, false)
+	return _effective_cooldown(SkillTreeDatabase.get_node(skill_id).cooldown)
 
 
 ## Resta segundos a la espera de todas las habilidades.
@@ -1495,7 +1666,7 @@ func _do_whirlwind_pulse() -> void:
 	var phys_mult: float = get_phys_damage_mult()
 	var base_dmg: float = 16.0
 	if stats != null:
-		base_dmg = (12.0 + stats.physical_damage * 0.92 + stats.min_damage * 0.35) * _whirlwind_dmg_mult * phys_mult
+		base_dmg = (12.0 + stats.physical_damage * 1.23) * _whirlwind_dmg_mult * phys_mult
 
 	var hit_any: bool = false
 	for enemy_node: Node in get_tree().get_nodes_in_group("enemies"):
@@ -1590,6 +1761,8 @@ func _use_belt(belt_idx: int) -> void:
 
 
 func _try_interact() -> void:
+	if Net.trade.use_prompt(): # solo si un compañero está más cerca que cualquier otra cosa
+		return
 	var best_inter: Node2D = null
 	var best_inter_dist: float = INTERACT_RANGE
 	for node: Node in get_tree().get_nodes_in_group("interactables"):
@@ -1665,6 +1838,8 @@ func receive_damage(raw_amount: float, damage_type: int) -> void:
 		EventBus.player_died.emit()
 		_death_timer = DEATH_TIME
 		_cancel_force_move()
+		cancel_attack()
+		_body_push = Vector2.ZERO
 		_dash_timer = 0.0
 		_whirlwind_timer = 0.0
 		_action_anim_timer = 0.0

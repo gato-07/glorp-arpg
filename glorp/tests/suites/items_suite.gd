@@ -122,7 +122,7 @@ func _loot(check: Callable) -> void:
 		slots[LootGenerator.generate_item(5, GameEnums.ItemRarity.MAGIC, rng).base_data.equip_slot] = true
 	check.call(slots.size() == 11, "El botín cubre todas las ranuras (%d)" % slots.size())
 	var got: Dictionary = {}
-	for i: int in range(1500):
+	for i: int in range(8000):
 		for it: ItemInstance in LootGenerator.roll_enemy_drops("champion", 3, rng):
 			if it.is_consumable():
 				got[it.base_data.id] = int(got.get(it.base_data.id, 0)) + 1
@@ -199,8 +199,10 @@ func _world(tree: SceneTree, gs: Node, check: Callable) -> void:
 		check.call(drop._bounce_done and drop._visual_root.position.length() < 6.0, "El botín r%d aterriza" % rarity)
 		drop.free()
 	check.call(_use(gs, "scroll_return"), "Se lee el regreso")
+	check.call(tree.get_nodes_in_group("town_portal").size() == 1, "El pergamino abre el portal al instante")
+	tree.get_nodes_in_group("town_portal")[0].activate(player)
 	await tree.process_frame
 	await tree.process_frame
-	check.call(str(gs.get("current_zone_id")) == "hub", "El pergamino vuelve al lobby")
+	check.call(str(gs.get("current_zone_id")) == "hub", "Y por él se vuelve al Bastión")
 	w.free()
 	await tree.process_frame

@@ -434,6 +434,8 @@ static func _trainer(anim: String, f: int) -> Image:
 static func build_portrait(npc_id: String, f: int, talking: bool) -> Image:
 	if npc_id == "cook":
 		return MoragaArt.build_portrait(f, talking)
+	if npc_id == "juan":
+		return JuanArt.build_portrait(f, talking)
 	return _portrait_trainer(f, talking) if npc_id == "trainer" else _portrait_merchant(f, talking)
 
 

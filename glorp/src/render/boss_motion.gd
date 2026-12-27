@@ -156,10 +156,10 @@ static func poses(id: String, anim_name: String) -> Array[Dictionary]:
 			return _sample(12, _wake(id), base)
 		"hurt":
 			base["eyes"] = 2
-			return _sample(3, {"hurt": [0, 1.0, 2, 0.35], "lean": [0, -4.0, 2, -1.0]}, base)
+			return _sample(3, {"hurt": [0, 1.0, 2, 0.35], "lean": [0, -5.5, 1, -3.5, 2, -1.0], "sink": [0, 0.35, 2, 0.0]}, base)
 		"stagger":
 			base["eyes"] = 2
-			return _sample(8, {"sink": [0, 0.2, 2, 1.0, 5, 0.9, 7, 0.4], "lean": [0, -5.0, 2, -2.0, 4, 2.0, 6, -1.0, 7, 0.0], "hurt": [0, 1.0, 2, 0.5, 7, 0.2], "limp": [0, 0.0, 2, 0.35, 5, 0.3, 7, 0.0], "head": [0, Vector2(-3, 2) if id == "boss_eel" else -3.0, 7, Vector2.ZERO if id == "boss_eel" else 0.0]}, base)
+			return _sample(8, {"sink": [0, 0.35, 2, 1.25, 5, 1.05, 7, 0.4], "lean": [0, -6.5, 2, -3.0, 4, 2.5, 6, -1.5, 7, 0.0], "hurt": [0, 1.0, 2, 0.55, 7, 0.2], "limp": [0, 0.0, 2, 0.42, 5, 0.36, 7, 0.0], "head": [0, Vector2(-4, 3) if id == "boss_eel" else -4.0, 7, Vector2.ZERO if id == "boss_eel" else 0.0]}, base)
 		"phase":
 			# Se dobla, se rompe (cuadro 6) y ruge ya con el aspecto nuevo
 			var out: Array[Dictionary] = _sample(14, _phase(id), base)
@@ -172,7 +172,7 @@ static func poses(id: String, anim_name: String) -> Array[Dictionary]:
 		"death":
 			base["p2"] = 1
 			base["eyes"] = 2
-			return _sample(14, {"hurt": [0, 1.0, 1, 0.3, 3, 1.0, 5, 0.2, 7, 0.9, 9, 0.2, 13, 0.0], "lean": [0, -6.0, 3, 5.0, 5, -4.0, 7, 3.0, 9, -2.0, 13, 0.0], "limp": [0, 0.0, 4, 0.2, 8, 0.65, 10, 1.0], "burst": [0, 0.8, 1, 0.0, 3, 0.8, 4, 0.0, 7, 0.7, 8, 0.0]}, base)
+			return _sample(14, {"hurt": [0, 1.0, 1, 0.35, 3, 1.0, 5, 0.25, 7, 1.0, 9, 0.25, 13, 0.0], "lean": [0, -7.5, 3, 6.0, 5, -5.0, 7, 4.0, 9, -2.5, 13, 0.0], "sink": [0, 0.4, 6, 0.8, 10, 1.2, 13, 1.3], "limp": [0, 0.0, 4, 0.25, 8, 0.72, 10, 1.0], "burst": [0, 0.95, 1, 0.0, 3, 0.95, 4, 0.0, 7, 0.85, 8, 0.0, 11, 0.9, 12, 0.0]}, base)
 	return _sample(8, {}, base)
 
 

@@ -7,9 +7,14 @@ enum Kind { CHUNK, GLOB, SHRED, SPARK, SMOKE, WISP, INWARD }
 
 const MAX_PARTICLES: int = 900
 const MAX_STAINS: int = 40
+const MAX_FLASHES: int = 24
 const GRAVITY: float = 330.0
 ## Lo que tarda un jefe en caer del todo.
 const BOSS_FALL: float = 2.0
+## Límites de micro-pausa de impacto (ms reales) y descanso entre micro-pausas.
+const HIT_STOP_MIN_MS: int = 30
+const HIT_STOP_MAX_MS: int = 70
+const HIT_STOP_COOLDOWN_MS: int = 240
 
 
 class Particle:
@@ -72,15 +77,28 @@ class _StainLayer:
 				draw_rect(r, c)
 
 
+class Flash:
+	extends RefCounted
+
+	var pos: Vector2 = Vector2.ZERO
+	var radius: float = 12.0
+	var pillar: float = 0.0   ## Altura de columna vertical en remates de campeones y jefes
+	var color: Color = Color.WHITE
+	var age: float = 0.0
+	var total: float = 0.16
+
+
 signal shake_requested(strength: float)
 
 var _particles: Array[Particle] = []
 var _rings: Array[Ring] = []
 var _ghosts: Array[Ghost] = []
+var _flashes: Array[Flash] = []
 var _delayed: Array[Dictionary] = []
 var _stain_layer: _StainLayer = null
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _slow_until_ms: int = 0
+var _hit_stop_ready_ms: int = 0
 var _slowing: bool = false
 
 
@@ -102,22 +120,46 @@ func clear() -> void:
 	_particles.clear()
 	_rings.clear()
 	_ghosts.clear()
+	_flashes.clear()
 	_delayed.clear()
 	_stain_layer.stains.clear()
 	_stain_layer.queue_redraw()
+	_hit_stop_ready_ms = 0
 	_restore_time()
 	queue_redraw()
 
 
 func active_count() -> int:
-	return _particles.size() + _rings.size() + _ghosts.size() + _delayed.size() + _stain_layer.stains.size()
+	return _particles.size() + _rings.size() + _ghosts.size() + _flashes.size() + _delayed.size() + _stain_layer.stains.size()
+
+
+## Única puerta pública para pedir una micro-pausa (30-70 ms) con descanso.
+## Nunca pausa en sala (Net.is_online()). Devuelve true si se aplicó.
+func request_hit_stop(real_ms: int, time_scale: float = 0.06, force: bool = false) -> bool:
+	if Net.is_online():
+		return false
+	if is_inside_tree() and get_tree().paused:
+		return false
+	var now: int = Time.get_ticks_msec()
+	if not force:
+		if _slowing or now < _hit_stop_ready_ms:
+			return false
+		real_ms = clampi(real_ms, HIT_STOP_MIN_MS, HIT_STOP_MAX_MS)
+	var ms: int = maxi(10, real_ms)
+	_hit_stop_ready_ms = maxi(_hit_stop_ready_ms, now + ms + HIT_STOP_COOLDOWN_MS)
+	_hit_stop(clampf(time_scale, 0.03, 0.9), ms)
+	return true
 
 
 func _hit_stop(time_scale: float, real_ms: int) -> void:
 	if Net.is_online(): # frenaría a toda la sala
 		return
+	var until: int = Time.get_ticks_msec() + real_ms
+	# No acortar una cámara lenta más larga ya activa (p. ej. muerte de jefe).
+	if _slowing and until <= _slow_until_ms:
+		return
 	Engine.time_scale = time_scale
-	_slow_until_ms = Time.get_ticks_msec() + real_ms
+	_slow_until_ms = until
 	_slowing = true
 
 
@@ -130,10 +172,11 @@ func _restore_time() -> void:
 # --- Emisión ----------------------------------------------------------------
 
 func spawn_enemy(enemy_type: String, pos: Vector2, color: Color, push: Vector2, champion: bool) -> void:
-	var m: float = 1.6 if champion else 1.0
-	var body: Ghost = _body(enemy_type, pos + Vector2(0.0, 6.0), color, 0.52)
-	body.push = push * 14.0
-	body.grow = 1.18 if champion else 1.0
+	var m: float = 1.75 if champion else 1.15
+	var body: Ghost = _body(enemy_type, pos + Vector2(0.0, 6.0), color, 0.58 if champion else 0.52)
+	body.push = push * (24.0 if champion else 20.0)
+	body.grow = 1.24 if champion else 1.0
+	_flash(pos, 18.0 if champion else 11.0, 64.0 if champion else 0.0, Color.WHITE if champion else color.lerp(Color.WHITE, 0.6), 0.24 if champion else 0.13)
 	match enemy_type:
 		"void_acolyte":
 			_acolyte(pos, push, m)
@@ -146,13 +189,14 @@ func spawn_enemy(enemy_type: String, pos: Vector2, color: Color, push: Vector2, 
 		_:
 			_spore(pos, push, m)
 	if champion:
-		_ring(pos, 54.0, Color.WHITE, 0.30, 2)
-		_ring(pos, 70.0, color, 0.48, 3)
-		_emit(Kind.SPARK, pos, 14, [Color.WHITE, color], 130.0, 230.0, 0.25, 0.45, 2, 2, Vector2.ZERO)
-		_hit_stop(0.08, 55)
-		shake_requested.emit(4.2)
+		_ring(pos, 58.0, Color.WHITE, 0.30, 3)
+		_ring(pos, 78.0, color, 0.50, 3)
+		_emit(Kind.SPARK, pos, 20, [Color.WHITE, color, Color("#FFD94A")], 140.0, 260.0, 0.28, 0.52, 2, 3, push * 45.0)
+		_delayed.append({"t": 0.11, "stage": "champ_pop", "pos": pos, "color": color})
+		request_hit_stop(60, 0.05, true)
+		shake_requested.emit(4.8)
 	else:
-		shake_requested.emit(1.6)
+		shake_requested.emit(2.0)
 
 
 func spawn_boss(pos: Vector2, boss_type: String, color: Color) -> void:
@@ -162,14 +206,16 @@ func spawn_boss(pos: Vector2, boss_type: String, color: Color) -> void:
 	if not already:
 		_body(boss_type, pos + Vector2(0.0, 10.0), pal[0], BOSS_FALL).boss = true
 
-	_hit_stop(0.30, 420)
-	shake_requested.emit(6.0)
-	_ring(pos, 60.0, Color.WHITE, 0.35, 3)
+	_hit_stop(0.28, 420)
+	shake_requested.emit(6.4)
+	_flash(pos, 26.0, 90.0, Color.WHITE, 0.28)
+	_ring(pos, 66.0, Color.WHITE, 0.35, 3)
 	# Reventones cada vez más seguidos; tras el último se desploma y se deshace
-	for i: int in range(9):
-		var off := Vector2(_rng.randf_range(-22.0, 22.0), _rng.randf_range(-26.0, 8.0))
-		var u: float = float(i) / 8.0
-		_delayed.append({"t": 0.16 + BOSS_FALL * 0.72 * (1.0 - pow(1.0 - u, 1.5)), "stage": "pop", "pos": pos + off, "pal": pal, "type": boss_type})
+	for i: int in range(10):
+		var off := Vector2(_rng.randf_range(-24.0, 24.0), _rng.randf_range(-28.0, 8.0))
+		var u: float = float(i) / 9.0
+		_delayed.append({"t": 0.14 + BOSS_FALL * 0.72 * (1.0 - pow(1.0 - u, 1.5)), "stage": "pop", "pos": pos + off, "pal": pal, "type": boss_type})
+	_delayed.append({"t": BOSS_FALL - 0.18, "stage": "boss_gather", "pos": pos, "pal": pal, "type": boss_type})
 	_delayed.append({"t": BOSS_FALL, "stage": "final", "pos": pos, "pal": pal, "type": boss_type})
 
 
@@ -206,27 +252,43 @@ func _boss_palette(boss_type: String, color: Color) -> Array[Color]:
 
 func _run_stage(d: Dictionary) -> void:
 	var pos: Vector2 = d["pos"] as Vector2
+	if d["stage"] == "champ_pop":
+		var col: Color = d["color"] as Color
+		_flash(pos, 15.0, 0.0, Color("#FFF6CC"), 0.16)
+		_ring(pos, 46.0, Color("#FFD94A"), 0.26, 2)
+		_emit(Kind.SPARK, pos, 14, [Color.WHITE, Color("#FFD94A"), col], 110.0, 210.0, 0.22, 0.44, 2, 2, Vector2.ZERO)
+		return
 	var pal: Array[Color] = d["pal"] as Array[Color]
 	var mechanical: bool = d["type"] in ["boss_colossus", "boss_archon", "boss_bonewright"]
 	if d["stage"] == "pop":
-		_ring(pos, 26.0, pal[1], 0.24, 2)
-		_emit(Kind.SPARK, pos, 9, [Color.WHITE, pal[0], pal[1]], 70.0, 170.0, 0.2, 0.45, 2, 3, Vector2.ZERO)
-		_emit(Kind.CHUNK if mechanical else Kind.GLOB, pos, 7, pal, 30.0, 90.0, 0.8, 1.4, 2, 4, Vector2.ZERO)
+		_flash(pos, 12.0, 0.0, pal[1], 0.14)
+		_ring(pos, 28.0, pal[1], 0.24, 2)
+		_emit(Kind.SPARK, pos, 10, [Color.WHITE, pal[0], pal[1]], 75.0, 185.0, 0.2, 0.48, 2, 3, Vector2.ZERO)
+		_emit(Kind.CHUNK if mechanical else Kind.GLOB, pos, 8, pal, 35.0, 95.0, 0.8, 1.4, 2, 4, Vector2.ZERO)
 		_emit(Kind.SMOKE, pos, 3, [pal[3]], 4.0, 16.0, 0.6, 1.0, 4, 6, Vector2.ZERO)
-		shake_requested.emit(3.2)
+		shake_requested.emit(3.4)
 		SoundManager.play_sfx("explosion", 0.22, -9.0)
 		return
-	_ring(pos, 70.0, Color.WHITE, 0.40, 4)
-	_ring(pos, 120.0, pal[0], 0.75, 4)
-	_ring(pos, 160.0, pal[1], 1.05, 2)
-	_emit(Kind.SPARK, pos, 46, [Color.WHITE, pal[0], pal[1]], 120.0, 320.0, 0.35, 0.8, 2, 3, Vector2.ZERO)
-	_emit(Kind.CHUNK, pos, 40, pal, 40.0, 160.0, 1.4, 2.4, 2, 5, Vector2.ZERO)
-	_emit(Kind.GLOB, pos, 24, pal, 30.0, 130.0, 1.0, 1.8, 2, 4, Vector2.ZERO)
-	_emit(Kind.SMOKE, pos, 14, [pal[3], pal[3].lightened(0.2)], 10.0, 42.0, 0.9, 1.8, 5, 9, Vector2.ZERO)
-	_emit(Kind.WISP, pos, 18, [pal[0], pal[1]], 6.0, 30.0, 1.4, 2.6, 2, 2, Vector2.ZERO)
-	_stain(pos, pal[3], 30.0, 34)
-	_hit_stop(0.35, 260)
-	shake_requested.emit(9.0)
+	if d["stage"] == "boss_gather":
+		# Breve succión luminosa justo antes del estallido final del jefe
+		for i: int in range(20):
+			var a: float = TAU * float(i) / 20.0
+			var p := _make(Kind.INWARD, pos + Vector2(cos(a), sin(a) * 0.72) * 44.0, pal[i % 2], 2, 0.17)
+			p.vel = (pos - p.pos) / 0.17
+			_push(p)
+		return
+	_flash(pos, 34.0, 150.0, pal[1], 0.42)
+	_ring(pos, 76.0, Color.WHITE, 0.40, 4)
+	_ring(pos, 128.0, pal[0], 0.78, 4)
+	_ring(pos, 168.0, pal[1], 1.08, 2)
+	_emit(Kind.SPARK, pos, 54, [Color.WHITE, pal[0], pal[1]], 130.0, 340.0, 0.35, 0.85, 2, 3, Vector2.ZERO)
+	_emit(Kind.CHUNK, pos, 44, pal, 45.0, 175.0, 1.4, 2.4, 2, 5, Vector2.ZERO)
+	_emit(Kind.GLOB, pos, 26, pal, 35.0, 140.0, 1.0, 1.8, 2, 4, Vector2.ZERO)
+	_emit(Kind.SMOKE, pos, 16, [pal[3], pal[3].lightened(0.2)], 10.0, 44.0, 0.9, 1.8, 5, 9, Vector2.ZERO)
+	_emit(Kind.WISP, pos, 20, [pal[0], pal[1]], 6.0, 32.0, 1.4, 2.6, 2, 2, Vector2.ZERO)
+	_stain(pos, pal[3], 34.0, 36)
+	_hit_stop(0.32, 260)
+	shake_requested.emit(7.5)
 	SoundManager.play_sfx("explosion", 0.03, -2.0)
 
 
@@ -347,6 +409,18 @@ func _ring(pos: Vector2, radius: float, color: Color, total: float, thick: int) 
 	_rings.append(r)
 
 
+func _flash(pos: Vector2, radius: float, pillar: float, color: Color, total: float) -> void:
+	if _flashes.size() >= MAX_FLASHES:
+		_flashes.pop_front()
+	var f := Flash.new()
+	f.pos = pos
+	f.radius = radius
+	f.pillar = pillar
+	f.color = color
+	f.total = total
+	_flashes.append(f)
+
+
 func _stain(pos: Vector2, color: Color, radius: float, blobs: int) -> void:
 	var s := Stain.new()
 	s.color = Color(color, 0.62)
@@ -377,7 +451,7 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		_restore_time()
 		return
-	if _particles.is_empty() and _rings.is_empty() and _ghosts.is_empty() and _delayed.is_empty() and _stain_layer.stains.is_empty():
+	if _particles.is_empty() and _rings.is_empty() and _ghosts.is_empty() and _flashes.is_empty() and _delayed.is_empty() and _stain_layer.stains.is_empty():
 		return
 
 	var pending: Array[Dictionary] = _delayed
@@ -409,6 +483,10 @@ func _process(delta: float) -> void:
 		_ghosts[i].age += delta
 		if _ghosts[i].age >= _ghosts[i].total:
 			_ghosts.remove_at(i)
+	for i: int in range(_flashes.size() - 1, -1, -1):
+		_flashes[i].age += delta
+		if _flashes[i].age >= _flashes[i].total:
+			_flashes.remove_at(i)
 
 	var stains: Array[Stain] = _stain_layer.stains
 	if not stains.is_empty():
@@ -463,11 +541,13 @@ func _draw_body(g: Ghost) -> void:
 		at += Vector2(_rng.randi_range(-2, 2), _rng.randi_range(-1, 1)) * (0.4 + gt)
 		var flash: float = 1.0 + 2.2 * absf(sin(g.age * 22.0)) * gt
 		tint = Color(flash, flash, flash).lerp(Color(g.color.r * 3.0, g.color.g * 3.0, g.color.b * 3.0), gt)
-	elif g.age < 0.06:
-		tint = Color(2.6, 2.6, 2.6)
+	elif g.age < 0.08:
+		tint = Color(3.0, 3.0, 3.0)
 	var sz: Vector2 = tex.get_size() * g.grow
 	var margin: float = 4.0 if g.boss else 2.0
-	draw_set_transform(at.round(), 0.0, Vector2(-1.0 if g.flip else 1.0, 1.0))
+	var sx: float = (-1.0 if g.flip else 1.0) * (1.22 if not g.boss and g.age < 0.06 else 1.0)
+	var sy: float = 0.78 if not g.boss and g.age < 0.06 else 1.0
+	draw_set_transform(at.round(), 0.0, Vector2(sx, sy))
 	draw_texture_rect(tex, Rect2(Vector2(-sz.x * 0.5, -sz.y + margin), sz), false, tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -522,3 +602,23 @@ func _draw() -> void:
 		for i: int in range(n):
 			var a: float = TAU * float(i) / float(n)
 			draw_rect(Rect2((r.pos + Vector2(cos(a) * rad, sin(a) * rad * 0.72)).round(), Vector2(th, th)), col)
+
+	for f: Flash in _flashes:
+		var t: float = clampf(f.age / maxf(0.01, f.total), 0.0, 1.0)
+		var fade: float = 1.0 - t * t
+		var at: Vector2 = f.pos.round()
+		var arm: float = maxf(2.0, roundf(f.radius * (1.0 - t * 0.65)))
+		var core: float = maxf(2.0, roundf(arm * 0.45))
+		if f.pillar > 0.0:
+			var pw: float = maxf(2.0, roundf((10.0 if f.pillar > 100.0 else 6.0) * (1.0 - t * 0.8)))
+			var ph: float = roundf(f.pillar * minf(1.0, t * 4.5))
+			# Base ensanchada en dos peldaños + columna que se afina arriba
+			draw_rect(Rect2(at.x - pw - 4.0, at.y - 6.0, (pw + 4.0) * 2.0, 6.0), Color(f.color.r, f.color.g, f.color.b, 0.55 * fade))
+			draw_rect(Rect2(at.x - pw - 2.0, at.y - 14.0, (pw + 2.0) * 2.0, 8.0), Color(f.color.r, f.color.g, f.color.b, 0.48 * fade))
+			draw_rect(Rect2(at.x - pw, at.y - ph, pw * 2.0, ph), Color(f.color.r, f.color.g, f.color.b, 0.45 * fade))
+			draw_rect(Rect2(at.x - maxf(1.0, pw * 0.5), at.y - ph, maxf(2.0, pw), ph), Color(1.0, 1.0, 1.0, 0.86 * fade))
+			draw_rect(Rect2(at.x - maxf(1.0, pw * 0.3), at.y - ph - 12.0, maxf(2.0, pw * 0.6), 12.0), Color(1.0, 1.0, 1.0, 0.40 * fade))
+		draw_rect(Rect2(at - Vector2(arm, 1.0), Vector2(arm * 2.0, 2.0)), Color(f.color.r, f.color.g, f.color.b, fade))
+		draw_rect(Rect2(at - Vector2(1.0, arm), Vector2(2.0, arm * 2.0)), Color(f.color.r, f.color.g, f.color.b, fade))
+		draw_rect(Rect2(at - Vector2(core, core * 0.5).round(), Vector2(core * 2.0, maxf(2.0, core))), Color(1.0, 1.0, 1.0, fade))
+		draw_rect(Rect2(at - Vector2(core * 0.5, core).round(), Vector2(maxf(2.0, core), core * 2.0)), Color(1.0, 1.0, 1.0, fade))

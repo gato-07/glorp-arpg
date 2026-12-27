@@ -90,7 +90,7 @@ static func _register_default_items() -> void:
 		"iron_blade_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		8.0, 13.0, 1.15, 0.0,
+		22.0, 35.0, 1.15, 0.0,
 		GameEnums.DamageType.PHYSICAL,
 		b_iron,
 		GameEnums.WeaponAttackStyle.SWING,
@@ -107,7 +107,7 @@ static func _register_default_items() -> void:
 		"greatsword_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		18.0, 29.0, 0.85, 0.0,
+		49.0, 78.0, 0.85, 0.0,
 		GameEnums.DamageType.PHYSICAL,
 		b_great,
 		GameEnums.WeaponAttackStyle.SWING,
@@ -124,7 +124,7 @@ static func _register_default_items() -> void:
 		"solar_mace_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		9.0, 15.0, 1.08, 0.0,
+		24.0, 40.0, 1.08, 0.0,
 		GameEnums.DamageType.WHITE_MAGIC,
 		b_solar,
 		GameEnums.WeaponAttackStyle.SWING,
@@ -143,7 +143,7 @@ static func _register_default_items() -> void:
 		"katana_shadow_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		9.0, 15.0, 1.38, 0.0,
+		24.0, 40.0, 1.38, 0.0,
 		GameEnums.DamageType.DARK_MAGIC,
 		b_katana,
 		GameEnums.WeaponAttackStyle.SWING,
@@ -162,7 +162,7 @@ static func _register_default_items() -> void:
 		"war_axe_orc_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		21.0, 34.0, 0.80, 0.0,
+		57.0, 92.0, 0.80, 0.0,
 		GameEnums.DamageType.PHYSICAL,
 		b_war_axe,
 		GameEnums.WeaponAttackStyle.SWING,
@@ -181,7 +181,7 @@ static func _register_default_items() -> void:
 		"void_dagger_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		7.0, 11.0, 1.45, 0.0,
+		19.0, 30.0, 1.45, 0.0,
 		GameEnums.DamageType.DARK_MAGIC,
 		b_void_dag,
 		GameEnums.WeaponAttackStyle.THRUST,
@@ -199,7 +199,7 @@ static func _register_default_items() -> void:
 		"coil_halberd_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		17.0, 28.0, 0.90, 0.0,
+		46.0, 76.0, 0.90, 0.0,
 		GameEnums.DamageType.BIZARRE_TECH,
 		b_halberd,
 		GameEnums.WeaponAttackStyle.THRUST,
@@ -218,7 +218,7 @@ static func _register_default_items() -> void:
 		"astral_rapier_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		8.0, 14.0, 1.34, 0.0,
+		22.0, 38.0, 1.34, 0.0,
 		GameEnums.DamageType.WHITE_MAGIC,
 		b_rapier,
 		GameEnums.WeaponAttackStyle.THRUST,
@@ -238,7 +238,7 @@ static func _register_default_items() -> void:
 		"shuriken_pouch_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		7.0, 12.0, 1.50, 0.0,
+		19.0, 32.0, 1.50, 0.0,
 		GameEnums.DamageType.PHYSICAL,
 		b_shuriken,
 		GameEnums.WeaponAttackStyle.PROJECTILE,
@@ -257,7 +257,7 @@ static func _register_default_items() -> void:
 		"arcane_staff_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		15.0, 24.0, 0.96, 0.0,
+		40.0, 65.0, 0.96, 0.0,
 		GameEnums.DamageType.WHITE_MAGIC,
 		b_arcane_staff,
 		GameEnums.WeaponAttackStyle.PROJECTILE,
@@ -276,7 +276,7 @@ static func _register_default_items() -> void:
 		"void_wand_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		8.0, 14.0, 1.25, 0.0,
+		22.0, 38.0, 1.25, 0.0,
 		GameEnums.DamageType.DARK_MAGIC,
 		b_void_wand,
 		GameEnums.WeaponAttackStyle.PROJECTILE,
@@ -294,7 +294,7 @@ static func _register_default_items() -> void:
 		"tesla_baton_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		8.0, 14.0, 1.22, 0.0,
+		22.0, 38.0, 1.22, 0.0,
 		GameEnums.DamageType.BIZARRE_TECH,
 		b_tesla,
 		GameEnums.WeaponAttackStyle.PROJECTILE,
@@ -314,7 +314,7 @@ static func _register_default_items() -> void:
 		"scrap_shotgun_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		19.0, 31.0, 0.78, 0.0,
+		51.0, 84.0, 0.78, 0.0,
 		GameEnums.DamageType.BIZARRE_TECH,
 		b_shotgun,
 		GameEnums.WeaponAttackStyle.BURST_SHOT,
@@ -328,11 +328,11 @@ static func _register_default_items() -> void:
 	_register(_make_weapon(
 		"ember_blunderbuss_2h",
 		"Cañón de Escoria",
-		"Dispara clavos al rojo. El bricolaje, pero de lejos.",
+		"Dispara bolas al rojo. La petanca, pero de lejos.",
 		"ember_blunderbuss_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		22.0, 35.0, 0.72, 0.0,
+		59.0, 94.0, 0.72, 0.0,
 		GameEnums.DamageType.PHYSICAL,
 		b_blunder,
 		GameEnums.WeaponAttackStyle.BURST_SHOT,
@@ -352,7 +352,7 @@ static func _register_default_items() -> void:
 		"prism_emitter_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		13.0, 20.0, 1.15, 0.0,
+		35.0, 54.0, 1.15, 0.0,
 		GameEnums.DamageType.WHITE_MAGIC,
 		b_prism_beam,
 		GameEnums.WeaponAttackStyle.BEAM,
@@ -371,7 +371,7 @@ static func _register_default_items() -> void:
 		"void_siphon_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		13.0, 21.0, 1.12, 0.0,
+		35.0, 57.0, 1.12, 0.0,
 		GameEnums.DamageType.DARK_MAGIC,
 		b_void_siphon,
 		GameEnums.WeaponAttackStyle.BEAM,
@@ -391,7 +391,7 @@ static func _register_default_items() -> void:
 		"saw_boomerang_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		9.0, 15.0, 1.18, 0.0,
+		24.0, 40.0, 1.18, 0.0,
 		GameEnums.DamageType.BIZARRE_TECH,
 		b_saw_boom,
 		GameEnums.WeaponAttackStyle.BOOMERANG,
@@ -410,7 +410,7 @@ static func _register_default_items() -> void:
 		"crescent_glaive_1h",
 		GameEnums.WeaponHandedness.ONE_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		9.0, 15.0, 1.22, 0.0,
+		24.0, 40.0, 1.22, 0.0,
 		GameEnums.DamageType.DARK_MAGIC,
 		b_chakram,
 		GameEnums.WeaponAttackStyle.BOOMERANG,
@@ -429,7 +429,7 @@ static func _register_default_items() -> void:
 		"eclipse_hammer_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		20.0, 32.0, 0.78, 0.0,
+		54.0, 86.0, 0.78, 0.0,
 		GameEnums.DamageType.DARK_MAGIC,
 		b_eclipse_ham,
 		GameEnums.WeaponAttackStyle.NOVA_SLAM,
@@ -448,7 +448,7 @@ static func _register_default_items() -> void:
 		"crag_maul_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		23.0, 36.0, 0.72, 0.0,
+		62.0, 97.0, 0.72, 0.0,
 		GameEnums.DamageType.PHYSICAL,
 		b_crag_maul,
 		GameEnums.WeaponAttackStyle.NOVA_SLAM,
@@ -468,7 +468,7 @@ static func _register_default_items() -> void:
 		"dawn_censer_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		18.0, 29.0, 0.84, 0.0,
+		49.0, 78.0, 0.84, 0.0,
 		GameEnums.DamageType.WHITE_MAGIC,
 		b_dawn_censer,
 		GameEnums.WeaponAttackStyle.NOVA_SLAM,
@@ -488,7 +488,7 @@ static func _register_default_items() -> void:
 		"grim_scythe_2h",
 		GameEnums.WeaponHandedness.TWO_HAND,
 		GameEnums.EquipSlot.MAIN_HAND,
-		20.0, 32.0, 0.82, 0.0,
+		54.0, 86.0, 0.82, 0.0,
 		GameEnums.DamageType.DARK_MAGIC,
 		b_scythe,
 		GameEnums.WeaponAttackStyle.NOVA_SLAM,
@@ -923,6 +923,8 @@ static func _register_default_items() -> void:
 	shard.max_stack = 99
 	_register(shard)
 
+	(_items["scrap_shotgun_2h"] as ItemData).firearm = "shotgun"
+	(_items["ember_blunderbuss_2h"] as ItemData).firearm = "cannon"
 	for extra: ItemData in ItemCatalogExtra.build():
 		_register(extra)
 
@@ -949,9 +951,13 @@ static func get_equippable_pool() -> Array[ItemData]:
 	for key: Variant in _items.keys():
 		var item: ItemData = _items[key] as ItemData
 		if (
-			item.category == GameEnums.ItemCategory.WEAPON
-			or item.category == GameEnums.ItemCategory.ARMOR
-			or item.category == GameEnums.ItemCategory.ACCESSORY
+			not item.quest
+			and not bool(item.get_meta("bizarre_exclusive", false))
+			and (
+				item.category == GameEnums.ItemCategory.WEAPON
+				or item.category == GameEnums.ItemCategory.ARMOR
+				or item.category == GameEnums.ItemCategory.ACCESSORY
+			)
 		):
 			list.append(item)
 	return list
@@ -963,7 +969,7 @@ static func get_consumable_pool() -> Array[ItemData]:
 	var list: Array[ItemData] = []
 	for key: Variant in _items.keys():
 		var item: ItemData = _items[key] as ItemData
-		if item.category == GameEnums.ItemCategory.CONSUMABLE:
+		if item.category == GameEnums.ItemCategory.CONSUMABLE and not item.quest and not bool(item.get_meta("bizarre_exclusive", false)):
 			list.append(item)
 	return list
 

@@ -17,9 +17,28 @@ const PLAYER_MULT: Dictionary = {
 	"proj_wave": 1.12,
 	"proj_boomerang": 1.12, # se tiene que ver ir y volver
 	"proj_void": 1.05, # pesado y perforante
+	"proj_bolt": 1.45, # virote de ballesta
+	"proj_kunai": 1.45,
+	# Balas: FIREARMS ya da su velocidad real
+	"proj_bullet": 1.0,
+	"proj_slug": 1.0,
+	"proj_pellet": 1.0,
+	"proj_cannonball": 1.0,
 }
 const PLAYER_MULT_DEFAULT: float = 1.2
 const PLAYER_MAX: float = 440.0
+## Las balas no obedecen a PLAYER_MAX: se notan por la estela, no por seguirlas con la vista.
+const BULLETS: Array[String] = ["proj_bullet", "proj_slug", "proj_pellet", "proj_cannonball"]
+const BULLET_MAX: float = 900.0
+
+## Armas de fuego (ItemData.firearm). damage y crit se aplican a cada proyectil; speed x life es el
+## alcance; blast, el radio en el que salpica la mitad del daño; muzzle, la distancia a la boca.
+const FIREARMS: Dictionary = {
+	"pistol": {"sprite": "proj_bullet", "sfx": "gunshot", "count": 1, "spread": 0.0, "speed": 620.0, "life": 0.38, "damage": 1.0, "crit": 0.0, "pierce": false, "blast": 0.0, "muzzle": 15.0, "recoil": 55.0, "shake": 1.2},
+	"rifle": {"sprite": "proj_slug", "sfx": "gunshot", "count": 1, "spread": 0.0, "speed": 820.0, "life": 0.42, "damage": 1.0, "crit": 0.10, "pierce": true, "blast": 0.0, "muzzle": 19.0, "recoil": 95.0, "shake": 2.0},
+	"shotgun": {"sprite": "proj_pellet", "sfx": "shotgun", "count": 6, "spread": 34.0, "speed": 540.0, "life": 0.22, "damage": 0.35, "crit": 0.0, "pierce": false, "blast": 0.0, "muzzle": 17.0, "recoil": 125.0, "shake": 2.6},
+	"cannon": {"sprite": "proj_cannonball", "sfx": "cannon", "count": 1, "spread": 0.0, "speed": 330.0, "life": 0.62, "damage": 1.45, "crit": 0.0, "pierce": false, "blast": 36.0, "muzzle": 17.0, "recoil": 150.0, "shake": 3.6},
+}
 
 ## Enemigos y jefes: legibles en la primera zona y algo más rápidos después.
 const ENEMY_MULT: float = 1.08
@@ -32,12 +51,18 @@ const ENEMY_CHASE: float = 0.50
 const PLAYER_CHASE: float = 0.40
 
 
+static func is_bullet(sprite_id: String) -> bool:
+	return BULLETS.has(sprite_id)
+
+
 ## ¿Es un proyectil de jugador? (los que llegan por la red se comprueban)
 static func is_known(sprite_id: String) -> bool:
 	return PLAYER_MULT.has(sprite_id) or sprite_id == "proj_ice"
 
 
 static func tuned_speed(raw: float, from_player: bool, sprite_id: String, zone_tier: int, player_speed: float) -> float:
+	if from_player and is_bullet(sprite_id):
+		return minf(raw, BULLET_MAX)
 	var extra: float = maxf(0.0, player_speed - PLAYER_BASE_SPEED)
 	if from_player:
 		return minf(maxf(raw, PLAYER_MAX), raw * float(PLAYER_MULT.get(sprite_id, PLAYER_MULT_DEFAULT)) + extra * PLAYER_CHASE)

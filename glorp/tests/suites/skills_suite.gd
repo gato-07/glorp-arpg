@@ -76,6 +76,7 @@ func _ok(cond: bool, msg: String) -> void:
 
 func _steps(n: int) -> void:
 	for i: int in range(n):
+		Engine.time_scale = 8.0 # las micro-pausas de los golpes lo devuelven a 1
 		await _tree.physics_frame
 
 
@@ -292,7 +293,7 @@ func _test_mage() -> void:
 		_player.passives.clearcast = false
 		e.take_damage(1.0, PHYS, true)
 		procs += 1 if _player.passives.clearcast else 0
-	_ok(absf(float(procs) / 400.0 - 0.35) < 0.09, "Lucidez salta un 35%% (%d/400)" % procs)
+	_ok(absf(float(procs) / 400.0 - 0.55) < 0.09, "Lucidez salta un 55%% (%d/400)" % procs)
 	_player.passives.clearcast = true
 	var mana: float = _gs.current_mana
 	_cast("mage_nova")
@@ -416,7 +417,8 @@ func _test_ninja() -> void:
 	_ok(_player.global_position.x > _base.x + 80.0, "Senda desplaza al jugador")
 	await _reset({"ninja_rush": 1})
 	_dummy(Vector2(30.0, 0.0), 1.0)
-	_ok(not _cast("ninja_rush"), "Senda se recarga al matar")
+	_cast("ninja_rush")
+	_ok(_player._cooldowns[2] <= SkillTuning.REFRESH_WAIT, "Senda se recarga al matar en 1,5 s")
 
 	await _reset({"ninja_venom": 3})
 	e = _dummy(Vector2(40.0, 0.0))

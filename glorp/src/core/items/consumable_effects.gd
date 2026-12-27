@@ -3,7 +3,7 @@ extends RefCounted
 ## Efectos de los consumibles, según ItemData.use_effect:
 ##   buff    {id, duration, bonuses}        mejora temporal; mismo id = se renueva
 ##   bomb    {damage, per_level, radius, damage_type, status, color, sfx}
-##   return  {}                             vuelve al lobby
+##   return  {}                             abre al instante el portal al Bastión, sin conjuro
 ##   shield  {ratio}                        escudo según la vida máxima
 
 const THROW_RANGE: float = 110.0
@@ -26,10 +26,8 @@ static func can_use(item: ItemInstance) -> String:
 			if _player() == null:
 				return "Aquí no se puede lanzar"
 		"return":
-			if _tree().get_first_node_in_group("world_root") == null:
-				return "Aquí no hay adónde volver"
-			if GameState.current_zone_id == "hub":
-				return "Ya estás en el lobby"
+			var wr: WorldRoot = _tree().get_first_node_in_group("world_root") as WorldRoot
+			return wr.portal_block() if wr != null else "Aquí no hay adónde volver"
 		"shield":
 			if GameState.current_shield >= GameState.computed_stats.max_hp * GameState._get_shield_cap_ratio() - 1.0:
 				return "Tu escudo ya está al máximo"
@@ -46,11 +44,14 @@ static func apply(item: ItemInstance) -> void:
 		"bomb":
 			_throw_bomb(p, data.icon_id)
 		"return":
-			SoundManager.play_sfx("portal", 0.04, -6.0)
-			EventBus.zone_transition_requested.emit("hub", "default")
+			(_tree().get_first_node_in_group("world_root") as WorldRoot).open_town_portal()
 		"shield":
 			GameState.add_shield(GameState.computed_stats.max_hp * float(p["ratio"]))
 			_float_text("Égida", Color("#FFF3A8"))
+		"bizarre_warranty":
+			GameState.add_shield(GameState.computed_stats.max_hp * float(p["ratio"]))
+			GameState.buffs.add(str(p["id"]), p["bonuses"] as StatBlock, float(p["duration"]), data.display_name, data.icon_id)
+			_float_text("¡Garantía vigente!", Color("#FFD94A"))
 
 
 static func bomb_damage(p: Dictionary) -> float:

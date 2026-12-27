@@ -34,6 +34,11 @@ const ICONS: Dictionary = {
 	"scrap_shotgun_2h": "L 7 8 13 2 1.6 iron; L 8 10 14 4 1.6 iron; D ink 14 2 14 4; O 9 7 1.6 1 tech; P wood 1 12 5 9 7 11 3 14; D brass 6 9 7 10; D tech3 11 5",
 	"ember_blunderbuss_2h": "L 5 10 11 4 2.6 rust; P brass 9 4 12 1 14 4 12 7; C 13 3 1 fire; D fire3 13 3 14 1; P wood 1 12 4 10 6 12 3 14; D iron3 7 7 8 8; D fire 8 6",
 	"tuning_fork_2h": "L 1 14 6 9 1.4 navy; L 6 9 7 7 1.6 silver; L 7 7 11 1 1.6 silver; L 7 9 13 5 1.6 silver; L 6 9 8 9 1.5 silver; D ice3 11 4 10 6 13 2 14 1; D gold 5 10",
+	# --- Pistolas y rifles ---
+	"flint_pistol_1h": "L 6 9 12 3 2.2 iron; L 7 7 12 2 1 steel2; D ink 13 2; P wood 2 13 4 9 7 9 6 11 4 14; L 6 6 8 6 1 brass; D brass 5 7 8 11 9 11; D fire 6 5; D gold 3 13",
+	"coil_revolver_1h": "L 7 8 13 2 1.7 steel; C 6.5 8.5 2.4 brass; D ink 6 8 7 9 6 9; L 9 5 11 7 1 tech; L 11 3 13 5 1 tech; D tech3 14 1; P leather 1 13 3 10 6 11 4 14; D iron3 3 8 4 7; D brass3 9 11",
+	"mourning_pistol_1h": "L 6 9 13 2 1.8 dark; L 8 9 14 3 1 plum; D void3 14 1 15 2; P bone 2 14 3 10 6 9 7 11 4 14; C 5.5 8 1.4 void; D void3 5 8; L 9 9 9 12 1 silver; D silver3 9 13 4 6",
+	"notary_rifle_2h": "L 5 10 14 1 1.5 iron; L 6 10 11 5 1.3 wood; P wood 0 13 5 9 7 11 2 15 1 15; L 6 6 10 2 1.4 brass; D glass3 11 1; D gold 3 12 5 11; D steel3 15 0; D crimson 12 5 11 6; D brass 8 11",
 	# --- Rayo ---
 	"prism_emitter_2h": "L 2 13 8 7 2.6 silver; L 4 10 6 12 1 navy; P glass 7 8 9 1 14 6; L 10 3 12 5 1 pink; L 9 5 11 7 1 ice; D holy3 9 2; D holy 14 2; D gold 7 8 2 13",
 	"void_siphon_2h": "L 1 14 8 7 1.4 bone; A 11 4 3.4 1.4 60 330 dark; C 11 4 1.3 void; D void3 11 4; D void2 8 9 9 10 7 10; D blood 13 2 14 3; D bone0 3 12 5 10",
@@ -157,6 +162,28 @@ const ICONS: Dictionary = {
 	"spicy_jerky": "L 2 12 5 9 2 bone; D bone3 1 11 3 14; E 9.5 6 4 3.6 crimson; D fire2 8 4 11 5 9 8; D crimson3 7 5 8 3 9 3; D rust0 12 8 11 9 7 8; L 6 9 7 8 1.6 rust; D fire3 13 1 14 3; D fire 13 2",
 	# --- Materiales ---
 	"shard": "P tech 8 1 12 6 9 14 5 11 4 5; L 8 2 7 12 1 tech3; L 5 6 11 6 1 tech0; D tech3 13 11 2 8; D void2 10 8 9 10",
+	# --- Encargos de Juan ---
+	"quest_sandwich": "P wood 2 9 8 3 14 9 14 11 2 11; P bone 3 9 8 4 13 9; L 2 10 14 10 1.2 pink; L 3 11 13 11 1.2 holy; D moss2 5 9 10 9 7 10; L 2 12 14 12 1.2 wood; D bone3 7 5 9 6",
+	"quest_umbrella": "A 7.5 6.5 5.2 2.4 185 355 navy; L 3 6 12 6 1.4 navy; L 7.5 2 7.5 12 1.1 steel; A 9 12.5 1.6 1.1 0 180 wood; D navy3 5 3 7 2 9 3; D steel3 7 1",
+	"quest_bulb": "C 7.5 6 4.2 holy; C 7.5 5.5 2.4 glass; R 6 10 4 2 iron; R 6 12 4 2 brass; L 6 11 9 11 1 iron0; D holy3 6 4 7 4 6 5; D fire2 7 7 8 7",
+	"quest_tupper": "R 2 6 12 7 glass; R 3 7 10 5 ice; R 1 4 14 2 teal; R 2 3 12 1 teal3; R 1 6 1 2 teal2; R 14 6 1 2 teal2; D glass3 4 8 5 8 4 9",
+	"quest_keys": "O 5.5 5 2.4 1.1 steel; L 7 6 13 12 1.4 brass; D brass3 11 12 13 10 12 13; L 6 7 9 14 1.3 silver; D silver3 10 12 10 14; R 1 7 3 4 crimson; D crimson3 2 8",
+	"quest_charger": "R 2 4 5 5 bone; L 1 5 2 5 1 steel; L 1 8 2 8 1 steel; L 7 6 10 6 1.1 grey; A 11 8 2.2 1.1 -90 120 grey; L 10 10 6 11 1.1 grey; R 11 11 3 2 silver; D tech3 4 5; D bone3 3 5",
+	"quest_bill": "R 3 2 10 12 bone; L 5 4 11 4 1 grey; L 5 6 10 6 1 grey; L 5 8 11 8 1 grey; L 5 10 8 10 1 grey; R 8 10 4 3 moss; D moss3 9 11 10 11; D bone3 4 3",
+	"quest_battery": "R 2 2 12 12 glass; R 3 3 10 10 bone; C 7.5 8 3.6 silver; O 7.5 8 2.6 1 steel; D silver3 6 6 7 6; D ink 7 8 8 8; R 5 3 6 1 navy",
+	"quest_remote": "R 5 1 6 14 dark; D blood3 6 2; D grey2 9 2 6 4 8 4 10 4 6 6 8 6 10 6 6 8 8 8 10 8; C 8 11 1.2 grey; D tech2 7 13 9 13",
+	"quest_mug": "R 3 5 8 9 bone; O 11.5 9 2.2 1.2 bone; E 6.5 5 3.6 1.2 wood; D wood0 5 5 7 5 8 5; D bone3 4 6 4 7 4 8; L 3 13 10 13 1 cloth0; D cloth2 5 2 6 3 8 2 9 3",
+	# --- Exclusivos del Mercado bizarro ---
+	"stapler_1h": "P iron 2 11 11 3 13 5 4 13; P crimson 3 9 10 2 12 4 5 11; L 6 12 13 6 1.4 steel; D tech3 12 4 13 5 11 6; D silver3 4 11 8 8",
+	"mop_staff_2h": "L 1 14 9 6 1.6 wood; P void 7 4 12 1 15 5 11 9 7 7; L 10 5 14 2 1 toxic; L 11 7 15 6 1 toxic; L 9 7 12 10 1 void3; D toxic3 14 3 14 8 12 10; D brass 8 7",
+	"remote_offhand": "P dark 3 11 9 2 13 4 7 13; L 11 2 14 0 1 steel; D tech3 14 0 10 4; D blood3 11 4; D bone2 8 6 10 7 7 8 9 9 6 10 8 11; D gold3 5 11",
+	"traffic_cone_helm": "P fire 6 1 9 1 12 12 3 12; R 1 12 14 2 fire; L 5 5 10 5 1.8 bone3; L 4 9 11 9 1.8 bone3; D fire3 7 2 6 3; D rust0 2 13 13 13",
+	"bubble_wrap_vest": "P glass 4 2 11 2 13 6 11 13 4 13 2 6; C 5 5 1.2 ice; C 10 5 1.2 ice; C 7.5 8 1.2 ice; C 5 11 1.2 ice; C 10 11 1.2 ice; D holy3 5 4 10 4 7 7 5 10 10 10",
+	"barcode_ring": "O 7.5 10 3.6 1.5 silver; R 3 2 10 6 bone3; L 4 3 4 7 1 ink; L 6 3 6 7 1 ink; L 8 3 8 7 1 ink; L 10 3 10 7 1 ink; L 12 3 12 7 1 ink; D blood3 7 5 9 5",
+	"rubber_duck_relic": "C 10 5 2.8 holy; E 6.5 10 4.6 3.2 holy; P fire 12 4 15 5 12 6; P holy 2 8 4 7 5 10 2 10; D ink 10 4; D holy3 9 3 6 8 7 8; D gold0 4 12 9 12",
+	"bizarre_warranty_scroll": "R 2 2 12 10 bone; L 4 4 11 4 1 ink; L 4 6 10 6 1 ink; L 4 8 8 8 1 ink; C 11 10 2.2 crimson; L 10 12 9 14 1.2 gold; L 12 12 13 14 1.2 gold; D holy3 11 10",
+	"bizarre_glorp_cola": "P crimson 5 3 10 3 11 13 4 13; R 5 2 6 1 silver; L 5 7 10 9 2 tech; D toxic3 6 1 9 0 11 2 4 1; D tech3 6 7 9 8; D silver3 6 2 9 2",
+	"bizarre_tax_bomb": "R 1 4 14 9 plum; L 1 4 7.5 9 1.2 dark; L 14 4 7.5 9 1.2 dark; C 7.5 9 2 blood; D fire3 7 9 12 2 14 3; D void3 3 6 12 6",
 }
 
 ## Arte propio de los únicos, por objeto base.

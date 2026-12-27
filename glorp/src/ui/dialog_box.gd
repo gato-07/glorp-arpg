@@ -4,6 +4,7 @@ extends Control
 ## Las opciones emiten EventBus.shop_requested / trainer_requested / meal_requested; el HUD cierra la viñeta y abre el panel.
 
 signal closed()
+signal quest_panel_requested()
 
 const BOX: Vector2 = Vector2(304.0, 98.0)
 const PORTRAIT_POS: Vector2 = Vector2(8.0, 13.0)
@@ -14,6 +15,7 @@ const OPTION_LABELS: Dictionary = {
 	"shop": "Comerciar",
 	"train": "Entrenar",
 	"eat": "Comer",
+	"quests": "Encargo",
 	"talk": "Hablar",
 	"leave": "Adiós",
 }
@@ -21,6 +23,7 @@ const PRIMARY_OPTION: Dictionary = {
 	NpcDialogue.MERCHANT: "shop",
 	NpcDialogue.TRAINER: "train",
 	NpcDialogue.COOK: "eat",
+	NpcDialogue.JUAN: "quests",
 }
 const OPEN_SFX: Dictionary = {
 	NpcDialogue.MERCHANT: "coat_open",
@@ -31,6 +34,7 @@ const BOX_BG: Dictionary = {
 	NpcDialogue.MERCHANT: Color(0.055, 0.040, 0.085, 0.97),
 	NpcDialogue.TRAINER: Color(0.030, 0.062, 0.060, 0.97),
 	NpcDialogue.COOK: Color(0.052, 0.058, 0.048, 0.97),
+	NpcDialogue.JUAN: Color(0.058, 0.048, 0.044, 0.97),
 }
 
 var npc_id: String = ""
@@ -228,6 +232,9 @@ func choose(i: int) -> void:
 		"eat":
 			close_panel()
 			EventBus.meal_requested.emit()
+		"quests":
+			close_panel()
+			quest_panel_requested.emit()
 		"talk":
 			_say(NpcDialogue.next_talk(npc_id))
 		"leave":

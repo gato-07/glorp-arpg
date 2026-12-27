@@ -268,9 +268,9 @@ func after_hit(enemy: Node2D, dealt: float, dmg_type: int, is_crit: bool, source
 	var status: StatusEffects = enemy.get("status") as StatusEffects
 	arcane.after_hit(status)
 	var vr: int = GameState.get_tag_rank("venom")
-	if vr > 0 and randf() < _by_rank(vr, [0.25, 0.40, 0.55]):
+	if vr > 0 and randf() < _by_rank(vr, [0.45, 0.65, 0.85]):
 		var dex: float = float(GameState.computed_stats.attributes.dexterity)
-		status.apply_dot("poison", 1.5 + dex * 0.25, 4.0, GameEnums.DamageType.PHYSICAL, POISON_STACKS)
+		status.apply_dot("poison", 2.4 + dex * 0.40, 5.0, GameEnums.DamageType.PHYSICAL, POISON_STACKS)
 		if GameState.is_mastered("ninja_venom") and int((status.dots["poison"] as Dictionary)["stacks"]) >= POISON_STACKS and float(enemy.get_meta("numb_until", -1.0)) <= clock:
 			enemy.set_meta("numb_until", clock + 6.0)
 			status.apply_freeze(1.0)
@@ -285,7 +285,7 @@ func on_hit_landed(is_crit: bool, source: int) -> void:
 	if source != SRC_DIRECT or not is_crit or (clearcast and not arcane.can_bank_clearcast()):
 		return
 	var cr: int = GameState.get_tag_rank("clearcast")
-	if cr > 0 and randf() < _by_rank(cr, [0.15, 0.25, 0.35]):
+	if cr > 0 and randf() < _by_rank(cr, [0.25, 0.40, 0.55]):
 		if clearcast:
 			arcane.clearcast_bank += 1
 		clearcast = true
@@ -317,7 +317,7 @@ func on_kill(enemy: Node2D) -> void:
 		var st: StatusEffects = other.get("status") as StatusEffects
 		if other == enemy or st == null or st.has_dot("agony"):
 			continue
-		st.apply_dot("agony", float(d["dps"]), 6.0, int(d["type"]), 1, int(d["spread"]))
+		st.apply_dot("agony", float(d["dps"]), WarlockSkills.AGONY_TIME, int(d["type"]), 1, int(d["spread"]))
 		VfxArcane.play(_player, "brand", other.global_position, {"follow": other, "to": enemy.global_position - other.global_position, "colors": VfxArcane.VOID})
 		left -= 1
 

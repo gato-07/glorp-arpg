@@ -44,7 +44,8 @@ func _merchant(gs: Node, check: Callable) -> void:
 	var first: String = _signature(gs)
 	var shop: RefCounted = gs.get("merchant")
 	var offers: Array = shop.call("get_offers")
-	check.call(offers.size() == 8, "El mercader ofrece 8 objetos")
+	var expected_offers: int = MerchantStock.GEAR_COUNT + MerchantStock.CONSUMABLE_COUNT
+	check.call(offers.size() == expected_offers, "El mercader ofrece %d objetos" % expected_offers)
 	check.call(not bool(shop.call("refresh_if_needed")), "No renueva sin motivo (cambiar de zona no sirve)")
 	gs.call("start_new_run", 4242)
 	check.call(_signature(gs) == first, "Mismo seed, mismas ofertas")

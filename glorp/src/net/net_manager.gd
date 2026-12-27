@@ -17,7 +17,7 @@ enum State { OFFLINE, CONNECTING, CLIENT, HOST }
 const MAX_PLAYERS: int = 4
 const DEFAULT_PORT: int = 24847
 ## Sube al cambiar cualquier mensaje: dos versiones distintas no pueden jugar juntas.
-const PROTOCOL: int = 2
+const PROTOCOL: int = 3
 const ROOM_NAME_MAX: int = 24
 ## Si el puerto está ocupado (dos copias en el mismo equipo) se prueban los siguientes.
 const PORT_TRIES: int = 5
@@ -36,6 +36,7 @@ const CH_FX: int = 3
 var state: int = State.OFFLINE
 var world: NetWorld = null
 var ghosts: SkillGhosts = null
+var trade: NetTrade = null
 ## Los tests lo apagan para no tocar el router ni la red.
 var open_to_network: bool = true
 ## Versión con la que se presenta; los tests la cambian para probar el rechazo.
@@ -74,6 +75,9 @@ func _ready() -> void:
 	ghosts = SkillGhosts.new()
 	ghosts.name = "Ghosts"
 	add_child(ghosts)
+	trade = NetTrade.new()
+	trade.name = "Trade"
+	add_child(trade)
 	_discovery = LanDiscovery.new()
 	_discovery.name = "Discovery"
 	add_child(_discovery)
@@ -160,6 +164,10 @@ func members() -> Array[Dictionary]:
 
 func member_name(peer_id: int) -> String:
 	return str(_members[peer_id]["name"]) if _members.has(peer_id) else "Alguien"
+
+
+func is_member(peer_id: int) -> bool:
+	return _members.has(peer_id)
 
 
 func party_size() -> int:
@@ -309,6 +317,7 @@ func _end_session() -> void:
 	if state == State.OFFLINE:
 		return
 	var was_client: bool = state == State.CLIENT
+	trade.stop()
 	_drop_peer()
 	state = State.OFFLINE
 	_members.clear()
@@ -467,6 +476,8 @@ func _forget(peer_id: int) -> void:
 		r.queue_free()
 	_remotes.erase(peer_id)
 	ghosts.clear_peer(peer_id)
+	if is_host():
+		trade.peer_gone(peer_id)
 
 
 @rpc("any_peer", "call_remote", "reliable")

@@ -2,9 +2,10 @@ class_name ZoneDifficulty
 extends RefCounted
 ## Dureza extra por progreso de zona (tier 1..6). El equipo hace crecer el daño del jugador mucho
 ## más deprisa que la vida lineal por nivel de Enemy y BossEntity; esto cierra esa brecha sin tocar
-## sus fórmulas. Calibrado con tests/tools/balance_sim.gd y con combates automáticos en el juego.
+## sus fórmulas. Un bicho normal aguanta unos 2 o 3 golpes de arma (al
+## limpiar la primera zona, uno). Calibrado con tests/tools/balance_sim.gd.
 
-const ENEMY_HP: Array[float] = [1.6, 3.4, 4.8, 5.8, 6.8, 8.0]
+const ENEMY_HP: Array[float] = [3.2, 6.2, 8.2, 8.8, 9.6, 9.8]
 const BOSS_HP: Array[float] = [14.0, 21.0, 26.0, 29.0, 32.0, 38.0]
 const DAMAGE: Array[float] = [1.3, 1.9, 2.4, 2.7, 3.0, 3.3]
 

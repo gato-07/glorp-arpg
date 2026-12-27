@@ -30,10 +30,11 @@ Es un prototipo en desarrollo: puede haber errores y cambios de equilibrio entre
 
 - **Sin clases fijas:** reparte tus atributos y combina 6 árboles de habilidades (Clérigo, Mago, Brujo, Ingeniero, Ninja y Orco) con 66 habilidades.
 - **7 zonas y 6 jefes**, cada jefe con sus ataques y su propia música.
-- **Botín:** más de 100 objetos base, afijos aleatorios, legendarios y 7 estilos de ataque.
-- **El Bastión:** el lobby, con tienda, maestra de atributos, códice, sala cooperativa y cocina.
+- **Expediciones:** cada salida del Bastión estrena mapas, jefes, cofres y lugares de interés. Abre un portal para volver a casa y seguir donde lo dejaste.
+- **Botín:** más de 100 objetos base, afijos aleatorios, legendarios, armas de fuego y 7 estilos de ataque.
+- **El Bastión:** el lobby, con tienda (compra, venta y mercado bizarro), los encargos de Juan, maestra de atributos, códice, sala cooperativa y cocina.
 - **La cocina de Moraga:** un gato mágico y serio que cocina. Siéntate a la mesa redonda, combina hasta 3 ingredientes y sal con una mejora de 15 minutos. Se desbloquean más al subir de nivel.
-- **Cooperativo** de hasta 4 jugadores, por internet o en red local. El ordenador del anfitrión hace de servidor.
+- **Cooperativo** de hasta 4 jugadores, por internet o en red local. El ordenador del anfitrión hace de servidor. Incluye comercio entre jugadores.
 
 | El Bastión y la cocina | La carta de Moraga |
 | --- | --- |
@@ -53,6 +54,8 @@ Es un prototipo en desarrollo: puede haber errores y cambios de equilibrio entre
 | Objetos del cinturón | 1 a 4 |
 | Inventario / Personaje / Habilidades | I / C / T |
 | Mapa | Tab |
+| Portal al Bastión | B |
+| Encargos | L |
 | Ver nombres del botín | Alt |
 | Silenciar | M |
 | Pausa | Esc |

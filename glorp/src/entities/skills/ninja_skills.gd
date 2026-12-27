@@ -37,7 +37,7 @@ static func clones(ctx: SkillContext) -> bool:
 	if GameState.get_tag_rank("shadow_ambush") > 0:
 		count += 1
 	var guardian: bool = GameState.is_mastered("ninja_clones")
-	var dmg: float = (10.0 + ctx.stats.dark_damage * 0.75 + ctx.phys() * 0.45) * (1.0 + 0.18 * float(ctx.rank - 1)) * ctx.power
+	var dmg: float = (10.0 + ctx.stats.dark_damage * 0.75 + ctx.phys() * 0.45) * (1.0 + 0.18 * float(ctx.rank - 1)) * ctx.power * ctx.node.damage_multiplier
 	VfxForge.play("sigil", ctx.player.global_position, {"ramp": "jade" if guardian else "violet", "radius": 30.0, "life": 0.5, "ground": true})
 	for i: int in range(count):
 		var ang: float = TAU / float(count) * float(i) + randf_range(-0.25, 0.25)

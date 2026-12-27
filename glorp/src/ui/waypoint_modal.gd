@@ -5,6 +5,7 @@ signal closed()
 
 var _zone_buttons: Dictionary = {}
 var _zone_status_labels: Dictionary = {}
+var _hint_label: Label = null
 
 
 func _ready() -> void:
@@ -32,6 +33,12 @@ func _ready() -> void:
 	header.add_child(close_btn)
 
 	root.add_child(UiTheme.make_divider())
+
+	_hint_label = Label.new()
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.add_theme_font_size_override("font_size", 8)
+	_hint_label.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
+	root.add_child(_hint_label)
 
 	# Zone list
 	for entry_var in ZoneRegistry.ZONES:
@@ -113,6 +120,7 @@ func close_modal() -> void:
 
 func refresh() -> void:
 	var current_id: String = GameState.current_zone_id
+	_hint_label.text = "Salir empieza una expedición: mapas nuevos y jefes en pie" if current_id == "hub" else "Lo que dejes a medias te espera hasta que salgas del Bastión"
 	for entry_var in ZoneRegistry.ZONES:
 		var entry: Dictionary = entry_var
 		var zid: String = String(entry["id"])

@@ -6,9 +6,9 @@ extends RefCounted
 
 const CHANCE: Dictionary = {
 	"boss": [0.02, 0.10, 0.15, 0.20, 0.25, 0.30],
-	"champion": [0.002, 0.010, 0.016, 0.022, 0.028, 0.035],
-	"chest": [0.003, 0.014, 0.022, 0.030, 0.038, 0.045],
-	"normal": [0.001, 0.006, 0.010, 0.014, 0.018, 0.022],
+	"champion": [0.003, 0.012, 0.018, 0.025, 0.032, 0.040],
+	"chest": [0.004, 0.016, 0.025, 0.034, 0.043, 0.052],
+	"normal": [0.002, 0.009, 0.014, 0.019, 0.024, 0.029],
 	"dispenser": [0.005, 0.020, 0.030, 0.040, 0.050, 0.060],
 }
 ## Hueco de escaparate del mercader. No usa la mala suerte: sus ofertas dependen solo de la semilla.

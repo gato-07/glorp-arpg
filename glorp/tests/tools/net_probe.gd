@@ -52,6 +52,50 @@ func status() -> Dictionary:
 	}
 
 
+## Estado de la expedición tal como lo ve este equipo.
+func trip() -> Dictionary:
+	var w: WorldRoot = world()
+	var m: ZoneMemory = w.current_memory()
+	if m == null: # entre dos mundos
+		return {}
+	return {
+		"mine": GameState.expedition, "host": Net.world.world_expedition(), "pois": w.pois.net_state(), "boss_dead": m.boss_dead, "cleared": m.cleared,
+		"portal": w.expedition.portal, "chests": Net.world.opened_chests().size(), "gate": get_tree().get_nodes_in_group("town_portal").size(), "buffs": GameState.computed_stats.max_hp,
+		"shards": GameState.shards, "own_chests": GameState.opened_chests.size(),
+	}
+
+
+func use_poi(index: int, choice: int) -> bool:
+	world().pois.request(index, choice)
+	return true
+
+
+func give_shards(amount: int) -> bool:
+	GameState.shards = amount
+	return true
+
+
+func use_chest(index: int) -> bool:
+	(world().call("_chest_node", index) as WorldInteractable).activate(world().get_player())
+	return true
+
+
+## Pide un cofre al anfitrión sin abrirlo aquí, como haría un cliente trucado.
+func ask_chest(index: int) -> bool:
+	Net.world.share_chest(index)
+	return true
+
+
+func open_portal() -> bool:
+	world().open_town_portal()
+	return true
+
+
+func cross_portal() -> bool:
+	(get_tree().get_first_node_in_group("town_portal") as TownPortal).activate(world().get_player())
+	return true
+
+
 func put(at: Vector2) -> bool:
 	world().get_player().global_position = at
 	return true
@@ -140,6 +184,52 @@ func heal() -> bool:
 
 func leave() -> bool:
 	(func() -> void: Net.leave_room()).call_deferred()
+	return true
+
+
+# --- Comercio ---------------------------------------------------------------------------
+
+func trade_view() -> Dictionary:
+	var p: TradeParty = Net.trade.party
+	var hud: HUD = world().get("_hud") as HUD
+	return {
+		"state": p.state, "partner": p.partner, "mine": p.wire(), "my_shards": p.my_shards, "theirs": p.their_items, "their_shards": p.their_shards,
+		"my_ok": p.my_ok, "their_ok": p.their_ok, "ready": p.can_accept(), "asker": Net.trade.asker, "prompt": Net.trade.prompt_peer, "id": Net.my_id(),
+		"window": hud.trade_panel.visible, "notice": hud.trade_notice.visible, "shards": GameState.shards, "pending": GameState.trades.pending.size(), "bag": bag(),
+	}
+
+
+## Unidades de cada objeto en el inventario.
+func bag() -> Dictionary:
+	var out: Dictionary = {}
+	for it: ItemInstance in GameState.inventory.slots:
+		if it != null:
+			var key: String = "%s/%d" % [it.base_data.id, it.rarity]
+			out[key] = int(out.get(key, 0)) + it.quantity
+	return out
+
+
+## op: ask, answer, offer (casilla, cantidad), shards, accept, cancel.
+func trade_do(op: String, value: Variant = null, qty: int = -1) -> String:
+	match op:
+		"ask":
+			EventBus.trade_requested.emit(value)
+		"answer":
+			Net.trade.answer(value)
+		"offer":
+			return Net.trade.party.offer(GameState.inventory.get_item(value), qty)
+		"shards":
+			Net.trade.party.set_shards(value)
+		"accept":
+			Net.trade.party.set_accepted(true)
+		"cancel":
+			Net.trade.party.cancel()
+	return ""
+
+
+## Mensaje crudo al anfitrión, como haría un cliente trucado.
+func trade_raw(kind: String, args: Array) -> bool:
+	Net.trade._to_host(kind, args)
 	return true
 
 

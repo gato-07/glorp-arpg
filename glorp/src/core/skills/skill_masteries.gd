@@ -37,14 +37,14 @@ const MAGE: Dictionary = {
 const WARLOCK: Dictionary = {
 	"warlock_lance": "Cada enemigo atravesado la afila: el siguiente recibe un 20% más de daño, hasta un 60%.",
 	"warlock_pact": "Con menos del 35% de Vida, tu robo de vida y tus curaciones rinden un 50% más.",
-	"warlock_entropy": "Cada enemigo alcanzado resta 0.6s a su espera, hasta 3s.",
+	"warlock_entropy": "Cada enemigo alcanzado resta 0.8s a su espera, hasta 3.2s.",
 	"warlock_harvest": "Cada caído suelta un alma que persigue y daña a otro enemigo cercano.",
 	"warlock_blood_magic": "Si derrotas a un enemigo antes de 4s, recuperas toda la Vida que pagaste.",
 	"warlock_agony": "Lanzarlo sobre un enemigo ya maldito le cobra al instante un tercio del daño pendiente.",
 	"warlock_execute": "Cada ejecución recarga tu Impulso y te da un 20% de velocidad durante 3s.",
 	"warlock_tentacle": "Uno de cada tres azotes barre en círculo y golpea a todos los que alcanza.",
 	"warlock_debt": "Si el marcado muere, el pagaré pasa a otro con la mitad de lo acumulado. Hasta 2 veces.",
-	"warlock_misery": "Cada golpe tuyo alarga 0.5s todos los males del enemigo, hasta 8s restantes.",
+	"warlock_misery": "Cada golpe tuyo alarga 1s todos los males del enemigo, hasta 12s restantes.",
 	"warlock_avatar": "Transformado, tu Impulso desgarra a quienes atraviesas y te cura un 3% de Vida por cada uno.",
 }
 

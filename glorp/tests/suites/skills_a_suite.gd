@@ -346,10 +346,10 @@ func _test_mage_passives() -> void:
 			_cast("mage_nova")
 			cds.append(_player._cooldowns[2])
 		var halves: int = cds.filter(func(v: float) -> bool: return absf(v - cds[0] * 0.5) < 0.05).size()
-		# 22 de maná con un 36% menos son 14.08: el octavo lanzamiento pasa de 100.
+		# 30 de maná con un 36% menos son 19.2: el sexto lanzamiento pasa de 100.
 		_ok(halves == (1 if m else 0), "%s: esperas a la mitad %d" % [_tag("Eco", m), halves])
 		if m:
-			_ok(absf(cds[8] - cds[0] * 0.5) < 0.05, "Eco: la siguiente a los 100 de maná")
+			_ok(absf(cds[6] - cds[0] * 0.5) < 0.05, "Eco: la siguiente a los 100 de maná")
 
 	for c: Array in _pair("mage_orbs"):
 		var m: bool = c[1]
@@ -429,7 +429,7 @@ func _test_warlock_actives() -> void:
 				_dummy(Vector2.from_angle(float(i)) * 50.0)
 			_cast("warlock_entropy")
 			var cut: float = float(_player._durations[2]) - float(_player._cooldowns[2])
-			_ok(absf(cut - (minf(3.0, 0.6 * float(n)) if m else 0.0)) < 0.01, "%s, %d enemigos: espera -%.1fs" % [_tag("Entropía", m), n, cut])
+			_ok(absf(cut - (minf(3.2, 0.8 * float(n)) if m else 0.0)) < 0.01, "%s, %d enemigos: espera -%.1fs" % [_tag("Entropía", m), n, cut])
 
 	for c: Array in _pair("warlock_agony"):
 		var m: bool = c[1]
@@ -443,7 +443,7 @@ func _test_warlock_actives() -> void:
 		var before: float = _lost(e)
 		_cast("warlock_agony")
 		_ok(absf(_lost(e) - before - (due if m else 0.0)) < 0.5, "%s: relanzar cobra %.1f" % [_tag("Estigma", m), _lost(e) - before])
-		_ok(absf(float(e.status.dots["agony"]["time"]) - 6.0) < 0.05, "%s: y se renueva" % _tag("Estigma", m))
+		_ok(absf(float(e.status.dots["agony"]["time"]) - 10.0) < 0.05, "%s: y se renueva" % _tag("Estigma", m))
 
 	for c: Array in _pair("warlock_tentacle"):
 		var m: bool = c[1]
@@ -471,7 +471,7 @@ func _test_warlock_actives() -> void:
 		_ok(marks.size() == (1 if m else 0), "%s: ¿pasa a otro? (%d)" % [_tag("Pagaré", m), marks.size()])
 		if m and marks.size() == 1:
 			_ok(marks[0].target == heir and absf(float(marks[0].inherited) - 500.0) < 1.0, "Pagaré hereda la mitad (%.0f)" % marks[0].inherited)
-			await _secs(4.2)
+			await _secs(6.2)
 			_ok(_lost(heir) >= 500.0 * 0.55, "Pagaré cobra la herencia (%.0f)" % _lost(heir))
 			_ok(_of("debt_mark").is_empty(), "Pagaré: sin otra muerte no sigue saltando")
 	await _reset({"warlock_debt": 3})
@@ -555,12 +555,12 @@ func _test_warlock_passives() -> void:
 		await _reset({"warlock_misery": c[0]})
 		var e: Node2D = _dummy(Vector2(50.0, 0.0))
 		e.status.apply_dot("poison", 0.0, 4.0, PHYS)
-		e.status.apply_dot("burn", 0.0, 7.8, PHYS)
+		e.status.apply_dot("burn", 0.0, 11.6, PHYS)
 		e.take_damage(1.0, PHYS)
-		_ok(absf(float(e.status.dots["poison"]["time"]) - (4.5 if m else 4.0)) < 0.05, "%s: el veneno dura %.1f" % [_tag("Miseria", m), e.status.dots["poison"]["time"]])
-		_ok(float(e.status.dots["burn"]["time"]) <= 8.001, "%s: tope de 8s" % _tag("Miseria", m))
+		_ok(absf(float(e.status.dots["poison"]["time"]) - (5.0 if m else 4.0)) < 0.05, "%s: el veneno dura %.1f" % [_tag("Miseria", m), e.status.dots["poison"]["time"]])
+		_ok(float(e.status.dots["burn"]["time"]) <= 12.001, "%s: tope de 12s" % _tag("Miseria", m))
 		e.take_damage(1.0, PHYS, false, 1)
-		_ok(absf(float(e.status.dots["poison"]["time"]) - (4.5 if m else 4.0)) < 0.05, "%s: lo indirecto no alarga" % _tag("Miseria", m))
+		_ok(absf(float(e.status.dots["poison"]["time"]) - (5.0 if m else 4.0)) < 0.05, "%s: lo indirecto no alarga" % _tag("Miseria", m))
 
 
 # --- Limpieza -------------------------------------------------------------------

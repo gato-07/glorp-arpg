@@ -5,9 +5,9 @@ extends RefCounted
 ## Ejecutar: godot --headless --path . --script res://tests/tools/run_balance_sim.gd -- [partidas]
 
 const BUILDS: Dictionary = {
-	"fuerza": {"attrs": {"strength": 3, "vitality": 2}, "tree": "orc"},
-	"ninja": {"attrs": {"dexterity": 2, "strength": 1, "vitality": 2}, "tree": "ninja"},
-	"oscuro": {"attrs": {"dark_magic": 3, "vitality": 2}, "tree": "warlock"},
+	"fuerza": {"attrs": {"strength": 2, "vitality": 1}, "tree": "orc"},
+	"ninja": {"attrs": {"dexterity": 1, "strength": 1, "vitality": 1}, "tree": "ninja"},
+	"oscuro": {"attrs": {"dark_magic": 2, "vitality": 1}, "tree": "warlock"},
 }
 # Mapas anteriores a la ampliación: si el generador aún devuelve ese tamaño se escala el contenido.
 const PACK_SCALE: float = 2.4
@@ -41,6 +41,7 @@ class Hero:
 	var eq := Equipment.new()
 	var stats: ComputedStats = null
 	var dps: float = 0.0
+	var blow: float = 0.0 # daño de un golpe de arma, sin críticos
 	var ehp: float = 0.0
 	var points: Dictionary = {}
 
@@ -49,16 +50,28 @@ class Hero:
 
 	func refresh() -> void:
 		stats = StatCalculator.compute(level, attrs, null, eq.get_total_stat_bonuses(), eq.get_weapon_summary())
+		var gun: Dictionary = {}
+		var main: ItemInstance = eq.slots[GameEnums.EquipSlot.MAIN_HAND]
+		if main != null:
+			gun = ProjectileTuning.FIREARMS.get(main.base_data.firearm, {})
+		var hit: float = (stats.min_damage + stats.max_damage) * 0.5
+		# De una perdigonada aciertan unos tres cuartos.
+		var pellets: float = float(gun.get("count", 1))
+		hit *= float(gun.get("damage", 1.0)) * (pellets * 0.75 if pellets > 1.0 else 1.0)
 		var crit: float = 1.0 + stats.crit_chance * (stats.crit_multiplier - 1.0)
-		var cd: float = maxf(0.14, 0.34 * (1.0 - stats.cooldown_reduction) / maxf(0.5, stats.attack_speed))
-		var hit: float = (stats.min_damage + stats.max_damage) * 0.5 + stats.white_damage * 0.22 + stats.dark_damage * 0.35 + stats.tech_damage * 0.30
-		# Una habilidad típica cada 1,2 s: escuela dominante + parte física.
-		var skill: float = maxf(stats.white_damage, maxf(stats.dark_damage, stats.tech_damage)) * 1.2 + stats.physical_damage * 0.6
-		dps = (hit / cd + skill / (1.2 * (1.0 - stats.cooldown_reduction))) * crit
+		var gun_crit: float = 1.0 + minf(1.0, stats.crit_chance + float(gun.get("crit", 0.0))) * (stats.crit_multiplier - 1.0)
+		# Una habilidad típica: escuela dominante + parte física, con la espera de SkillTuning.
+		var skill: float = (maxf(stats.white_damage, maxf(stats.dark_damage, stats.tech_damage)) * 1.2 + stats.physical_damage * 0.6) * 1.85
+		blow = hit
+		dps = hit * stats.attack_speed * gun_crit + skill / (1.95 * (1.0 - stats.cooldown_reduction)) * crit
 		var taken: float = 0.0
 		for t: int in range(4):
 			taken += StatCalculator.calculate_incoming_damage(100.0, t, stats) / 400.0
 		ehp = stats.max_hp / taken
+
+	## Nivel con decimales: lo que falta para el siguiente también es avance.
+	func progress(gs: Node) -> float:
+		return float(level) + float(xp) / float(gs.call("_xp_threshold_for_level", level))
 
 	func gain(amount: int, gs: Node) -> void:
 		xp += amount
@@ -71,7 +84,7 @@ class Hero:
 			refresh()
 
 	func try_item(it: ItemInstance) -> bool:
-		if it == null or not it.is_equippable():
+		if it == null or not it.is_equippable() or it.level_block(level) != "":
 			return false
 		var best: float = power() * 1.0001
 		var best_slot: int = -1
@@ -205,7 +218,7 @@ func play(build_id: String, rng: RandomNumberGenerator, uniques: String = "norma
 	for id: String in zones():
 		tier += 1
 		gs.call("discover_zone", id)
-		var row: Dictionary = {"zone": id, "lvl_in": h.level, "uniques": 0, "rares": 0, "gear": 0, "potions": 0, "shards": 0, "pulls": 0, "upgrades": 0, "early_jump": 0.0}
+		var row: Dictionary = {"zone": id, "lvl_in": h.progress(gs), "uniques": 0, "rares": 0, "gear": 0, "potions": 0, "shards": 0, "pulls": 0, "upgrades": 0, "early_jump": 0.0}
 		var zl: int = zone_level(id, h.level)
 		row["zone_level"] = zl
 		_measure(row, "in", h, zl, tier)
@@ -239,7 +252,7 @@ func play(build_id: String, rng: RandomNumberGenerator, uniques: String = "norma
 		_loot_in(h, "boss", maxi(zone_level(id, h.level), h.level + 1), tier, rng, row, uniques)
 		if thoroughness >= 1.0:
 			_spend(h, rng, row, uniques)
-		row["lvl_out"] = h.level
+		row["lvl_out"] = h.progress(gs)
 		found += row["uniques"]
 		row["ever"] = 100.0 if found > 0 else 0.0
 		out.append(row)
@@ -250,6 +263,7 @@ func _measure(row: Dictionary, key: String, h: Hero, zl: int, tier: int) -> void
 	row[key + "_dps"] = h.dps
 	row[key + "_ehp"] = h.ehp
 	row[key + "_ttk"] = (35.0 + 13.0 * zl) * _mult("hp_mult", [tier, false]) / h.dps
+	row[key + "_blows"] = (35.0 + 13.0 * zl) * _mult("hp_mult", [tier, false]) / h.blow
 	row[key + "_hits"] = h.ehp / (8.0 + 3.2 * zl) / _mult("damage_mult", [tier])
 
 
@@ -259,7 +273,7 @@ func _loot_in(h: Hero, kind: String, lvl: int, tier: int, rng: RandomNumberGener
 		var args: Array = [lvl, GameEnums.ItemRarity.UNIQUE, rng, h.points]
 		drops.append(_loot.callv("generate_item", args if legacy else args + [tier]))
 	else:
-		drops = LootGenerator.roll_enemy_drops(kind, lvl, rng, h.points, tier)
+		drops = LootGenerator.roll_enemy_drops(kind, LootGenerator.drop_level(lvl, h.level, kind), rng, h.points, tier)
 	var had: bool = false
 	for it: ItemInstance in drops:
 		if it.base_data.id == "glorp_shard":
@@ -320,8 +334,8 @@ func average(n: int, uniques: String = "normal", seed_value: int = 1) -> Array[D
 
 static func print_table(title: String, rows: Array[Dictionary]) -> void:
 	print("\n## ", title)
-	print("zona             nivel  zona | DPS   VidaEf | TTK normal (entrar/medio)  golpes (entrar/medio) | TTK jefe  golpes | únicos raros equipo pociones esquirlas tiradas mejoras | % con algún único")
+	print("zona             nivel  zona | DPS   VidaEf | TTK normal (entrar/medio)  aguanta (entrar/medio) | golpes por bicho (entrar/medio) | TTK jefe  aguanta | únicos raros equipo pociones esquirlas tiradas mejoras | % con algún único")
 	for r: Dictionary in rows:
-		print("%-16s %4.1f>%4.1f %4.1f | %5.0f %5.0f | %5.2f / %4.2f s  %5.1f / %5.1f | %5.1f s  %5.1f | %5.2f %5.1f %5.1f %5.1f %5.0f %4.1f %4.1f | %3.0f %%" % [
-			r["zone"], r["lvl_in"], r["lvl_out"], r["zone_level"], r["mid_dps"], r["mid_ehp"], r["in_ttk"], r["mid_ttk"], r["in_hits"], r["mid_hits"],
+		print("%-16s %4.1f>%4.1f %4.1f | %5.0f %5.0f | %5.2f / %4.2f s  %5.1f / %5.1f | %4.1f / %4.1f | %5.1f s  %5.1f | %5.2f %5.1f %5.1f %5.1f %5.0f %4.1f %4.1f | %3.0f %%" % [
+			r["zone"], r["lvl_in"], r["lvl_out"], r["zone_level"], r["mid_dps"], r["mid_ehp"], r["in_ttk"], r["mid_ttk"], r["in_hits"], r["mid_hits"], r["in_blows"], r["mid_blows"],
 			r["boss_ttk"], r["boss_hits"], r["uniques"], r["rares"], r["gear"], r["potions"], r["shards"], r["pulls"], r["upgrades"], r["ever"]])

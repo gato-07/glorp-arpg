@@ -21,40 +21,49 @@ const NOVA: int = GameEnums.WeaponAttackStyle.NOVA_SLAM
 
 # id, nombre, descripción, manos, daño mín, daño máx, velocidad, armadura, tipo, estilo, árbol, bonos
 const WEAPONS: Array = [
-	["ashen_spear_2h", "Lanza del Vigía", "Fresno viejo y punta nueva. Mantiene los problemas a distancia.", TWO, 16.0, 26.0, 0.98, 0.0, PHYS, THRUST, "",
+	["ashen_spear_2h", "Lanza del Vigía", "Fresno viejo y punta nueva. Mantiene los problemas a distancia.", TWO, 43.0, 70.0, 0.98, 0.0, PHYS, THRUST, "",
 		{"strength": 2, "dexterity": 2, "flat_physical_damage": 5.0, "crit_chance_bonus": 0.03}],
-	["harpoon_2h", "Arpón Abisal", "Pescaba leviatanes. Alguno aún tira de la cuerda.", TWO, 18.0, 28.0, 0.86, 0.0, DARK, THRUST, "warlock",
+	["harpoon_2h", "Arpón Abisal", "Pescaba leviatanes. Alguno aún tira de la cuerda.", TWO, 49.0, 76.0, 0.86, 0.0, DARK, THRUST, "warlock",
 		{"dark_magic": 4, "strength": 2, "flat_dark_damage": 6.0, "life_leech_bonus": 0.03}],
-	["umbrella_1h", "Paraguas de Duelo", "Elegancia, lluvia y puñaladas.", ONE, 8.0, 13.0, 1.36, 6.0, PHYS, THRUST, "",
+	["umbrella_1h", "Paraguas de Duelo", "Elegancia, lluvia y puñaladas.", ONE, 22.0, 35.0, 1.36, 6.0, PHYS, THRUST, "",
 		{"dexterity": 3, "res_physical": 0.04, "crit_chance_bonus": 0.03}],
-	["bone_whip_1h", "Látigo de Vértebras", "Cada hueso recuerda a su dueño y se lo reprocha.", ONE, 8.0, 15.0, 1.28, 0.0, DARK, SWING, "warlock",
+	["bone_whip_1h", "Látigo de Vértebras", "Cada hueso recuerda a su dueño y se lo reprocha.", ONE, 22.0, 40.0, 1.28, 0.0, DARK, SWING, "warlock",
 		{"dark_magic": 3, "dexterity": 1, "flat_dark_damage": 4.0, "life_leech_bonus": 0.02}],
-	["cleaver_1h", "Tajadera de Carnicero", "No es un arma. Tampoco es ya una herramienta.", ONE, 10.0, 17.0, 1.05, 0.0, PHYS, SWING, "orc",
+	["cleaver_1h", "Tajadera de Carnicero", "No es un arma. Tampoco es ya una herramienta.", ONE, 27.0, 46.0, 1.05, 0.0, PHYS, SWING, "orc",
 		{"strength": 3, "flat_physical_damage": 4.0, "life_leech_bonus": 0.02}],
-	["chain_saw_2h", "Motosierra Litúrgica", "Bendecida por un ingeniero sin licencia.", TWO, 15.0, 25.0, 1.16, 0.0, TECH, SWING, "engineer",
+	["chain_saw_2h", "Motosierra Litúrgica", "Bendecida por un ingeniero sin licencia.", TWO, 40.0, 68.0, 1.16, 0.0, TECH, SWING, "engineer",
 		{"bizarre_tech": 4, "strength": 2, "flat_tech_damage": 5.0, "attack_speed_bonus": 0.06}],
-	["claws_1h", "Garras de Medianoche", "Cuatro respuestas para cada pregunta.", ONE, 6.0, 10.0, 1.62, 0.0, PHYS, SWING, "ninja",
+	["claws_1h", "Garras de Medianoche", "Cuatro respuestas para cada pregunta.", ONE, 16.0, 27.0, 1.62, 0.0, PHYS, SWING, "ninja",
 		{"dexterity": 4, "crit_chance_bonus": 0.05, "attack_speed_bonus": 0.05}],
-	["tuna_1h", "Atún Contundente", "Sigue fresco. Nadie pregunta cómo.", ONE, 9.0, 16.0, 1.12, 0.0, PHYS, SWING, "",
+	["tuna_1h", "Atún Contundente", "Sigue fresco. Nadie pregunta cómo.", ONE, 24.0, 43.0, 1.12, 0.0, PHYS, SWING, "",
 		{"vitality": 3, "strength": 1, "flat_hp": 24.0}, 0.45],
-	["storm_crossbow_2h", "Ballesta de Tormenta", "Sus virotes salen cargados y llegan enfadados.", TWO, 15.0, 25.0, 1.02, 0.0, TECH, PROJ, "engineer",
+	["storm_crossbow_2h", "Ballesta de Tormenta", "Sus virotes salen cargados y llegan enfadados.", TWO, 40.0, 68.0, 1.02, 0.0, TECH, PROJ, "engineer",
 		{"bizarre_tech": 4, "dexterity": 2, "flat_tech_damage": 6.0, "tech_proc_bonus": 0.07}],
-	["kunai_set_1h", "Kunais Gemelos", "Uno para el blanco y otro para quien mira.", ONE, 7.0, 11.0, 1.55, 0.0, PHYS, PROJ, "ninja",
+	["kunai_set_1h", "Kunais Gemelos", "Uno para el blanco y otro para quien mira.", ONE, 19.0, 30.0, 1.55, 0.0, PHYS, PROJ, "ninja",
 		{"dexterity": 3, "dark_magic": 1, "flat_physical_damage": 3.0, "crit_chance_bonus": 0.04}],
-	["grimoire_1h", "Grimorio Susurrante", "Se lee solo, y siempre por la página equivocada.", ONE, 8.0, 14.0, 1.18, 0.0, DARK, PROJ, "warlock",
+	["grimoire_1h", "Grimorio Susurrante", "Se lee solo, y siempre por la página equivocada.", ONE, 22.0, 38.0, 1.18, 0.0, DARK, PROJ, "warlock",
 		{"dark_magic": 3, "intelligence": 3, "flat_mana": 16.0, "flat_dark_damage": 4.0}],
-	["sun_scepter_1h", "Cetro del Alba", "Amanece cada vez que lo levantas.", ONE, 9.0, 14.0, 1.20, 0.0, WHITE, PROJ, "cleric",
+	["sun_scepter_1h", "Cetro del Alba", "Amanece cada vez que lo levantas.", ONE, 24.0, 38.0, 1.20, 0.0, WHITE, PROJ, "cleric",
 		{"white_magic": 3, "vitality": 1, "flat_white_damage": 5.0, "res_dark": 0.05}],
-	["tuning_fork_2h", "Diapasón Resonante", "Afina el aire hasta que se rompe.", TWO, 17.0, 27.0, 0.86, 0.0, WHITE, BURST, "mage",
+	["tuning_fork_2h", "Diapasón Resonante", "Afina el aire hasta que se rompe.", TWO, 46.0, 73.0, 0.86, 0.0, WHITE, BURST, "mage",
 		{"intelligence": 4, "white_magic": 3, "flat_white_damage": 6.0, "cooldown_reduction_bonus": 0.04}],
-	["star_orb_1h", "Orbe de Nova", "Una estrella pequeña con muy mal carácter.", ONE, 7.0, 12.0, 1.14, 0.0, WHITE, BEAM, "mage",
+	["star_orb_1h", "Orbe de Nova", "Una estrella pequeña con muy mal carácter.", ONE, 19.0, 32.0, 1.14, 0.0, WHITE, BEAM, "mage",
 		{"intelligence": 3, "white_magic": 2, "flat_white_damage": 5.0, "flat_mana": 14.0}],
-	["frost_sickle_1h", "Hoz de Escarcha", "Corta, vuelve y deja la mano helada.", ONE, 9.0, 15.0, 1.18, 0.0, WHITE, BOOM, "mage",
+	["frost_sickle_1h", "Hoz de Escarcha", "Corta, vuelve y deja la mano helada.", ONE, 24.0, 40.0, 1.18, 0.0, WHITE, BOOM, "mage",
 		{"white_magic": 3, "dexterity": 2, "flat_white_damage": 4.0, "res_white": 0.04}],
-	["judgment_hammer_2h", "Mazo del Juicio", "La sentencia siempre es la misma.", TWO, 20.0, 31.0, 0.80, 0.0, WHITE, NOVA, "cleric",
+	["judgment_hammer_2h", "Mazo del Juicio", "La sentencia siempre es la misma.", TWO, 54.0, 84.0, 0.80, 0.0, WHITE, NOVA, "cleric",
 		{"white_magic": 4, "strength": 3, "flat_white_damage": 6.0, "flat_armor": 8.0}],
-	["anchor_2h", "Ancla del Naufragio", "Hundió un barco. Lo volvería a hacer.", TWO, 24.0, 38.0, 0.68, 0.0, PHYS, NOVA, "orc",
+	["anchor_2h", "Ancla del Naufragio", "Hundió un barco. Lo volvería a hacer.", TWO, 65.0, 103.0, 0.68, 0.0, PHYS, NOVA, "orc",
 		{"strength": 5, "vitality": 2, "flat_physical_damage": 7.0, "move_speed_bonus": -4.0}],
+	# Armas de fuego: el tipo va en FIREARMS
+	["flint_pistol_1h", "Pistola de Chispa", "Hace falta pedirle permiso dos veces. A la tercera dispara.", ONE, 25.0, 40.0, 1.16, 0.0, PHYS, PROJ, "",
+		{"dexterity": 3, "flat_physical_damage": 4.0, "crit_chance_bonus": 0.04}],
+	["coil_revolver_1h", "Revólver de Seis Bobinas", "Seis avisos previos. Caducan muy deprisa.", ONE, 19.0, 32.0, 1.42, 0.0, TECH, PROJ, "engineer",
+		{"bizarre_tech": 3, "dexterity": 1, "flat_tech_damage": 4.0, "tech_proc_bonus": 0.04}],
+	["mourning_pistol_1h", "Pistola de Luto", "Da el pésame antes, durante y después.", ONE, 24.0, 41.0, 1.10, 0.0, DARK, PROJ, "warlock",
+		{"dark_magic": 3, "flat_dark_damage": 5.0, "crit_chance_bonus": 0.03, "life_leech_bonus": 0.02}],
+	["notary_rifle_2h", "Rifle del Notario", "Da fe de todo lo que alcanza. Nadie recurre.", TWO, 58.0, 90.0, 0.80, 0.0, PHYS, PROJ, "ninja",
+		{"dexterity": 4, "strength": 1, "flat_physical_damage": 7.0, "crit_chance_bonus": 0.07}],
 	# Mano secundaria
 	["tower_shield", "Pavés de Vanguardia", "Más puerta que escudo.", OFF, 0.0, 0.0, 1.0, 28.0, PHYS, SWING, "",
 		{"vitality": 3, "res_physical": 0.05, "move_speed_bonus": -5.0}],
@@ -66,6 +75,13 @@ const WEAPONS: Array = [
 		{"intelligence": 4, "flat_mana": 26.0, "cooldown_reduction_bonus": 0.05}],
 	["silent_scabbard", "Vaina del Silencio", "Guarda un filo que nadie ha visto.", OFF, 0.0, 0.0, 1.0, 5.0, DARK, SWING, "ninja",
 		{"dexterity": 3, "attack_speed_bonus": 0.10, "crit_chance_bonus": 0.03}],
+	# Exclusivos del Mercado bizarro (fuera del botín normal)
+	["stapler_1h", "Grapadora Ceremonial", "Une expedientes, armaduras y vértebras con el mismo rigor administrativo.", ONE, 21.0, 35.0, 1.30, 0.0, TECH, PROJ, "engineer",
+		{"bizarre_tech": 3, "dexterity": 2, "flat_tech_damage": 5.0, "tech_proc_bonus": 0.06}, 0.0],
+	["mop_staff_2h", "Fregona del Conserje Eterno", "Absorbe glorp, sangre y maldiciones. Escurrirla requiere permiso oficial.", TWO, 52.0, 82.0, 0.84, 0.0, DARK, NOVA, "warlock",
+		{"dark_magic": 4, "vitality": 2, "flat_dark_damage": 6.0, "life_leech_bonus": 0.03}, 0.0],
+	["remote_offhand", "Cetro de Cuarenta Botones", "Antes mandaba sobre una caja con gente dentro. Hoy manda sobre el aire.", OFF, 0.0, 0.0, 1.0, 6.0, TECH, SWING, "mage",
+		{"intelligence": 3, "bizarre_tech": 2, "cooldown_reduction_bonus": 0.05, "flat_mana": 20.0}, 0.0],
 ]
 
 # id, nombre, descripción, ranura, armadura, árbol, bonos[, peso]
@@ -174,6 +190,15 @@ const GEAR: Array = [
 		{"white_magic": 2, "flat_hp": 14.0, "res_dark": 0.05}],
 	["cable_poncho", "Poncho de Cables", "Abriga y da calambre.", GameEnums.EquipSlot.CLOAK, 7.0, "engineer",
 		{"bizarre_tech": 2, "tech_proc_bonus": 0.04, "res_tech": 0.05}],
+	# Exclusivos del Mercado bizarro (fuera del botín normal)
+	["traffic_cone_helm", "Yelmo Cónico de Obra", "Naranja reflectante del siglo pasado. Los enemigos respetan el perímetro.", GameEnums.EquipSlot.HEAD, 14.0, "",
+		{"vitality": 3, "flat_armor": 10.0, "res_physical": 0.05}, 0.0],
+	["bubble_wrap_vest", "Coraza de Burbujas Selladas", "Cada golpe estalla una cápsula de aire antiguo. Relaja incluso cayendo.", GameEnums.EquipSlot.CHEST, 18.0, "cleric",
+		{"vitality": 2, "white_magic": 2, "flat_hp": 22.0, "res_white": 0.05}, 0.0],
+	["barcode_ring", "Sortija de Código de Barras", "Descuento permanente en la realidad. Aún pita al cruzar puertas sagradas.", GameEnums.EquipSlot.RING_1, 0.0, "ninja",
+		{"dexterity": 2, "crit_chance_bonus": 0.04, "move_speed_bonus": 6.0}, 0.0],
+	["rubber_duck_relic", "Pato de Baño Oracular", "Le cuentas tu problema y encuentras la solución antes de que responda.", GameEnums.EquipSlot.RELIC, 0.0, "",
+		{"intelligence": 2, "white_magic": 2, "dark_magic": 2, "cooldown_reduction_bonus": 0.04}, 0.0],
 ]
 
 # base, árbol, nombre, texto, bonos
@@ -244,9 +269,43 @@ const CONSUMABLES: Array = [
 		{"id": "food", "duration": 90.0, "bonuses": {"attack_speed_bonus": 0.08, "move_speed_bonus": 12.0, "cooldown_reduction_bonus": 0.05}}],
 	["spicy_jerky", "Muslo Infernal", "Pica al masticar, al tragar y al recordarlo.", "buff", 30.0, 0.0, 10, 1.0, 10,
 		{"id": "food", "duration": 90.0, "bonuses": {"strength": 3, "flat_physical_damage": 5.0}}],
+	# Exclusivos del Mercado bizarro (fuera del botín normal)
+	["bizarre_warranty_scroll", "Póliza de Garantía Extendida", "Cubre daños por monstruo y rayo durante 45 s: escudo del 55 % y blindaje.", "bizarre_warranty", 50.0, 40.0, 5, 0.0, 45,
+		{"id": "warranty", "duration": 45.0, "ratio": 0.55, "bonuses": {"flat_armor": 55.0, "res_physical": 0.12, "res_white": 0.12, "res_dark": 0.12, "res_tech": 0.12}}],
+	["bizarre_glorp_cola", "Refresco de Glorp 2711", "Lata presurizada de antes de las guerras. Sabe a limón, cobre y prisa ilegal.", "buff", 40.0, 40.0, 5, 0.0, 38,
+		{"id": "glorp_cola", "duration": 60.0, "bonuses": {"attack_speed_bonus": 0.24, "move_speed_bonus": 28.0, "crit_chance_bonus": 0.10, "cooldown_reduction_bonus": 0.10}}],
+	["bizarre_tax_bomb", "Sobre de Inspección Fiscal", "Al abrirse liquida intereses de demora en cinco metros a la redonda.", "bomb", 0.0, 0.0, 10, 0.0, 30,
+		{"damage": 75.0, "per_level": 14.0, "radius": 68.0, "damage_type": DARK, "status": "slow", "color": Color("#B46BFF"), "sfx": "explosion"}],
+]
+
+## Objetos que solo salen en el Mercado bizarro (excluidos del botín normal en ItemDatabase).
+const BIZARRE_EXCLUSIVES: Array[String] = [
+	"stapler_1h", "mop_staff_2h", "remote_offhand", "traffic_cone_helm",
+	"bubble_wrap_vest", "barcode_ring", "rubber_duck_relic",
+	"bizarre_warranty_scroll", "bizarre_glorp_cola", "bizarre_tax_bomb",
+]
+
+# Objetos de encargo de Juan: id, nombre, descripción (quest = true, MATERIAL, pila de 1)
+const QUEST_ITEMS: Array = [
+	["quest_sandwich", "Sándwich de Jamón y Queso", "Pan de molde, jamón cocido y queso en lonchas. La Matriarca lo guardaba intacto en un táper."],
+	["quest_umbrella", "Paraguas Plegable", "Negro, liso y con la funda a juego. Sobrevivió a la lluvia ácida; no al viento."],
+	["quest_bulb", "Bombilla de Luz Cálida", "Casquillo normal, cuarenta vatios. El Coloso la tenía encima de la caldera por si acaso."],
+	["quest_tupper", "Táper con Tapa", "Cierran las cuatro pestañas a la primera. Un hallazgo de incalculable valor doméstico."],
+	["quest_keys", "Llaves de Casa", "Tres llaves y un llavero de plástico sin publicidad. Ni un solo glifo arcano."],
+	["quest_charger", "Cargador Funcional", "Carga sin tener que doblar el cable hacia la izquierda. La Anguila lo acaparaba."],
+	["quest_bill", "Recibo de la Luz", "Tarifa plana, lectura estimada y fecha de vencimiento del siglo pasado. Está pagado."],
+	["quest_battery", "Pila de Botón", "De tres voltios, en su blíster sin abrir. El Relojero tenía un cajón lleno."],
+	["quest_remote", "Mando Universal", "Botones de goma gastados y cinta aislante atrás. Nadie sabe qué enciende."],
+	["quest_mug", "Taza de Café Normal", "Cerámica blanca, asa cómoda y una marca de cucharilla. El Arconte la usaba de reliquia."],
 ]
 
 # El arte del proyectil depende de la palabra clave en icon_id (ver Player._pick_weapon_projectile_sprite).
+const FIREARMS: Dictionary = {
+	"flint_pistol_1h": "pistol", "coil_revolver_1h": "pistol", "mourning_pistol_1h": "pistol", "notary_rifle_2h": "rifle",
+}
+## Lo que lanza un arma sin pólvora cuando no es un orbe de magia (ItemData.ammo).
+const AMMO: Dictionary = {"storm_crossbow_2h": "bolt", "kunai_set_1h": "kunai"}
+
 const ICON_OVERRIDE: Dictionary = {"kunai_set_1h": "kunai_shuriken", "sun_scepter_1h": "sun_scepter_holy"}
 
 
@@ -264,6 +323,8 @@ static func build() -> Array[ItemData]:
 		d.attack_style = r[9]
 		d.affinity_tree = r[10]
 		d.base_bonuses = StatBlock.from_dict(r[11])
+		d.firearm = str(FIREARMS.get(d.id, ""))
+		d.ammo = str(AMMO.get(d.id, ""))
 		d.drop_weight = r[12] if r.size() > 12 else 1.0
 		out.append(d)
 	for r: Array in GEAR:
@@ -288,6 +349,16 @@ static func build() -> Array[ItemData]:
 		if d.use_params.has("bonuses"):
 			d.use_params["bonuses"] = StatBlock.from_dict(d.use_params["bonuses"])
 		out.append(d)
+	for r: Array in QUEST_ITEMS:
+		var d: ItemData = _base(r[0], r[1], r[2], GameEnums.ItemCategory.MATERIAL)
+		d.quest = true
+		d.max_stack = 1
+		d.drop_weight = 0.0
+		out.append(d)
+	for d: ItemData in out:
+		if BIZARRE_EXCLUSIVES.has(d.id):
+			d.set_meta("bizarre_exclusive", true)
+			d.drop_weight = 0.0
 	return out
 
 

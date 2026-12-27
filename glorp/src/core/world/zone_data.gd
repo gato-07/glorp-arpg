@@ -30,9 +30,12 @@ var codex_tile: Vector2i = Vector2i(-1, -1)
 var room_tile: Vector2i = Vector2i(-1, -1)
 var cook_tile: Vector2i = Vector2i(-1, -1)
 var table_tile: Vector2i = Vector2i(-1, -1)
+var juan_tile: Vector2i = Vector2i(-1, -1)
 var portals: Array[Dictionary] = []
 var enemy_packs: Array[Dictionary] = []
 var chests: Array[Vector2i] = []
+## Lugares de interés (ver PoiCatalog): {"kind": String, "tile": Vector2i, "variant": String}
+var pois: Array[Dictionary] = []
 var props: Array[Dictionary] = []
 var boss_spawn: Vector2i = Vector2i(-1, -1)
 var boss_type: String = ""

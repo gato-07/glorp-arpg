@@ -22,6 +22,13 @@ signal room_requested()
 signal meal_requested()
 signal codex_entry_unlocked(entry_id: String)
 signal merchant_stock_changed()
+signal expedition_started(number: int)
+## Cambió algún encargo de Juan
+signal quests_changed()
+## Botón o tecla del portal de vuelta al Bastión
+signal town_portal_requested()
+## Pedir comercio al compañero con ese número en la sala
+signal trade_requested(peer_id: int)
 signal boss_spawned(boss_name: String, subtitle: String, hp: float, max_hp: float)
 signal boss_hp_changed(hp: float, max_hp: float)
 signal boss_defeated(boss_name: String)
@@ -62,6 +69,8 @@ func _setup_input_map() -> void:
 	_ensure_key_action("belt_2", [KEY_2])
 	_ensure_key_action("belt_3", [KEY_3])
 	_ensure_key_action("belt_4", [KEY_4])
+	_ensure_key_action("town_portal", [KEY_B])
+	_ensure_key_action("toggle_quests", [KEY_L])
 	_ensure_key_action("toggle_mute", [KEY_M])
 	_ensure_key_action("pause", [KEY_ESCAPE])
 

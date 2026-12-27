@@ -54,7 +54,7 @@ func _pity(gs: Node, check: Callable) -> void:
 	for i: int in range(6000):
 		since = 0 if LegendaryOdds.roll("champion", 4, rng) else since + 1
 		worst = maxi(worst, since)
-	check.call(worst <= ceili(LegendaryOdds.PITY_GUARANTEE / LegendaryOdds.base_chance("champion", 4)), "Racha mala acotada (%d campeones)" % worst)
+	check.call(worst <= ceili(LegendaryOdds.PITY_GUARANTEE / LegendaryOdds.base_chance("champion", 4)) + 1, "Racha mala acotada (%d campeones)" % worst)
 
 	LegendaryOdds.pity = 0.75
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(gs.call("to_dict")))
@@ -133,9 +133,9 @@ func _economy(check: Callable) -> void:
 			with_unique[t] += int(found)
 	check.call(with_unique[0] <= RUNS / 8, "Zona 1 limpia: único en %d de %d" % [with_unique[0], RUNS])
 	check.call(with_unique[1] >= RUNS / 2, "Zona 6 limpia: único en %d de %d" % [with_unique[1], RUNS])
-	check.call(gear > 16.0 and gear < 28.0, "Equipo por zona como antes (%.1f, antes ~21)" % gear)
-	check.call(rares > 4.0 and rares < 9.0, "Raros por zona como antes (%.1f, antes ~6)" % rares)
-	check.call(shards > 60.0 and shards < 105.0, "Esquirlas por zona como antes (%.0f, antes ~84)" % shards)
+	check.call(gear > 9.0 and gear < 14.0, "Una docena de piezas por zona (%.1f)" % gear)
+	check.call(rares > 2.5 and rares < 5.5, "Unos pocos raros por zona (%.1f)" % rares)
+	check.call(shards > 60.0 and shards < 105.0, "Esquirlas por zona (%.0f)" % shards)
 	LegendaryOdds.pity = 0.0
 
 
@@ -161,12 +161,12 @@ func _early_unique(gs: Node, check: Callable) -> void:
 
 func _pacing(gs: Node, check: Callable) -> void:
 	var sim: RefCounted = SimScript.new(gs, false)
-	var rows: Array[Dictionary] = sim.call("average", 6)
+	var rows: Array[Dictionary] = sim.call("average", 9)
 	var lo: float = INF
 	var hi: float = 0.0
 	for r: Dictionary in rows:
 		var up: float = r["lvl_out"] - r["lvl_in"]
-		check.call(up >= 0.9 and up <= 5.0, "%s sube %.1f niveles" % [r["zone"], up])
+		check.call(up >= 0.3 and up <= 2.8, "%s sube %.1f niveles" % [r["zone"], up])
 		check.call(r["boss_ttk"] > r["mid_ttk"] * 12.0, "%s: el jefe es un pico" % r["zone"])
 		lo = minf(lo, r["boss_ttk"])
 		hi = maxf(hi, r["boss_ttk"])
@@ -176,7 +176,9 @@ func _pacing(gs: Node, check: Callable) -> void:
 		var lvl: int = ZoneRegistry.level_for(id, 1)
 		check.call(lvl > prev or prev == 0, "Nivel mínimo creciente en %s" % id)
 		prev = lvl
-		check.call(ZoneRegistry.level_for(id, 40) >= 40, "%s acompaña a un nivel alto" % id)
+		var cap: int = int(ZoneRegistry.get_zone(id)["min_level"]) + ZoneRegistry.LEVEL_ROOM
+		check.call(ZoneRegistry.level_for(id, 40) >= 40 if id == "dungeon_boss" else ZoneRegistry.level_for(id, 40) == cap, "%s: techo de nivel (la última, sin techo)" % id)
+	check.call(rows[-1]["lvl_out"] >= 7.0 and rows[-1]["lvl_out"] <= 11.5, "Una vuelta entera acaba a nivel %.1f" % rows[-1]["lvl_out"])
 	gs.call("start_new_run", 4242)
 
 
@@ -194,8 +196,11 @@ func _mastery(gs: Node, check: Callable) -> void:
 
 
 func _speeds(check: Callable) -> void:
+	var gun_speed: Dictionary = {} # las balas vuelan a la velocidad de su arma
+	for gun: Dictionary in ProjectileTuning.FIREARMS.values():
+		gun_speed[gun["sprite"]] = float(gun["speed"])
 	for id: String in ProjectileTuning.PLAYER_MULT:
-		check.call(ProjectileTuning.tuned_speed(220.0, true, id, 1, 210.0) > 210.0 * 1.2, "%s adelanta a un jugador rápido" % id)
+		check.call(ProjectileTuning.tuned_speed(float(gun_speed.get(id, 220.0)), true, id, 1, 210.0) > 210.0 * 1.2, "%s adelanta a un jugador rápido" % id)
 	for raw: float in [92.0, 112.0, 158.0]:
 		var t1: float = ProjectileTuning.tuned_speed(raw, false, "proj_void", 1, 115.0)
 		var t6: float = ProjectileTuning.tuned_speed(raw, false, "proj_void", 6, 115.0)

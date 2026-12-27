@@ -58,6 +58,8 @@ const IDS: Array[String] = [
 	"voice_trainer2",
 	"voice_cook",
 	"voice_cook2",
+	"voice_juan",
+	"voice_juan2",
 	"cook_sizzle",
 	"meal_bite",
 	"dialog_pop",
@@ -72,6 +74,8 @@ const IDS: Array[String] = [
 	"boss_tick",
 	"boss_gear",
 	"mastery",
+	"gunshot",
+	"cannon",
 ]
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -85,9 +89,17 @@ func build(sfx_id: String) -> AudioStreamWAV:
 func _samples_for(sfx_id: String) -> PackedFloat32Array:
 	match sfx_id:
 		"swing":
-			return _make_sweep(0.11, 420.0, 140.0, 0.35, 0.38, "noise_mix")
+			return _layer([
+				[_boom(0.15, 165.0, 52.0, 0.68), 0.0, 0.72],
+				[_make_sweep(0.14, 390.0, 115.0, 0.48, 0.32, "noise_mix"), 0.0, 0.78],
+				[_noise(0.13, 0.55, 3400.0, 420.0, 1.9), 0.01, 0.62],
+			])
 		"thrust":
-			return _make_sweep(0.10, 680.0, 210.0, 0.38, 0.28, "triangle")
+			return _layer([
+				[_boom(0.12, 195.0, 66.0, 0.62), 0.0, 0.68],
+				[_make_sweep(0.11, 640.0, 175.0, 0.52, 0.22, "triangle"), 0.0, 0.78],
+				[_noise(0.08, 0.48, 4600.0, 760.0, 2.1), 0.0, 0.55],
+			])
 		"shoot":
 			return _make_sweep(0.11, 560.0, 180.0, 0.32, 0.14, "square")
 		"shotgun":
@@ -97,7 +109,11 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 		"boomerang":
 			return _make_whoosh(0.22, 240.0, 480.0, 0.28)
 		"slam":
-			return _make_impact(0.26, 150.0, 38.0, 0.55)
+			return _layer([
+				[_boom(0.34, 128.0, 28.0, 0.95), 0.0, 0.95],
+				[_noise(0.24, 0.72, 2400.0, 160.0, 1.7), 0.0, 0.78],
+				[_noise(0.18, 0.36, 1200.0, 260.0, 1.4), 0.06, 0.45],
+			])
 		"cleric_heal":
 			return _make_chord(0.30, [523.25, 659.25, 783.99], 0.22, "sine")
 		"mage_cast":
@@ -119,11 +135,24 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 		"dash":
 			return _make_whoosh(0.12, 320.0, 740.0, 0.28)
 		"hit":
-			return _make_impact(0.09, 260.0, 92.0, 0.34)
+			return _layer([
+				[_boom(0.14, 155.0, 42.0, 0.85), 0.0, 0.82],
+				[_make_impact(0.10, 245.0, 74.0, 0.52), 0.0, 0.68],
+				[_noise(0.045, 0.55, 4200.0, 880.0, 2.2), 0.0, 0.58],
+			])
 		"crit":
-			return _make_chord_sweep(0.14, 520.0, 1080.0, 0.36)
+			return _layer([
+				[_boom(0.19, 178.0, 38.0, 0.92), 0.0, 0.86],
+				[_noise(0.06, 0.62, 5600.0, 1050.0, 2.0), 0.0, 0.62],
+				[_make_chord_sweep(0.16, 480.0, 1060.0, 0.50), 0.01, 0.75],
+				[_metal(0.16, [1046.5, 1568.0], 0.24, 2.6), 0.01, 0.45],
+			])
 		"player_hurt":
-			return _make_impact(0.16, 210.0, 72.0, 0.42)
+			return _layer([
+				[_boom(0.19, 165.0, 48.0, 0.88), 0.0, 0.85],
+				[_make_impact(0.16, 200.0, 68.0, 0.52), 0.0, 0.72],
+				[_noise(0.07, 0.48, 2800.0, 460.0, 1.9), 0.0, 0.55],
+			])
 		"boss_roar":
 			return _make_roar(0.48, 118.0, 48.0, 0.48)
 		"loot_drop":
@@ -255,9 +284,10 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 			])
 		"heavy_slam":
 			return _layer([
-				[_boom(0.46, 140.0, 30.0, 1.0), 0.0, 1.0],
-				[_noise(0.30, 0.8, 2600.0, 160.0, 1.8), 0.0, 0.9],
-				[_noise(0.32, 0.4, 1400.0, 300.0, 1.2), 0.10, 0.5],
+				[_boom(0.54, 112.0, 25.0, 0.98), 0.0, 0.95],
+				[_noise(0.06, 0.72, 4800.0, 1350.0, 2.0), 0.0, 0.65],
+				[_noise(0.34, 0.75, 2200.0, 140.0, 1.7), 0.0, 0.82],
+				[_noise(0.32, 0.42, 1300.0, 260.0, 1.3), 0.11, 0.50],
 			])
 		"voice_merchant":
 			return _growl(0.085, 112.0, 620.0, 1150.0)
@@ -271,6 +301,10 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 			return _meow(0.095, 224.0, 248.0, 166.0, 560.0, 1260.0)
 		"voice_cook2":
 			return _meow(0.105, 198.0, 216.0, 150.0, 490.0, 1080.0)
+		"voice_juan":
+			return _calm_voice(0.075, 146.0, 480.0, 1050.0)
+		"voice_juan2":
+			return _calm_voice(0.082, 134.0, 420.0, 940.0)
 		"cook_sizzle":
 			return _layer([
 				[_sizzle(0.42, 0.72), 0.0, 1.0],
@@ -366,6 +400,17 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 				[_make_chord(0.95, [440.0, 554.37, 659.25, 880.0, 1318.5], 0.55, "triangle"), 0.36, 0.9],
 				[_metal(0.90, [1760.0, 2637.0, 3520.0], 0.24, 2.0), 0.38, 0.6],
 			])
+		"gunshot":
+			# Chasquido seco y un golpe grave corto: pólvora, no láser.
+			return _layer([
+				[_make_noise_burst(0.10, 0.62, 310.0, 90.0), 0.0, 0.9],
+				[_boom(0.13, 170.0, 60.0, 0.6), 0.0, 0.7],
+			])
+		"cannon":
+			return _layer([
+				[_make_noise_burst(0.24, 0.55, 150.0, 45.0), 0.0, 0.8],
+				[_boom(0.34, 120.0, 38.0, 0.8), 0.0, 0.9],
+			])
 		_:
 			return PackedFloat32Array([0.0])
 
@@ -437,6 +482,32 @@ func _meow(duration: float, f_start: float, f_peak: float, f_end: float, formant
 		bb += kb * (src - lb - 0.28 * bb)
 		var env: float = minf(1.0, t * 14.0) * minf(1.0, (1.0 - t) * 6.0)
 		out[i] = tanh((ba * 0.62 + bb * 0.38 + la * 0.10) * 1.15) * 0.58 * env
+	return out
+
+
+# Voz templada y corriente: barítono suave con dos formantes limpios, sin carraspeo.
+func _calm_voice(duration: float, f0: float, formant_a: float, formant_b: float) -> PackedFloat32Array:
+	var count: int = int(duration * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var phase: float = 0.0
+	var ka: float = 2.0 * sin(PI * formant_a / float(MIX_RATE))
+	var kb: float = 2.0 * sin(PI * formant_b / float(MIX_RATE))
+	var la: float = 0.0
+	var ba: float = 0.0
+	var lb: float = 0.0
+	var bb: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		phase += f0 * (1.02 - 0.08 * t) / float(MIX_RATE)
+		var tri: float = 1.0 - 4.0 * absf(fposmod(phase, 1.0) - 0.5)
+		var src: float = tri * 0.65 + sin(phase * TAU) * 0.35
+		la += ka * ba
+		ba += ka * (src - la - 0.42 * ba)
+		lb += kb * bb
+		bb += kb * (src - lb - 0.45 * bb)
+		var env: float = minf(1.0, t * 12.0) * minf(1.0, (1.0 - t) * 5.0)
+		out[i] = tanh((ba * 0.58 + bb * 0.28 + la * 0.20) * 1.05) * 0.56 * env
 	return out
 
 

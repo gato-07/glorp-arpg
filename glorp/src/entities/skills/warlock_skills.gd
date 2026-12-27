@@ -2,6 +2,8 @@ class_name WarlockSkills
 extends RefCounted
 
 const DARK: int = GameEnums.DamageType.DARK_MAGIC
+## Dura tanto como para que el daño por segundo siga la espera larga del Estigma.
+const AGONY_TIME: float = 10.0
 
 
 static func handlers() -> Dictionary:
@@ -56,7 +58,7 @@ static func entropy(ctx: SkillContext) -> bool:
 		VfxArcane.play(ctx.player, "wisp", at, {"to": ctx.origin - at, "salt": i})
 	ctx.leech(ctx.hit_area(here, ctx.node.range_px, dmg, DARK) * 0.14)
 	if mastered:
-		ctx.cooldown_cut = minf(3.0, 0.6 * float(struck.size()))
+		ctx.cooldown_cut = minf(3.2, 0.8 * float(struck.size()))
 	ctx.shake(3.0)
 	return true
 
@@ -76,7 +78,7 @@ static func agony(ctx: SkillContext) -> bool:
 		# Maestría: sobre un maldito, un tercio de lo que quedaba por sufrir se cobra ya.
 		var d: Dictionary = status.dots["agony"] as Dictionary
 		due = float(d["dps"]) * float(d["time"]) / 3.0
-	status.apply_dot("agony", total / 6.0, 6.0, DARK, 1, ctx.rank + 1)
+	status.apply_dot("agony", total / AGONY_TIME, AGONY_TIME, DARK, 1, ctx.rank + 1)
 	if due > 0.0:
 		VfxArcane.play(ctx.player, "reap", here + Vector2(0.0, -8.0))
 		ctx.shake(2.0)
@@ -100,7 +102,7 @@ static func debt(ctx: SkillContext) -> bool:
 	if target == null:
 		return false
 	var m := DebtMark.new()
-	m.life = 4.0
+	m.life = 6.0
 	m.target = target
 	m.damage = (12.0 + ctx.stats.dark_damage * 1.2) * ctx.scale
 	m.ratio = ctx.by_rank([0.35, 0.45, 0.55]) * ctx.power

@@ -4,6 +4,8 @@ extends RefCounted
 
 const ANIMS: Array[String] = ["idle", "walk", "dash", "attack", "attack_up", "thrust", "shoot", "slam", "cast", "hurt", "death", "sit", "eat"]
 const ACTIONS: Array[String] = ["attack", "attack_up", "thrust", "shoot", "slam", "cast"]
+## Instante normalizado (0..1) en el que empieza el frame de contacto en todas las acciones.
+const STRIKE_AT: float = 0.35
 ## "<acción>_run" combina el torso de la acción con las piernas del paso: por cada frame de la
 ## acción hay RUN_LEGS frames seguidos, uno por fase de la zancada.
 const RUN_LEGS: int = 4
@@ -38,11 +40,22 @@ static func action_frame(anim: String, progress: float) -> int:
 
 static func _frame_at(anim: String, t: float) -> int:
 	var list: Array[HeroPose] = poses(anim)
+	var acc: float = 0.0
 	for i: int in range(list.size()):
-		t -= list[i].time
-		if t < 0.0:
+		acc += list[i].time
+		# Margen mínimo para que el borde exacto (p. ej. STRIKE_AT = 0.35) entre ya en el siguiente frame.
+		if t + 1e-6 < acc:
 			return i
 	return list.size() - 1
+
+
+## Índice del frame de contacto/impacto de una acción (-1 si la animación no tiene).
+static func strike_frame(anim: String) -> int:
+	var list: Array[HeroPose] = poses(anim)
+	for i: int in range(list.size()):
+		if list[i].strike:
+			return i
+	return -1
 
 
 ## Mano (delantera o trasera) respecto al origen del personaje, mirando a la derecha.
@@ -80,54 +93,64 @@ static func _build(anim: String) -> Array[HeroPose]:
 				{"time": 0.06, "body": 3, "lean": 2, "foot_back": Vector2i(-4, 1), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(-4, 3), "hand_front": Vector2i(1, 4), "sway": -5.0, "lift": 3.0, "hair": -2, "wind": true},
 			]
 		"attack":
+			# Anticipación (0.00..0.35): carga atrás y eleva el hombro; contacto al 0.35; recuperación pesada.
 			rows = [
-				{"time": 0.10, "body": 1, "lean": -1, "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "hand_back": Vector2i(-1, 4), "hand_front": Vector2i(-1, -4), "sway": 1.5, "hair": 1},
-				{"time": 0.14, "body": 1, "lean": 1, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(3, 1), "hand_back": Vector2i(-3, 3), "hand_front": Vector2i(4, -3), "sway": -2.0, "lift": 1.0, "hair": -1},
-				{"time": 0.24, "body": 2, "lean": 2, "head": Vector2i(1, 0), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(-5, 1), "hand_front": Vector2i(6, 2), "sway": -4.0, "lift": 2.0, "hair": -2},
-				{"time": 0.24, "body": 2, "lean": 2, "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(-4, 2), "hand_front": Vector2i(4, 5), "sway": -1.0, "lift": 1.0, "hair": -1},
-				{"time": 0.16, "body": 1, "lean": 1, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(-3, 4), "hand_front": Vector2i(2, 6), "sway": 2.0, "hair": 1},
+				{"time": 0.16, "body": 1, "lean": -2, "head": Vector2i(-1, 0), "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(0, 0), "hand_back": Vector2i(1, 3), "hand_front": Vector2i(-5, -2), "sway": 3.0, "hair": 2},
+				{"time": 0.19, "body": -1, "lean": -2, "head": Vector2i(-1, -1), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(2, 1), "hand_back": Vector2i(-1, 2), "hand_front": Vector2i(-6, -5), "sway": 4.5, "lift": 2.0, "hair": 3},
+				{"time": 0.16, "strike": true, "body": 3, "lean": 3, "head": Vector2i(2, 1), "foot_back": Vector2i(-5, 0), "foot_front": Vector2i(5, 0), "hand_back": Vector2i(-6, 0), "hand_front": Vector2i(6, 3), "sway": -6.5, "lift": 4.5, "hair": -3, "wind": true},
+				{"time": 0.22, "body": 3, "lean": 3, "head": Vector2i(1, 1), "foot_back": Vector2i(-4, 0), "foot_front": Vector2i(5, 0), "hand_back": Vector2i(-5, 2), "hand_front": Vector2i(5, 6), "sway": -3.5, "lift": 2.5, "hair": -2},
+				{"time": 0.15, "body": 2, "lean": 1, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(3, 0), "hand_back": Vector2i(-3, 4), "hand_front": Vector2i(3, 6), "sway": 1.5, "lift": 0.5, "hair": 1},
 				{"time": 0.12, "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "sway": 1.0},
 			]
 		"attack_up":
+			# Anticipación (0.00..0.35): se agazapa bajo para arrancar el tajo ascendente; contacto al 0.35.
 			rows = [
-				{"time": 0.08, "body": 2, "lean": 1, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(1, 3), "hand_front": Vector2i(-2, 6), "sway": 1.0, "hair": 1},
-				{"time": 0.10, "body": 2, "lean": 2, "head": Vector2i(1, 0), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(3, 0), "hand_back": Vector2i(-2, 4), "hand_front": Vector2i(4, 5), "sway": -2.0, "lift": 1.0, "hair": -1},
-				{"time": 0.12, "body": 1, "lean": 2, "head": Vector2i(1, 0), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(-4, 3), "hand_front": Vector2i(6, 0), "sway": -4.0, "lift": 2.0, "hair": -2},
-				{"time": 0.32, "body": -1, "lean": 1, "foot_back": Vector2i(-3, 1), "foot_front": Vector2i(3, 0), "hand_back": Vector2i(-5, 3), "hand_front": Vector2i(5, -5), "sway": -2.0, "lift": 3.0, "hair": -1},
-				{"time": 0.22, "body": 0, "lean": 0, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(-4, 4), "hand_front": Vector2i(4, -3), "sway": 2.0, "lift": 1.0, "hair": 1},
-				{"time": 0.16, "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "hand_front": Vector2i(3, 2), "sway": 1.0},
+				{"time": 0.15, "body": 3, "lean": -1, "head": Vector2i(0, 1), "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(2, 3), "hand_front": Vector2i(-3, 6), "sway": 2.0, "hair": 1},
+				{"time": 0.20, "body": 4, "lean": 1, "head": Vector2i(1, 1), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(3, 0), "hand_back": Vector2i(-1, 4), "hand_front": Vector2i(-1, 7), "sway": 3.5, "lift": 1.0, "hair": 2},
+				{"time": 0.16, "strike": true, "body": -1, "lean": 3, "head": Vector2i(1, -1), "foot_back": Vector2i(-4, 0), "foot_front": Vector2i(5, 1), "hand_back": Vector2i(-5, 3), "hand_front": Vector2i(6, -5), "sway": -6.0, "lift": 5.0, "hair": -3, "wind": true},
+				{"time": 0.22, "body": -2, "lean": 1, "head": Vector2i(0, -1), "foot_back": Vector2i(-3, 1), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(-6, 4), "hand_front": Vector2i(5, -6), "sway": -3.0, "lift": 4.0, "hair": -2},
+				{"time": 0.15, "body": 1, "lean": 0, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(-4, 4), "hand_front": Vector2i(4, -1), "sway": 2.0, "lift": 1.0, "hair": 1},
+				{"time": 0.12, "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "hand_front": Vector2i(3, 3), "sway": 1.0},
 			]
 		"thrust":
+			# Anticipación (0.00..0.35): carga el peso en el pie trasero; estocada seca al 0.35.
 			rows = [
-				{"time": 0.12, "body": 1, "lean": -1, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(1, 0), "hand_back": Vector2i(1, 3), "hand_front": Vector2i(-4, 3), "sway": 1.0, "hair": 1},
-				{"time": 0.30, "body": 2, "lean": 3, "head": Vector2i(1, 0), "foot_back": Vector2i(-5, 0), "foot_front": Vector2i(5, 0), "hand_back": Vector2i(-5, 1), "hand_front": Vector2i(6, 1), "sway": -5.0, "lift": 2.0, "hair": -3},
-				{"time": 0.26, "body": 2, "lean": 3, "foot_back": Vector2i(-5, 0), "foot_front": Vector2i(5, 0), "hand_back": Vector2i(-4, 2), "hand_front": Vector2i(5, 2), "sway": -2.0, "lift": 1.0, "hair": -1},
-				{"time": 0.18, "body": 1, "lean": 1, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_front": Vector2i(2, 4), "sway": 2.0, "hair": 1},
-				{"time": 0.14, "sway": 1.0},
+				{"time": 0.15, "body": 2, "lean": -2, "head": Vector2i(-1, 0), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(1, 0), "hand_back": Vector2i(2, 3), "hand_front": Vector2i(-5, 3), "sway": 2.5, "hair": 2},
+				{"time": 0.20, "body": 3, "lean": -3, "head": Vector2i(-1, 1), "foot_back": Vector2i(-4, 0), "foot_front": Vector2i(1, 1), "hand_back": Vector2i(3, 2), "hand_front": Vector2i(-6, 2), "sway": 4.0, "lift": 1.5, "hair": 3},
+				{"time": 0.17, "strike": true, "body": 2, "lean": 4, "head": Vector2i(2, 0), "foot_back": Vector2i(-6, 0), "foot_front": Vector2i(6, 0), "hand_back": Vector2i(-6, 0), "hand_front": Vector2i(5, 1), "sway": -7.5, "lift": 4.0, "hair": -4, "wind": true},
+				{"time": 0.21, "body": 2, "lean": 4, "head": Vector2i(1, 0), "foot_back": Vector2i(-5, 0), "foot_front": Vector2i(6, 0), "hand_back": Vector2i(-5, 2), "hand_front": Vector2i(5, 2), "sway": -3.5, "lift": 2.0, "hair": -2},
+				{"time": 0.15, "body": 1, "lean": 1, "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(3, 0), "hand_back": Vector2i(-3, 3), "hand_front": Vector2i(3, 4), "sway": 2.0, "hair": 1},
+				{"time": 0.12, "sway": 1.0},
 			]
 		"shoot":
+			# Anticipación (0.00..0.35): afianza postura y apunta; retroceso seco al 0.35; recuperación firme.
 			rows = [
-				{"time": 0.08, "body": 1, "lean": 1, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(3, 3), "hand_front": Vector2i(4, 1)},
-				{"time": 0.20, "body": 1, "lean": -2, "head": Vector2i(-1, 0), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(2, 2), "hand_front": Vector2i(2, -1), "sway": 3.0, "hair": 2},
-				{"time": 0.26, "body": 1, "lean": -1, "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(2, 3), "hand_front": Vector2i(3, 0), "sway": 2.0, "hair": 1},
-				{"time": 0.26, "body": 1, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(1, 0), "hand_back": Vector2i(1, 4), "hand_front": Vector2i(4, 2), "sway": -1.0},
-				{"time": 0.14, "sway": -1.0},
+				{"time": 0.16, "body": 1, "lean": 1, "head": Vector2i(1, 0), "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(3, 3), "hand_front": Vector2i(5, 1), "sway": -1.0},
+				{"time": 0.19, "body": 2, "lean": 2, "head": Vector2i(1, 0), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(3, 0), "hand_back": Vector2i(4, 2), "hand_front": Vector2i(6, 1), "sway": -2.0, "hair": -1},
+				{"time": 0.17, "strike": true, "body": 1, "lean": -3, "head": Vector2i(-2, -1), "foot_back": Vector2i(-4, 0), "foot_front": Vector2i(2, 1), "hand_back": Vector2i(1, 1), "hand_front": Vector2i(2, -3), "sway": 5.5, "lift": 3.0, "hair": 3},
+				{"time": 0.21, "body": 2, "lean": -2, "head": Vector2i(-1, 0), "foot_back": Vector2i(-4, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(2, 2), "hand_front": Vector2i(3, -1), "sway": 3.0, "lift": 1.5, "hair": 2},
+				{"time": 0.15, "body": 1, "lean": 0, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(1, 0), "hand_back": Vector2i(1, 4), "hand_front": Vector2i(4, 2), "sway": -1.0},
+				{"time": 0.12, "sway": -0.5},
 			]
 		"slam":
+			# Anticipación (0.00..0.35): flexión y salto corto con ambos pies en el aire; caída y golpe al 0.35.
 			rows = [
-				{"time": 0.16, "body": -2, "lean": -1, "foot_back": Vector2i(-1, 1), "foot_front": Vector2i(1, 1), "hand_back": Vector2i(3, -6), "hand_front": Vector2i(-1, -7), "sway": 1.0, "lift": -1.0, "hair": 1},
-				{"time": 0.12, "body": 0, "lean": 1, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(5, 0), "hand_front": Vector2i(4, -2), "sway": 1.0, "lift": 4.0, "hair": 1},
-				{"time": 0.32, "body": 4, "lean": 2, "head": Vector2i(1, 1), "foot_back": Vector2i(-4, 0), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(6, 6), "hand_front": Vector2i(4, 6), "sway": -3.0, "lift": 5.0, "hair": -1},
-				{"time": 0.24, "body": 3, "lean": 1, "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(3, 0), "hand_back": Vector2i(4, 6), "hand_front": Vector2i(3, 6), "sway": -1.0, "lift": 1.0},
-				{"time": 0.16, "body": 1, "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "sway": 1.0},
+				{"time": 0.14, "body": 3, "lean": -1, "head": Vector2i(0, 1), "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(2, 0), "hand_front": Vector2i(-2, -4), "sway": 2.0, "lift": -1.0, "hair": 1},
+				{"time": 0.21, "body": -3, "lean": -1, "head": Vector2i(0, -1), "foot_back": Vector2i(-2, 4), "foot_front": Vector2i(2, 4), "hand_back": Vector2i(-3, -6), "hand_front": Vector2i(2, -7), "sway": 1.5, "lift": 5.0, "hair": 2},
+				{"time": 0.18, "strike": true, "body": 4, "lean": 3, "head": Vector2i(2, 2), "foot_back": Vector2i(-5, 0), "foot_front": Vector2i(5, 0), "hand_back": Vector2i(6, 7), "hand_front": Vector2i(5, 7), "sway": -5.5, "lift": 6.5, "hair": -3, "wind": true},
+				{"time": 0.21, "body": 4, "lean": 2, "head": Vector2i(1, 1), "foot_back": Vector2i(-4, 0), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(5, 7), "hand_front": Vector2i(4, 7), "sway": -2.0, "lift": 2.5, "hair": -1},
+				{"time": 0.14, "body": 2, "lean": 1, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(2, 5), "hand_front": Vector2i(2, 5), "sway": 1.5, "hair": 1},
+				{"time": 0.12, "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "sway": 0.5},
 			]
 		"cast":
+			# Anticipación (0.00..0.35): recoge energía con ojos cerrados; estallido hacia fuera al 0.35.
 			rows = [
-				{"time": 0.12, "body": 2, "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "head": Vector2i(0, 1), "hand_back": Vector2i(3, 4), "hand_front": Vector2i(-2, 4), "sway": 0.0, "charge": 1, "eyes": HeroPose.Eyes.SHUT},
-				{"time": 0.16, "body": 0, "hand_back": Vector2i(-3, 0), "hand_front": Vector2i(3, 0), "sway": -1.0, "lift": 1.0, "charge": 2, "hair": -1},
-				{"time": 0.28, "body": -1, "head": Vector2i(0, -1), "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "hand_back": Vector2i(-4, -5), "hand_front": Vector2i(4, -5), "sway": -2.0, "lift": 4.0, "charge": 3, "hair": -2},
-				{"time": 0.24, "body": 0, "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "hand_back": Vector2i(-4, -3), "hand_front": Vector2i(5, -2), "sway": 2.0, "lift": 3.0, "charge": 2, "hair": 1},
-				{"time": 0.20, "body": 1, "hand_back": Vector2i(-3, 3), "hand_front": Vector2i(3, 3), "sway": 1.0, "lift": 1.0, "hair": 1},
+				{"time": 0.16, "body": 2, "lean": -1, "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "head": Vector2i(0, 1), "hand_back": Vector2i(4, 4), "hand_front": Vector2i(-3, 4), "sway": 1.5, "charge": 1, "eyes": HeroPose.Eyes.SHUT},
+				{"time": 0.19, "body": 3, "lean": -2, "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(1, 0), "head": Vector2i(-1, 1), "hand_back": Vector2i(3, 1), "hand_front": Vector2i(-2, 1), "sway": 3.0, "lift": 2.0, "charge": 2, "hair": 2, "eyes": HeroPose.Eyes.SHUT},
+				{"time": 0.18, "strike": true, "body": -2, "lean": 2, "head": Vector2i(1, -1), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(3, 0), "hand_back": Vector2i(-5, -6), "hand_front": Vector2i(6, -6), "sway": -5.5, "lift": 6.0, "charge": 3, "hair": -3, "wind": true},
+				{"time": 0.21, "body": -1, "lean": 1, "head": Vector2i(0, -1), "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(-5, -4), "hand_front": Vector2i(6, -3), "sway": -2.0, "lift": 4.0, "charge": 3, "hair": -1},
+				{"time": 0.14, "body": 1, "lean": 0, "foot_back": Vector2i(-1, 0), "foot_front": Vector2i(1, 0), "hand_back": Vector2i(-3, 2), "hand_front": Vector2i(4, 2), "sway": 2.0, "lift": 1.5, "charge": 1, "hair": 1},
+				{"time": 0.12, "body": 0, "hand_back": Vector2i(-2, 4), "hand_front": Vector2i(2, 4), "sway": 1.0},
 			]
 		"hurt":
 			rows = [
@@ -158,11 +181,16 @@ static func _with_legs(action: String) -> Array[HeroPose]:
 	for top: HeroPose in poses(action):
 		for i: int in range(RUN_LEGS):
 			var step: HeroPose = steps[i * 2]
+			var airborne: bool = top.foot_front.y >= 3 and top.foot_back.y >= 3
 			out.append(HeroPose.make({
-				"time": top.time / float(RUN_LEGS), "body": clampi(top.body + step.body, -1, 2), "lean": top.lean, "head": top.head,
-				"foot_front": step.foot_front, "foot_back": step.foot_back,
+				"time": top.time / float(RUN_LEGS),
+				"body": top.body if airborne else clampi(top.body + step.body, -2, 4),
+				"lean": top.lean, "head": top.head,
+				"foot_front": top.foot_front if airborne else step.foot_front,
+				"foot_back": top.foot_back if airborne else step.foot_back,
 				"hand_front": top.hand_front, "hand_back": top.hand_back,
-				"sway": top.sway - 2.0, "lift": top.lift, "hair": top.hair - 1, "eyes": top.eyes, "charge": top.charge,
+				"sway": top.sway - 2.0, "lift": top.lift, "hair": top.hair - 1,
+				"eyes": top.eyes, "charge": top.charge, "wind": top.wind, "strike": top.strike,
 			}))
 	return out
 

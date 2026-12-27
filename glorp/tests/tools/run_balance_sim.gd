@@ -19,6 +19,9 @@ func _go() -> void:
 	var t0: int = Time.get_ticks_msec()
 	var normal: Array[Dictionary] = sim.call("average", n)
 	script.call("print_table", "ANTES" if legacy else "DESPUÉS", normal)
+	if args.has("quick"): # solo la tabla principal
+		quit()
+		return
 	sim.set("thoroughness", 0.5)
 	script.call("print_table", "Jugador con prisa (media zona, sin dispensador)", sim.call("average", n))
 	sim.set("thoroughness", 1.0)

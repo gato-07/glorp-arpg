@@ -93,6 +93,7 @@ func _round_trip() -> void:
 	rng.seed = 5
 	for i: int in range(20):
 		_gs.add_item_to_inventory(LootGenerator.generate_item(1 + i, i % 4, rng, {}))
+	_gs.equipment.wearer_level = 9999 # aquí se prueba el guardado, no el nivel requerido
 	# Equipa todo lo que quepa y acaba con un arma de dos manos
 	for i: int in range(40):
 		var it: ItemInstance = _gs.inventory.get_item(i)
@@ -263,7 +264,8 @@ func _world(tree: SceneTree) -> void:
 	for key: String in again:
 		closed += 0 if bool(again[key].opened) else 1
 	_check.call(closed == again.size() - 1, "Los demás cofres siguen cerrados")
-	_check.call(tree.get_nodes_in_group("boss").is_empty(), "El jefe derrotado no reaparece")
+	# La memoria de la expedición no se guarda en disco: el jefe vuelve, y consta que ya cayó una vez
+	_check.call(tree.get_nodes_in_group("boss").size() == 1 and _gs.defeated_bosses.has("overworld"), "El jefe vuelve al cargar y queda como vencido alguna vez")
 	w.free()
 	await tree.process_frame
 

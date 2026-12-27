@@ -6,11 +6,13 @@ extends RefCounted
 const MERCHANT: String = "merchant"
 const TRAINER: String = "trainer"
 const COOK: String = "cook"
+const JUAN: String = "juan"
 
 const NAMES: Dictionary = {
 	MERCHANT: "Bibb Tresbolsas",
 	TRAINER: "Orvelia, la Séptima Mano",
 	COOK: "Moraga",
+	JUAN: "Juan",
 }
 
 const LINES: Dictionary = {
@@ -78,6 +80,41 @@ const LINES: Dictionary = {
 		"sold": [
 			"Voló. Y no, no guardo otro debajo del sombrero.",
 			"Tarde. Ese ya tiene dueño: tú, probablemente.",
+		],
+		"sell": [
+			"¡Jeh! Trato hecho, forastero. En mis manos esto sube de precio solo.",
+			"Buena chatarra. Digo… pieza de colección. Toma tus esquirlas.",
+			"Así me gusta: tú vacías la mochila y yo lleno el abrigo.",
+			"Pagado al contado. Si era robado, no me lo cuentes.",
+		],
+		"sell_bulk": [
+			"¡Jeh, jeh! Limpieza general. Esto sí que da gusto verlo.",
+			"Todo el lote para Bibb. Te quito peso de encima, forastero.",
+			"Qué descarga más bonita. Si traes otro saco así, te pongo silla.",
+		],
+		"no_want": [
+			"Eso ni regalado, forastero. Tiene pinta de dar problemas con el papeleo.",
+			"Jeh… eso no lo compro. Ni Socio lo quiere morder.",
+			"Guárdate eso, amigo. Aquí solo entra género con salida.",
+		],
+		"buyback": [
+			"¿Arrepentido ya, forastero? Jeh. Al mismo precio, por ser tú.",
+			"Sabía que volverías a por ello. Ni lo había metido al fondo del abrigo.",
+			"Devuelto sin recargo. Pero cuando salgas de expedición, se perdió.",
+		],
+		"market_open": [
+			"Psst… baja la voz, forastero. Esto es la trastienda. Nada de recibos.",
+			"¡Jeh! Género que no sale en ningún catálogo. Lee la letra pequeña antes.",
+			"Bienvenido al Mercado bizarro. Si brilla raro, es que vale el doble.",
+		],
+		"market_locked": [
+			"Todavía no, forastero. Tumba primero a un jefe y abrimos la trampilla.",
+			"Jeh… la trastienda es solo para clientes con cicatriz de jefe.",
+		],
+		"market_deal": [
+			"¡Trato bizarro cerrado! Que no se diga que Bibb no cumple.",
+			"Jeh, jeh… valiente decisión, forastero. Que te aproveche.",
+			"Hecho. Socio ya ha tachado tu nombre de la lista.",
 		],
 		"leave": [
 			"Vuelve pronto… o vuelve, sin más.",
@@ -270,6 +307,93 @@ const LINES: Dictionary = {
 			"Todo ingrediente tiene su nivel.",
 		],
 	},
+	JUAN: {
+		"first": [
+			"Buenas. Soy Juan. Llevo un rato por aquí tomando el aire. Si vas a salir, igual te pido un favorcillo sin importancia.",
+			"Hola, ¿qué tal? Juan. Me puse esta silla cerca de la plaza porque da buena sombra. Cuando te aburras de pegar tiros, pásate.",
+		],
+		"return": [
+			"Hombre, buenas. ¿Todo bien por ahí fuera?",
+			"Hola de nuevo. Yo sigo aquí, tranquilamente.",
+			"¿Qué pasa? Parece que hoy despeja un poco, ¿no?",
+			"Buenas. Siéntate si quieres, aunque solo traje una silla.",
+			"Otra vez por la plaza. Se agradece ver a alguien que no flote ni gruña.",
+		],
+		"death": [
+			"Oye, te he visto volver un poco empapado en glorp. Tómate un respiro, que no hay prisa.",
+			"Menudo golpe te habrás llevado. Si te sirve de consuelo, aquí tampoco ha pasado gran cosa.",
+			"Vaya susto. Bueno, lo importante es que estás entero. Sécate bien, que luego coges frío.",
+		],
+		"boss_matriarch": ["Me dijeron que tumbaste a la Matriarca. Oye, fenomenal, así se puede pasear por el páramo sin esporas en las zapatillas."],
+		"boss_colossus": ["¿Así que paraste al Coloso de la forja? Normal, hacía un calor insoportable allá abajo."],
+		"boss_seraph": ["Dicen que venciste al Serafín del glaciar. Buena paliza. A mí el frío seco me sienta fatal para la garganta."],
+		"boss_archon": ["¿Que entraste en la Catedral y venciste al Arconte? Madre mía, qué mérito. Yo ni me acerco por ese barrio."],
+		"boss_eel": ["Bien hecho con la Anguila Madre. Últimamente daba unos calambrazos que ni enchufar una tostadora."],
+		"boss_bonewright": ["Al fin alguien frena al Relojero. Con tanto tictac no había quien echara una cabezada."],
+		"veteran": [
+			"Oye, vaya nivel llevas ya. Se te ve muy suelto con todo eso de los rayos y las espadas.",
+			"Cada vez vuelves con mejor pinta. Da gusto ver a alguien que le cunde el día.",
+		],
+		"ready": [
+			"¡Anda, si lo traes encima! Pasa al panel cuando quieras y te doy lo tuyo.",
+			"Oye, ¿eso es lo que te pedí? Qué eficiencia. Dámelo cuando te venga bien.",
+		],
+		"open": [
+			"Mira, esto es lo que me hace falta ahora. Sin ningún apuro.",
+			"Echa un vistazo a ver si algo te pilla de paso.",
+			"Lo de siempre: cosas normales que por algún motivo tiene un bicho enorme.",
+		],
+		"accept": [
+			"Genial, mil gracias. Cuando vuelvas con ello me avisas.",
+			"Perfecto. Si ves que se complica, tampoco pasa nada.",
+			"Hecho. Yo me quedo por aquí guardando el sitio.",
+		],
+		"swap": [
+			"Sin problema, cambiamos de recado. Lo que mejor te cuadre.",
+			"Vale, dejamos el otro para luego y vamos con este.",
+		],
+		"turn_in": [
+			"¡Qué maravilla! Justo lo que necesitaba. Toma esto por las molestias.",
+			"Oye, ni un rasguño tiene. Muchas gracias, de verdad.",
+			"Así da gusto. Si te apetece hacer otro recado luego, aquí estoy.",
+		],
+		"busy": [
+			"Tómate tu tiempo. El bicho no se va a ir de vacaciones.",
+			"Cuando pases por esa zona te acuerdas de mí. Sin agobios.",
+		],
+		"full": [
+			"Oye, llevas la mochila hasta arriba. Haz un hueco antes o no te cabe el premio.",
+			"No te cabe nada más en el inventario. Suelta algo y te doy esto.",
+		],
+		"leave": [
+			"Venga, cuídate. Abrígate si vas al glaciar.",
+			"Nos vemos luego. Que se dé bien el paseo.",
+			"Hasta ahora. Si ves una silla libre me avisas.",
+			"Pásalo bien por ahí fuera. Con cabeza, ¿eh?",
+		],
+		"talk": [
+			"Todo el mundo aquí habla de glorp, de asteroides y de censura. Yo solo quiero que no me goteen las cosas encima del polo.",
+			"Me preguntan mucho cómo llegué al Bastión. Pues andando, supongo. La verdad es que tampoco le doy muchas vueltas.",
+			"Bibb intentó venderme un escudo que susurra. Le dije que ya tengo bastante ruido con las tuberías.",
+			"Orvelia es majísima, muy intensa eso sí. Ayer le pregunté la hora y me habló diez minutos sobre la ceniza.",
+			"Moraga cocina de escándalo. Es un gato serio con delantal, vale, pero las sopas le quedan en su punto de sal.",
+			"Lo del dispensador de la plaza no lo entiendo. Metes esquirlas y escupe botas con muelles. Yo preferiría una máquina de agua fría.",
+			"No sé por qué los jefes de por aquí guardan cosas tan normales. Se ve que en 2711 todo el mundo colecciona lo que pilla.",
+			"Hace siglos pasó un asteroide y cambió el mundo entero. Desde entonces no hay manera de encontrar un enchufe que encaje a la primera.",
+			"A veces me dicen que desentono con vaqueros y zapatillas. Mira, es ropa cómoda y se lava bien. No hace falta más.",
+			"La gente pasa corriendo con rayos y guadañas y yo aquí sentado con mi termo. Cada uno lleva el fin del mundo a su ritmo.",
+		],
+		"barks": [
+			"Buenas. ¿Qué tal el día?",
+			"Hace buena temperatura hoy.",
+			"Si pasas por ahí, avisa.",
+			"Aquí se está bastante a gusto.",
+			"A ver si no llueve luego.",
+			"Sin prisa, yo no me muevo.",
+			"Qué tranquilo está el patio.",
+			"Oye, cuando tengas un rato.",
+		],
+	},
 }
 
 const BOSS_BY_ZONE: Dictionary = {
@@ -343,6 +467,8 @@ static func greeting_moment(npc: String) -> String:
 		return "broke"
 	if npc == COOK and _has_active_meal() and randf() < 0.6:
 		return "full"
+	if npc == JUAN and GameState.quests != null and GameState.quests.is_ready_to_turn_in():
+		return "ready"
 	if GameState.level >= 8 and randf() < 0.3:
 		return "veteran"
 	return "return"
@@ -375,6 +501,28 @@ static func shop_reaction(ok: bool, offer: MerchantStock.Offer) -> String:
 	if offer.sold:
 		return pick(MERCHANT, "sold")
 	return pick(MERCHANT, "poor" if GameState.shards < offer.price else "full")
+
+
+static func sell_reaction(ok: bool, is_bulk: bool = false, unwanted: bool = false) -> String:
+	if ok:
+		return pick(MERCHANT, "sell_bulk" if is_bulk else "sell")
+	return pick(MERCHANT, "no_want" if unwanted else "open")
+
+
+static func buyback_reaction(ok: bool, poor: bool = false) -> String:
+	if ok:
+		return pick(MERCHANT, "buyback")
+	return pick(MERCHANT, "poor" if poor else "full")
+
+
+static func market_reaction(ok: bool, locked: bool = false, poor: bool = false, sold: bool = false) -> String:
+	if ok:
+		return pick(MERCHANT, "market_deal")
+	if locked:
+		return pick(MERCHANT, "market_locked")
+	if sold:
+		return pick(MERCHANT, "sold")
+	return pick(MERCHANT, "poor" if poor else "full")
 
 
 static func train_reaction(attr_key: String, spent: int) -> String:

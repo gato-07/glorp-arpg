@@ -1,7 +1,7 @@
 class_name WorldInteractable
 extends Area2D
 
-enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM, COOK, TABLE }
+enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM, COOK, TABLE, JUAN }
 
 signal interacted(interactable: WorldInteractable)
 
@@ -13,7 +13,7 @@ const BARK_COOLDOWN: float = 26.0
 const BARK_TIME: float = 3.6
 const NPC_FPS: Dictionary = {"idle": 7.0, "talk": 9.0, "special": 9.0}
 
-const NPC_IDS: Dictionary = {Kind.MERCHANT: NpcDialogue.MERCHANT, Kind.TRAINER: NpcDialogue.TRAINER, Kind.COOK: NpcDialogue.COOK}
+const NPC_IDS: Dictionary = {Kind.MERCHANT: NpcDialogue.MERCHANT, Kind.TRAINER: NpcDialogue.TRAINER, Kind.COOK: NpcDialogue.COOK, Kind.JUAN: NpcDialogue.JUAN}
 
 var kind: int = Kind.PORTAL
 var label_text: String = ""
@@ -411,6 +411,8 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, 14.0, Color(0.0, 0.0, 0.0, 0.38))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		_draw_company()
+		if kind == Kind.JUAN and not in_dialog:
+			_draw_quest_marker()
 		return
 	if kind == Kind.TABLE:
 		draw_set_transform(Vector2(0.0, -2.0), 0.0, Vector2(1.0, 0.36))
@@ -455,6 +457,44 @@ func _draw_company() -> void:
 			draw_rect(Rect2(mote.round(), Vector2.ONE * (2.0 if k % 4 == 0 else 1.0)), Color(0.31, 0.89, 0.60, 0.75 * sin(PI * t)))
 
 
+## Marca flotante sobre Juan: «!» si hay encargo nuevo, «?» si está listo para entregar.
+func _draw_quest_marker() -> void:
+	if GameState.quests == null:
+		return
+	var mark: String = GameState.quests.juan_marker()
+	if mark == "":
+		return
+	var tex_h: float = float(_sprite.texture.get_height()) if _sprite != null and _sprite.texture != null else 48.0
+	var base_y: float = -tex_h - 6.0
+	if _prompt_panel != null and _prompt_panel.visible:
+		base_y = _prompt_panel.position.y - 10.0
+	elif _name_label != null and _name_label.modulate.a > 0.15:
+		base_y = _name_label.position.y - 9.0
+	if _bark_panel != null and _bark_panel.visible and _bark_panel.modulate.a > 0.15:
+		base_y = minf(base_y, _bark_panel.position.y - 10.0)
+	var bob: float = roundf(sin(_time * 4.2) * 1.6)
+	var cy: float = roundf(base_y + bob)
+	var ready: bool = mark == "?"
+	var fill: Color = Color("#7CFF9E") if ready else Color("#FFD94A")
+	var hi: Color = Color("#E8FFF0") if ready else Color("#FFF9CC")
+	var ink := Color("#14121d")
+	# Placa pequeña con contorno oscuro y glifo pixelado nítido
+	draw_rect(Rect2(-6.0, cy - 8.0, 12.0, 14.0), ink)
+	draw_rect(Rect2(-5.0, cy - 7.0, 10.0, 12.0), Color("#1e1a28"))
+	draw_rect(Rect2(-5.5, cy - 7.5, 11.0, 13.0), fill, false, 1.0)
+	if not ready:
+		# Signo «!»
+		draw_rect(Rect2(-1.0, cy - 5.0, 2.0, 6.0), fill)
+		draw_rect(Rect2(-1.0, cy - 5.0, 1.0, 2.0), hi)
+		draw_rect(Rect2(-1.0, cy + 2.0, 2.0, 2.0), fill)
+	else:
+		# Signo «?» bien definido
+		draw_rect(Rect2(-3.0, cy - 6.0, 6.0, 2.0), hi)
+		draw_rect(Rect2(1.0, cy - 4.0, 2.0, 2.0), fill)
+		draw_rect(Rect2(-1.0, cy - 2.0, 2.0, 2.0), fill)
+		draw_rect(Rect2(-1.0, cy + 2.0, 2.0, 2.0), fill)
+
+
 func _accent_color() -> Color:
 	match kind:
 		Kind.WAYPOINT:
@@ -477,6 +517,8 @@ func _accent_color() -> Color:
 			return Color("#52F2C8")
 		Kind.COOK, Kind.TABLE:
 			return NpcSpeechStrip.accent(NpcDialogue.COOK)
+		Kind.JUAN:
+			return NpcSpeechStrip.accent(NpcDialogue.JUAN)
 		_:
 			return Color("#42F5E6")
 
@@ -575,7 +617,7 @@ func activate(_player: Node2D) -> void:
 				EventBus.toast_message.emit("Necesitas 20 Esquirlas o espacio", Color("#FF6B6B"))
 			else:
 				EventBus.toast_message.emit("¡Dispensador activado!", Color("#FFD94A"))
-		Kind.MERCHANT, Kind.TRAINER, Kind.COOK:
+		Kind.MERCHANT, Kind.TRAINER, Kind.COOK, Kind.JUAN:
 			GameState.discover_character(npc_id())
 			EventBus.dialog_requested.emit(npc_id())
 		Kind.CODEX:

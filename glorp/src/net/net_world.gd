@@ -16,6 +16,8 @@ const FOE_HP_PER_ALLY: float = 0.60
 const BOSS_HP_PER_ALLY: float = 0.80
 const MAX_HIT: float = 1.0e7
 const CHANNEL: int = 2
+## Lo más lejos que puede estar un invitado de lo que dice estar usando.
+const ASK_DIST: float = 120.0
 
 var epoch: int = 0
 ## Zona que este equipo tiene cargada; -1 mientras se cambia.
@@ -24,7 +26,9 @@ var loaded_epoch: int = -1
 ## Datos del mundo del anfitrión, solo en los invitados.
 var _seed: int = 0
 var _level: int = 1
-var _defeated: Dictionary = {}
+var _exp: int = 0
+## Última expedición del anfitrión que este invitado ya contó como suya: [semilla, número]
+var _counted: Array = []
 var _opened: Dictionary = {}
 
 ## id -> Enemy o BossEntity
@@ -59,6 +63,8 @@ func start_host() -> void:
 func start_client() -> void:
 	loaded_epoch = -1
 	_reset()
+	if root() != null:
+		root().expedition.forget()
 
 
 ## Fin de la sala. El invitado vuelve a su propio Bastión; el anfitrión se queda donde está.
@@ -69,6 +75,7 @@ func stop(was_client: bool) -> void:
 	if wr == null:
 		return
 	if was_client:
+		wr.expedition.forget()
 		_queued = {"zone": "hub", "tag": "default"}
 	elif wr.get_player().is_down():
 		_queued = {"zone": "hub", "tag": "respawn"}
@@ -83,7 +90,7 @@ func _reset() -> void:
 	_countdown = {}
 	_queued = {}
 	_pushes.clear()
-	_defeated = {}
+	_counted = []
 	_opened = {}
 	_wipe_left = WIPE_WAIT
 
@@ -102,12 +109,21 @@ func world_seed() -> int:
 	return _seed if Net.is_client() else GameState.run_seed
 
 
+func world_expedition() -> int:
+	return _exp if Net.is_client() else GameState.expedition
+
+
+## Una zona ya pisada conserva su nivel hasta la siguiente expedición.
 func zone_level(zone_id: String) -> int:
-	return _level if Net.is_client() else ZoneRegistry.level_for(zone_id, GameState.level)
+	if Net.is_client():
+		return _level
+	var memory: ZoneMemory = root().expedition.memory(zone_id) if root() != null else null
+	return memory.level if memory != null else ZoneRegistry.level_for(zone_id, GameState.level)
 
 
-func is_boss_defeated(zone_id: String) -> bool:
-	return (_defeated if Net.is_client() else GameState.defeated_bosses).has(zone_id)
+## Hay un viaje decidido o en cuenta atrás.
+func is_leaving() -> bool:
+	return not _countdown.is_empty() or not _queued.is_empty()
 
 
 ## Cofres ya abiertos: los del mundo ajeno no se mezclan con los de tu partida.
@@ -157,6 +173,8 @@ func _ask_travel(zone_id: String, tag: String) -> void:
 func _propose_travel(peer_id: int, zone_id: String, tag: String) -> void:
 	if not _countdown.is_empty() or not _queued.is_empty() or ZoneRegistry.get_zone(zone_id).is_empty() or tag == "respawn":
 		return
+	if tag == Expedition.PORTAL_TAG and not root().expedition.portal_links(GameState.current_zone_id, zone_id):
+		return
 	if Net.party_size() < 2:
 		_start_travel(zone_id, tag)
 		return
@@ -166,6 +184,10 @@ func _propose_travel(peer_id: int, zone_id: String, tag: String) -> void:
 
 func _start_travel(zone_id: String, tag: String) -> void:
 	_countdown = {}
+	# El portal pudo cambiar de sitio durante la cuenta atrás
+	if tag == Expedition.PORTAL_TAG and not root().expedition.portal_links(GameState.current_zone_id, zone_id):
+		return
+	root().depart(zone_id, tag)
 	epoch += 1
 	_ready_peers.clear()
 	_queued = {"zone": zone_id, "tag": tag}
@@ -175,23 +197,26 @@ func _start_travel(zone_id: String, tag: String) -> void:
 
 
 func _send_travel(peer_id: int, zone_id: String, tag: String) -> void:
-	_travel.rpc_id(peer_id, epoch, zone_id, tag, ZoneRegistry.level_for(zone_id, GameState.level), GameState.run_seed, GameState.defeated_bosses.keys())
+	_travel.rpc_id(peer_id, epoch, zone_id, tag, zone_level(zone_id), GameState.run_seed, GameState.expedition, root().expedition.portal)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _travel(p_epoch: int, zone_id: String, tag: String, level: int, p_seed: int, defeated: Array) -> void:
+func _travel(p_epoch: int, zone_id: String, tag: String, level: int, p_seed: int, number: int, portal: Dictionary) -> void:
 	if not Net.is_client() or ZoneRegistry.get_zone(zone_id).is_empty():
 		return
 	epoch = p_epoch
 	loaded_epoch = -1
 	_level = clampi(level, 1, 999)
-	if p_seed != _seed:
+	if p_seed != _seed or number != _exp:
 		_opened = {}
 	_seed = p_seed
-	_defeated = {}
-	for z: Variant in defeated:
-		if z is String:
-			_defeated[z] = true
+	_exp = number
+	# Cada expedición del grupo es también una suya: su mercader se renueva
+	if ZoneRegistry.tier_of(zone_id) > 0 and _counted != [p_seed, number]:
+		_counted = [p_seed, number]
+		GameState.begin_expedition()
+	if root() != null:
+		root().expedition.portal = Expedition.clean_portal(portal)
 	_queued = {"zone": zone_id, "tag": tag}
 
 
@@ -275,9 +300,9 @@ func register(foe: Node2D) -> void:
 func _describe(foe: Node2D) -> Array:
 	var boss: BossEntity = foe as BossEntity
 	if boss != null:
-		return [boss.net_id, true, boss.boss_type, boss.boss_level, false, boss.max_hp, boss.hp, boss.global_position]
+		return [boss.net_id, true, boss.boss_type, boss.boss_level, false, boss.max_hp, boss.hp, boss.global_position, -1]
 	var e: Enemy = foe as Enemy
-	return [e.net_id, false, e.enemy_type, e.enemy_level, e.is_champion, e.max_hp, e.hp, e.global_position]
+	return [e.net_id, false, e.enemy_type, e.enemy_level, e.is_champion, e.max_hp, e.hp, e.global_position, int(e.get_meta("poi", -1))]
 
 
 ## Enemigo por su número de red, o null.
@@ -296,6 +321,7 @@ func _send_foes(peer_id: int) -> void:
 		if _live(id) != null:
 			list.append(_describe(_live(id)))
 	_spawn.rpc_id(peer_id, epoch, list)
+	_state.rpc_id(peer_id, epoch, root().net_zone_state())
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -304,14 +330,126 @@ func _spawn(p_epoch: int, list: Array) -> void:
 	if wr == null or p_epoch != loaded_epoch:
 		return
 	for raw: Variant in list:
-		if not raw is Array or (raw as Array).size() != 8:
+		if not raw is Array or (raw as Array).size() != 9:
 			continue
 		var d: Array = raw
-		if not (d[0] is int and d[1] is bool and d[2] is String and d[3] is int and d[4] is bool and d[5] is float and d[6] is float and d[7] is Vector2):
+		if not (d[0] is int and d[1] is bool and d[2] is String and d[3] is int and d[4] is bool and d[5] is float and d[6] is float and d[7] is Vector2 and d[8] is int):
 			continue
 		if _foes.has(d[0]) or not (d[7] as Vector2).is_finite() or not is_finite(d[5]) or not is_finite(d[6]):
 			continue
 		_foes[d[0]] = wr.spawn_puppet(d)
+
+
+# --- Cofres, lugares de interés y portal ---------------------------------------------------
+
+## La zona como la tiene el anfitrión: para quien acaba de cargarla.
+@rpc("authority", "call_remote", "reliable")
+func _state(p_epoch: int, data: Dictionary) -> void:
+	if Net.is_client() and root() != null and p_epoch == loaded_epoch:
+		root().net_apply_zone_state(data)
+
+
+## Manda algo a los invitados que ya están en la zona, salvo a uno.
+func _tell(method: StringName, args: Array, except: int = 0) -> void:
+	if not Net.is_host() or loaded_epoch != epoch:
+		return
+	for id: int in _ready_peers:
+		if id != except:
+			callv(&"rpc_id", [id, method, epoch] + args)
+
+
+## Dónde está quien pide algo, si ya está en la zona; Vector2.INF si no.
+func _asker_pos() -> Vector2:
+	var id: int = multiplayer.get_remote_sender_id()
+	if Net.is_host() and _ready_peers.has(id) and loaded_epoch == epoch and not is_leaving():
+		for r: RemotePlayer in Net.remotes():
+			if r.peer_id == id:
+				return r.global_position
+	return Vector2.INF
+
+
+func share_chest(index: int) -> void:
+	if Net.is_client():
+		_ask_chest.rpc_id(1, index)
+	else:
+		_tell(&"_chest", [index])
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_chest(index: int) -> void:
+	var at: Vector2 = _asker_pos()
+	var zone: ZoneData = root().get_current_zone() if root() != null else null
+	if at == Vector2.INF or zone == null or index < 0 or index >= zone.chests.size() or at.distance_to(zone.tile_to_world(zone.chests[index])) > ASK_DIST:
+		return
+	root().echo_chest(index)
+	_tell(&"_chest", [index], multiplayer.get_remote_sender_id())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _chest(p_epoch: int, index: int) -> void:
+	if Net.is_client() and p_epoch == loaded_epoch and root() != null:
+		root().echo_chest(index)
+
+
+func ask_poi(index: int, choice: int) -> void:
+	if Net.is_client():
+		_ask_poi.rpc_id(1, index, choice)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_poi(index: int, choice: int) -> void:
+	var at: Vector2 = _asker_pos()
+	if at != Vector2.INF and root() != null:
+		root().pois.request_from(index, choice, multiplayer.get_remote_sender_id(), at)
+
+
+func send_poi(index: int, event: String, stage: int, n: int, who: int, choice: int) -> void:
+	_tell(&"_poi", [index, event, stage, n, who, choice])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _poi(p_epoch: int, index: int, event: String, stage: int, n: int, who: int, choice: int) -> void:
+	if Net.is_client() and p_epoch == loaded_epoch and root() != null:
+		root().pois.net_event(index, event, stage, n, who, choice)
+
+
+func send_cleared() -> void:
+	_tell(&"_cleared", [])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _cleared(p_epoch: int) -> void:
+	if Net.is_client() and p_epoch == loaded_epoch and root() != null and root().current_memory() != null and not root().current_memory().cleared:
+		root().pois.zone_cleared()
+
+
+## Un jugador terminó el conjuro: el portal es de todo el grupo.
+func share_portal(portal: Dictionary) -> void:
+	if Net.is_client():
+		_ask_portal.rpc_id(1, portal["pos"], portal["at"])
+	else:
+		root().set_portal(portal)
+		_tell(&"_portal", [portal])
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_portal(pos: Vector2, at: Vector2) -> void:
+	var from: Vector2 = _asker_pos()
+	if from == Vector2.INF or root() == null or not pos.is_finite() or not at.is_finite() or from.distance_to(pos) > ASK_DIST or pos.distance_to(at) > 48.0:
+		return
+	var zone: ZoneData = root().get_current_zone()
+	for p: Vector2 in [pos, at]:
+		var tile: Vector2i = zone.world_to_tile(p)
+		if not zone.is_walkable(tile.x, tile.y):
+			return
+	if ZoneRegistry.tier_of(zone.id) > 0 and not root().boss_awake_near(pos):
+		share_portal({"zone": zone.id, "pos": pos, "at": at, "owner": multiplayer.get_remote_sender_id()})
+
+
+@rpc("authority", "call_remote", "reliable")
+func _portal(p_epoch: int, portal: Dictionary) -> void:
+	if Net.is_client() and p_epoch == loaded_epoch and root() != null:
+		root().set_portal(Expedition.clean_portal(portal))
 
 
 func _send_snapshots(wr: WorldRoot) -> void:

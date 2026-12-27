@@ -32,6 +32,10 @@ var hit_source: int = PlayerPassives.SRC_DIRECT
 var net_shot: int = 0
 ## El disparo de un compañero: vuela y se apaga igual, pero no hace nada a nadie.
 var ghost: bool = false
+## Empuje que se suma al fijo del golpe, y radio en el que la bola de cañón salpica media potencia.
+var push: float = 0.0
+var blast_radius: float = 0.0
+var _origin: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -55,6 +59,7 @@ func setup(
 	piercing: bool = false
 ) -> void:
 	global_position = origin
+	_origin = origin
 	_dir = dir.normalized() if dir.length_squared() > 0.0001 else Vector2.RIGHT
 	_speed = tuned_speed_for(speed, from_player, sprite_id)
 	_time_scale = speed / _speed if _speed > 0.0 else 1.0
@@ -170,19 +175,29 @@ func _apply_setup() -> void:
 			circle.radius = 5.0
 		elif _sprite_id == "proj_void":
 			circle.radius = 4.5
+		elif _sprite_id == "proj_pellet":
+			circle.radius = 3.0
+		elif _sprite_id == "proj_cannonball":
+			circle.radius = 6.0
 		else:
 			circle.radius = 4.0
 
 	_has_texture = false
 	if _sprite != null:
-		var tex: Texture2D = PixelArtFactory.get_sprite(_sprite_id)
+		var tex: Texture2D = null if FirearmFx.draws(_sprite_id) else PixelArtFactory.get_sprite(_sprite_id)
+		_sprite.visible = tex != null
 		if tex != null:
 			_sprite.texture = tex
 			_has_texture = true
+	if ProjectileTuning.is_bullet(_sprite_id):
+		FirearmFx.muzzle(get_parent(), global_position, _dir, _sprite_id, _damage_type)
 	queue_redraw()
 
 
 func _draw() -> void:
+	if FirearmFx.draws(_sprite_id):
+		FirearmFx.draw_shot(self, _sprite_id, _damage_type, _origin.distance_to(global_position), _elapsed)
+		return
 	var col: Color = GameEnums.damage_type_color(_damage_type)
 	var glow_col: Color = Color(col.r, col.g, col.b, 0.35)
 	if _has_texture:
@@ -195,8 +210,10 @@ func _draw() -> void:
 func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	if _elapsed >= _lifetime:
-		queue_free()
+		_impact(false)
 		return
+	if FirearmFx.draws(_sprite_id):
+		queue_redraw() # la estela crece y el humo se mueve
 
 	if _is_boomerang:
 		if not _returning and _elapsed >= _return_after:
@@ -237,12 +254,34 @@ func _advance(motion: Vector2) -> bool:
 			return false
 		if world_zone != null and _is_blocked_by_zone(global_position):
 			if not _is_boomerang:
-				queue_free()
+				_impact(true)
 				return false
 			_bounce_back()
 		if _returning != going_back:
 			break # rebotó: el resto del tramo iba hacia el muro
 	return true
+
+
+# Ha dado a un cuerpo: salta la chispa y, si no atraviesa, se acaba.
+func _struck() -> void:
+	if not _piercing:
+		_impact(true)
+	elif ProjectileTuning.is_bullet(_sprite_id):
+		FirearmFx.impact(get_parent(), global_position, _dir, _sprite_id, _damage_type)
+
+
+# Fin del vuelo. hit: contra algo; si no, se agotó por el camino.
+func _impact(hit: bool) -> void:
+	if is_queued_for_deletion():
+		return
+	queue_free()
+	if ProjectileTuning.is_bullet(_sprite_id) and (hit or blast_radius > 0.0 or _sprite_id == "proj_cannonball"):
+		FirearmFx.impact(get_parent(), global_position, _dir, _sprite_id, _damage_type)
+	if blast_radius <= 0.0 or ghost:
+		return
+	for enemy: Node2D in SkillContext.enemies_in(get_tree(), global_position, blast_radius):
+		if not _hit_ids.has(enemy.get_instance_id()):
+			enemy.call("take_damage", _damage * 0.5, _damage_type, false, PlayerPassives.SRC_INDIRECT)
 
 
 func _bounce_back() -> void:
@@ -288,23 +327,23 @@ func _on_body_entered(body: Node2D) -> void:
 		if _is_boomerang:
 			_bounce_back()
 		else:
-			queue_free()
+			_impact(true)
 		return
 
 	if _from_player:
 		if body.is_in_group("enemies") and body.has_method("take_damage"):
 			_hit_ids[bid] = true
 			if ghost:
-				if not _piercing:
-					queue_free()
+				_struck()
 				return
 			var dealt: float = float(body.call("take_damage", _damage, _damage_type, _is_crit, hit_source))
 			if _life_leech > 0.0 and dealt > 0.0:
 				var player_node: Node = get_tree().get_first_node_in_group("player")
 				if player_node != null and player_node.has_method("apply_leech"):
 					player_node.call("apply_leech", dealt * _life_leech)
-			if not _piercing:
-				queue_free()
+			if push != 0.0 and SkillContext.is_alive(body) and body.has_method("apply_knockback"):
+				body.call("apply_knockback", _dir * push)
+			_struck()
 	else:
 		if body.is_in_group("player"):
 			_hit_ids[bid] = true

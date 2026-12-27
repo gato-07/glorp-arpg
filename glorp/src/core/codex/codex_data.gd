@@ -23,6 +23,8 @@ const ENTRIES: Array[Dictionary] = [
 		"text": "Convierte tus puntos de atributo en fuerza real. Es la única que puede hacerlo."},
 	{"id": "cook", "category": "Bastión", "name": "Moraga", "role": "Cocinero", "sprite": "npc_moraga", "zone": "hub",
 		"text": "Era un gato; se comió una bolita de glorp y se transformó en cocinero. Sirve comidas que otorgan mejoras temporales y amplía la despensa al subir de nivel."},
+	{"id": "juan", "category": "Bastión", "name": "Juan", "role": "Vecino", "sprite": "npc_juan", "zone": "hub",
+		"text": "Está en el Bastión desde hace un tiempo. Nadie sabe de dónde salió y él tampoco le da vueltas. Pide favores corrientes que acaban en manos de jefes."},
 	{"id": "spore_crawler", "category": "Criaturas", "name": "Reptador de Esporas", "role": "Cuerpo a cuerpo", "sprite": "spore_crawler", "zone": "overworld",
 		"text": "Se arrastra hasta su presa y muerde. Se agazapa justo antes de atacar."},
 	{"id": "void_acolyte", "category": "Criaturas", "name": "Acólito del Vacío", "role": "A distancia", "sprite": "void_acolyte", "zone": "overworld",

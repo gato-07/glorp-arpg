@@ -343,7 +343,7 @@ static func scale_block(src: StatBlock, roll_mult: float) -> StatBlock:
 	if src.crit_chance_bonus != 0.0:
 		scaled.crit_chance_bonus = snappedf(minf(maxf(0.18, src.crit_chance_bonus), src.crit_chance_bonus * (1.0 + (roll_mult - 1.0) * 0.5)), 0.001)
 	if src.attack_speed_bonus != 0.0:
-		scaled.attack_speed_bonus = snappedf(minf(maxf(0.40, src.attack_speed_bonus), src.attack_speed_bonus * (1.0 + (roll_mult - 1.0) * 0.45)), 0.01) # se muestra con dos decimales
+		scaled.attack_speed_bonus = snappedf(minf(maxf(0.30, src.attack_speed_bonus), src.attack_speed_bonus * (1.0 + (roll_mult - 1.0) * 0.45)), 0.01) # se muestra con dos decimales
 	if src.move_speed_bonus != 0.0:
 		scaled.move_speed_bonus = minf(maxf(32.0, src.move_speed_bonus), roundf(src.move_speed_bonus * (1.0 + (roll_mult - 1.0) * 0.4)))
 	if src.life_leech_bonus != 0.0:
@@ -351,7 +351,7 @@ static func scale_block(src: StatBlock, roll_mult: float) -> StatBlock:
 	if src.tech_proc_bonus != 0.0:
 		scaled.tech_proc_bonus = snappedf(minf(maxf(0.25, src.tech_proc_bonus), src.tech_proc_bonus * (1.0 + (roll_mult - 1.0) * 0.5)), 0.001)
 	if src.cooldown_reduction_bonus != 0.0:
-		scaled.cooldown_reduction_bonus = snappedf(minf(maxf(0.18, src.cooldown_reduction_bonus), src.cooldown_reduction_bonus * (1.0 + (roll_mult - 1.0) * 0.45)), 0.001)
+		scaled.cooldown_reduction_bonus = snappedf(minf(maxf(0.14, src.cooldown_reduction_bonus), src.cooldown_reduction_bonus * (1.0 + (roll_mult - 1.0) * 0.45)), 0.001)
 
 	if src.res_physical != 0.0:
 		scaled.res_physical = snappedf(minf(maxf(0.28, src.res_physical), src.res_physical * (1.0 + (roll_mult - 1.0) * 0.5)), 0.001)

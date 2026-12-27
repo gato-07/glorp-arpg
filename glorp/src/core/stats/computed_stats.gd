@@ -17,7 +17,9 @@ var tech_damage: float = 0.0
 var armor: float = 5.0
 var crit_chance: float = 0.05
 var crit_multiplier: float = 1.65
+## Ataques por segundo de verdad, y el valor sin suavizar al que se aplican las mejoras temporales.
 var attack_speed: float = 1.0
+var attack_speed_raw: float = 1.0
 var move_speed: float = 110.0
 var life_leech: float = 0.0
 var tech_proc_chance: float = 0.0

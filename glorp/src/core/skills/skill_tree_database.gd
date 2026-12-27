@@ -35,7 +35,7 @@ static func _register_default_trees() -> void:
 		"cleric_aegis", "cleric", "Égida del Alba",
 		"Sello de luz que repele a los cercanos y da 38/50/62 de escudo, más tu Magia Blanca.",
 		"skill_cleric_aegis", 0, 1, 3, [], 0,
-		GameEnums.DamageType.WHITE_MAGIC, 12.0, 4.5, 1.0, 88.0
+		GameEnums.DamageType.WHITE_MAGIC, 88.0
 	)
 	var c_vow_b := StatBlock.new()
 	c_vow_b.white_magic = 2
@@ -51,7 +51,7 @@ static func _register_default_trees() -> void:
 		"cleric_hammer", "cleric", "Martillo Sagrado",
 		"Lanza un martillo radiante: 100/125/150% de daño. Al impactar salpica un 20/30/40% a los de al lado.",
 		"skill_cleric_hammer", 1, 2, 3, ["cleric_aegis"], 1,
-		GameEnums.DamageType.WHITE_MAGIC, 16.0, 3.2, 1.65, 145.0
+		GameEnums.DamageType.WHITE_MAGIC, 145.0
 	)
 	var c_cons_b := StatBlock.new()
 	c_cons_b.white_magic = 3
@@ -84,7 +84,7 @@ static func _register_default_trees() -> void:
 		"mage_bolt", "mage", "Descarga Arcana",
 		"Proyectil veloz de esencia estelar hacia el cursor: 100/125/150% de daño. Escala con Inteligencia.",
 		"skill_mage_bolt", 0, 1, 3, [], 0,
-		GameEnums.DamageType.WHITE_MAGIC, 10.0, 0.9, 1.35, 185.0
+		GameEnums.DamageType.WHITE_MAGIC, 185.0
 	)
 	var m_mind_b := StatBlock.new()
 	m_mind_b.intelligence = 2
@@ -100,7 +100,7 @@ static func _register_default_trees() -> void:
 		"mage_nova", "mage", "Nova Astral",
 		"Onda de energía astral que empuja a los enemigos: 100/125/150% de daño.",
 		"skill_mage_nova", 1, 2, 3, ["mage_bolt"], 1,
-		GameEnums.DamageType.WHITE_MAGIC, 22.0, 4.8, 1.9, 88.0
+		GameEnums.DamageType.WHITE_MAGIC, 88.0
 	)
 	var m_echo_b := StatBlock.new()
 	m_echo_b.intelligence = 3
@@ -133,7 +133,7 @@ static func _register_default_trees() -> void:
 		"warlock_lance", "warlock", "Lanza del Vacío",
 		"Lanza perforante: 100/125/150% de daño. Drena al menos el 10% como Vida de cada blanco.",
 		"skill_warlock_lance", 0, 1, 3, [], 0,
-		GameEnums.DamageType.DARK_MAGIC, 11.0, 1.1, 1.45, 190.0
+		GameEnums.DamageType.DARK_MAGIC, 190.0
 	)
 	var w_pact_b := StatBlock.new()
 	w_pact_b.dark_magic = 2
@@ -149,7 +149,7 @@ static func _register_default_trees() -> void:
 		"warlock_entropy", "warlock", "Maldición de Entropía",
 		"Onda corrupta a tu alrededor: 100/125/150% de daño y te cura el 14% de lo que hace.",
 		"skill_warlock_entropy", 1, 2, 3, ["warlock_lance"], 1,
-		GameEnums.DamageType.DARK_MAGIC, 20.0, 5.2, 1.85, 94.0
+		GameEnums.DamageType.DARK_MAGIC, 94.0
 	)
 	var w_harv_b := StatBlock.new()
 	w_harv_b.dark_magic = 3
@@ -181,7 +181,7 @@ static func _register_default_trees() -> void:
 		"eng_tesla", "engineer", "Descarga Tesla",
 		"Rayo al enemigo más cercano al cursor que salta a 3/4/5 más con el 85% del daño. Daño 100/125/150% por rango.",
 		"skill_eng_tesla", 0, 1, 3, [], 0,
-		GameEnums.DamageType.BIZARRE_TECH, 12.0, 1.4, 1.35, 140.0
+		GameEnums.DamageType.BIZARRE_TECH, 140.0
 	)
 	var e_coil_b := StatBlock.new()
 	e_coil_b.bizarre_tech = 2
@@ -197,7 +197,7 @@ static func _register_default_trees() -> void:
 		"eng_turret", "engineer", "Torreta Viscosa",
 		"Despliega una torreta durante 9s que dispara pernos eléctricos. Daño 100/125/150% por rango.",
 		"skill_eng_turret", 1, 2, 3, ["eng_tesla"], 1,
-		GameEnums.DamageType.BIZARRE_TECH, 24.0, 8.0, 0.85, 160.0
+		GameEnums.DamageType.BIZARRE_TECH, 160.0
 	)
 	var e_swarm_b := StatBlock.new()
 	e_swarm_b.bizarre_tech = 3
@@ -230,7 +230,7 @@ static func _register_default_trees() -> void:
 		"ninja_clones", "ninja", "Clones de Sombra",
 		"Invoca 1/2/2 clones que persiguen y atacan por ti durante 10/11/12s (+1 clon con Emboscada Letal). Daño 100/118/136%.",
 		"skill_ninja_clones", 0, 1, 3, [], 0,
-		GameEnums.DamageType.DARK_MAGIC, 18.0, 9.0, 0.85, 160.0
+		GameEnums.DamageType.DARK_MAGIC, 160.0
 	)
 	var n_agil_b := StatBlock.new()
 	n_agil_b.dexterity = 2
@@ -246,7 +246,7 @@ static func _register_default_trees() -> void:
 		"ninja_shuriken", "ninja", "Abanico de Shurikens",
 		"Lanza un abanico de 5 shurikens perforantes hacia el cursor. Daño 100/125/150% por rango.",
 		"skill_ninja_shuriken", 1, 2, 3, ["ninja_clones"], 1,
-		GameEnums.DamageType.PHYSICAL, 10.0, 1.35, 0.72, 200.0
+		GameEnums.DamageType.PHYSICAL, 200.0
 	)
 	var n_amb_b := StatBlock.new()
 	n_amb_b.dexterity = 3
@@ -279,7 +279,7 @@ static func _register_default_trees() -> void:
 		"orc_whirlwind", "orc", "Torbellino de Sangre",
 		"Giras sin dejar de moverte y das 4 impactos en área. Daño 100/125/150% por rango.",
 		"skill_orc_whirlwind", 0, 1, 3, [], 0,
-		GameEnums.DamageType.PHYSICAL, 14.0, 3.8, 1.05, 52.0
+		GameEnums.DamageType.PHYSICAL, 52.0
 	)
 	var o_skin_b := StatBlock.new()
 	o_skin_b.strength = 2
@@ -295,7 +295,7 @@ static func _register_default_trees() -> void:
 		"orc_warcry", "orc", "Grito de Guerra",
 		"Empuja y daña a los cercanos (100/125/150%) y te da 6/7/8s de Furia: +35% de daño físico y +25% de vel. de ataque.",
 		"skill_orc_warcry", 1, 2, 3, ["orc_whirlwind"], 1,
-		GameEnums.DamageType.PHYSICAL, 14.0, 9.5, 1.25, 86.0
+		GameEnums.DamageType.PHYSICAL, 86.0
 	)
 	var o_fury_b := StatBlock.new()
 	o_fury_b.strength = 3
@@ -325,9 +325,6 @@ static func _make_active_node(
 	req_nodes: Array[String],
 	req_pts: int,
 	damage_type: int,
-	mana_cost: float,
-	cooldown: float,
-	damage_multiplier: float,
 	range_px: float
 ) -> SkillNodeDefinition:
 	var n := SkillNodeDefinition.new()
@@ -343,10 +340,8 @@ static func _make_active_node(
 	n.required_nodes = req_nodes.duplicate()
 	n.required_tree_points = req_pts
 	n.damage_type = damage_type
-	n.mana_cost = mana_cost
-	n.cooldown = cooldown
-	n.damage_multiplier = damage_multiplier
 	n.range_px = range_px
+	SkillTuning.apply(n)
 	return n
 
 

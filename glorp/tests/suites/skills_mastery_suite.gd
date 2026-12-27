@@ -86,7 +86,7 @@ func _test_mastery_warlock_engineer() -> void:
 		_ok(_cast("warlock_debt"), "Pagaré se lanza")
 		await _secs(1.0)
 		e.take_damage(1000.0, PHYS)
-		await _secs(2.5)
+		await _secs(4.5)
 		_ok(_lost(near) == 0.0, "el Pagaré espera a vencer")
 		await _secs(0.7)
 		_ok(_lost(near) >= 1000.0 * [0.35, 0.45, 0.55][r - 1] and _lost(near) < 1000.0 * [0.35, 0.45, 0.55][r - 1] + 150.0, "el Pagaré cobra su parte (rango %d, %.0f)" % [r, _lost(near)])
@@ -170,7 +170,7 @@ func _test_mastery_ninja_orc() -> void:
 		_ok(_gs.current_hp == _gs.computed_stats.max_hp, "intocable durante la Danza")
 		await _secs(1.8)
 		_ok(_lost(e) > 0.0 and _lost(other) > 0.0, "la Danza alterna entre enemigos")
-		var per_cut: float = (8.0 + _gs.computed_stats.physical_damage * _player.get_phys_damage_mult() * 0.6 + float(_gs.computed_stats.attributes.dexterity) * 0.9) * (1.0 + 0.25 * float(r - 1))
+		var per_cut: float = (8.0 + _gs.computed_stats.physical_damage * _player.get_phys_damage_mult() * 0.6 + float(_gs.computed_stats.attributes.dexterity) * 0.9) * (1.0 + 0.25 * float(r - 1)) * _db.get_node("ninja_thousand").damage_multiplier
 		_ok(absf((_lost(e) + _lost(other)) / per_cut - float(4 + 2 * r)) < 0.05, "la Danza da %d tajos (%.2f)" % [4 + 2 * r, (_lost(e) + _lost(other)) / per_cut])
 		_ok(_player.global_position.distance_to(_base) < 3.0, "la Danza vuelve al inicio")
 

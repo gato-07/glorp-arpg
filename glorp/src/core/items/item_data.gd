@@ -17,6 +17,10 @@ extends Resource
 @export var base_attack_speed: float = 1.0
 @export var base_armor: float = 0.0
 @export var damage_type: int = GameEnums.DamageType.PHYSICAL
+## Arma de fuego: clave de ProjectileTuning.FIREARMS ("pistol", "rifle", "shotgun", "cannon"); "" = no lo es
+@export var firearm: String = ""
+## Dibujo propio de lo que lanza ("bolt", "kunai"); "" = según el tipo de daño
+@export var ammo: String = ""
 
 @export var heal_hp: float = 0.0
 @export var restore_mana: float = 0.0
@@ -29,6 +33,9 @@ var use_params: Dictionary = {}
 @export var drop_weight: float = 1.0
 ## Precio en Esquirlas del consumible en la tienda; 0 = precio de poción
 @export var shop_price: int = 0
+
+## Objeto de encargo: no se vende, no se comercia ni sale como botín normal
+@export var quest: bool = false
 
 var base_bonuses: StatBlock = StatBlock.new()
 

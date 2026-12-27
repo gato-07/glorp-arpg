@@ -55,6 +55,8 @@ var _spawn_timer: float = 0.0
 var _bite_tell: float = 0.0
 var _squash: Vector2 = Vector2.ONE
 var _recoil: Vector2 = Vector2.ZERO
+var _hit_tilt: float = 0.0
+var _hit_freeze: float = 0.0
 var _dead: bool = false
 ## Solo volt_leech (swim, wind, air, flop) y bone_sentinel (guard, wind, strike, open).
 var _state: String = ""
@@ -235,6 +237,12 @@ func _show_frame(anim: String, idx: int) -> void:
 func _animate(delta: float, move_ratio: float) -> void:
 	if _sprite == null or not _has_texture:
 		return
+	if _hit_freeze > 0.0:
+		_hit_freeze = maxf(0.0, _hit_freeze - delta)
+		_sprite.scale = _squash
+		_sprite.rotation = _hit_tilt
+		_sprite.position = _recoil + Vector2(randf_range(-1.2, 1.2), randf_range(-0.8, 0.8)) - Vector2(0.0, _height)
+		return
 	_hurt_timer = maxf(0.0, _hurt_timer - delta)
 	_spawn_timer = maxf(0.0, _spawn_timer - delta)
 	_walk_phase = fposmod(_walk_phase + delta * CreatureArt.loop_fps(enemy_type, true) / 8.0 * move_ratio, 1.0)
@@ -260,6 +268,7 @@ func _animate(delta: float, move_ratio: float) -> void:
 func _pose_sprite(delta: float) -> void:
 	_squash = _squash.lerp(Vector2.ONE, clampf(delta * 13.0, 0.0, 1.0))
 	_recoil = _recoil.move_toward(Vector2.ZERO, delta * 38.0)
+	_hit_tilt = lerpf(_hit_tilt, 0.0, clampf(delta * 11.0, 0.0, 1.0))
 	var pop := Vector2.ONE
 	if _spawn_timer > 0.0:
 		var t: float = clampf(1.0 - _spawn_timer / SPAWN_TIME, 0.0, 1.0)
@@ -268,7 +277,8 @@ func _pose_sprite(delta: float) -> void:
 	elif _sprite.modulate.a < 1.0:
 		_sprite.modulate.a = 1.0
 	_sprite.scale = _squash * pop
-	_sprite.rotation = lerpf(_sprite.rotation, clampf(velocity.x / 60.0, -1.0, 1.0) * 0.07, clampf(delta * 8.0, 0.0, 1.0))
+	var move_tilt: float = clampf(velocity.x / 60.0, -1.0, 1.0) * 0.07
+	_sprite.rotation = lerpf(_sprite.rotation, move_tilt + _hit_tilt, clampf(delta * 14.0, 0.0, 1.0))
 	_sprite.position = _recoil - Vector2(0.0, _height)
 	if enemy_type == "coil_drone":
 		_sprite.position.y -= 3.0 + sin(_anim_time * 3.0) * 1.6
@@ -374,7 +384,7 @@ func _physics_process(delta: float) -> void:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
 		if _sprite != null:
 			if _flash_timer > 0.0:
-				_sprite.modulate = Color(2.5, 2.5, 2.5, 1.0)
+				_sprite.modulate = Color(3.0, 3.0, 3.0, 1.0)
 			else:
 				_sprite.modulate = _base_tint()
 
@@ -652,16 +662,16 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 	var final_dmg: float = maxf(1.0, amount * guard)
 	net_last_hitter = Net.my_id()
 	hp = maxf(0.0, hp - final_dmg)
-	_react(is_crit, blocked)
-	SoundManager.play_sfx("crit" if is_crit else "hit", 0.12, -13.0 if blocked else -8.5)
-
+	var push_dir: Vector2 = Vector2.ZERO
 	if player_node != null:
-		var push_dir: Vector2 = (global_position - player_node.global_position).normalized()
+		push_dir = (global_position - player_node.global_position).normalized()
 		if push_dir.length_squared() > 0.01:
 			_knockback = push_dir * (48.0 if is_champion else 82.0) * (0.35 if blocked else 1.0)
-			_recoil = push_dir * (4.5 if is_crit else 3.0)
-
+			_recoil = push_dir * (5.5 if is_crit else 3.4)
 	var num_color: Color = Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type)
+	_react(is_crit, blocked, final_dmg, push_dir, Color("#D8C8A8") if blocked else num_color)
+	SoundManager.play_sfx("crit" if is_crit else "hit", 0.12, -13.0 if blocked else -8.5)
+
 	_show_damage(final_dmg, Color("#B09A80") if blocked else num_color, is_crit and not blocked)
 	if passives != null:
 		passives.on_hit_landed(is_crit, source)
@@ -681,13 +691,40 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 	return final_dmg
 
 
-func _react(is_crit: bool, blocked: bool) -> void:
+func _react(is_crit: bool, blocked: bool, damage: float = 0.0, push_dir: Vector2 = Vector2.ZERO, color: Color = Color.WHITE) -> void:
+	var weight: float = clampf(damage / maxf(1.0, max_hp), 0.22, 1.0) if damage > 0.0 else (0.65 if is_crit else 0.30)
 	if blocked:
 		_block_timer = 0.18
+		weight *= 0.55
+		_squash = Vector2(1.12, 0.90)
 	else:
-		_flash_timer = 0.11
+		_flash_timer = 0.13 if is_crit else lerpf(0.09, 0.12, weight)
 		_hurt_timer = HURT_TIME
-	_squash = Vector2(1.26, 0.76) if is_crit else Vector2(1.16, 0.85)
+		_squash = Vector2(lerpf(1.28, 1.42, weight), lerpf(0.74, 0.62, weight)) if is_crit else Vector2(lerpf(1.16, 1.30, weight), lerpf(0.84, 0.72, weight))
+		if _sprite != null:
+			_sprite.modulate = Color(3.0, 3.0, 3.0, 1.0)
+
+	var lean_dir: float = signf(push_dir.x) if absf(push_dir.x) > 0.12 else (1.0 if _sprite != null and _sprite.flip_h else -1.0)
+	_hit_tilt = lean_dir * lerpf(0.16, 0.38, weight) * (1.25 if is_crit and not blocked else (0.45 if blocked else 1.0))
+	if _sprite != null:
+		_sprite.rotation = _hit_tilt
+
+	var wr: Node = get_tree().get_first_node_in_group("world_root") if is_inside_tree() else null
+	if wr != null and damage > 0.0:
+		var layer: Node2D = wr.call("get_effects_layer") as Node2D if wr.has_method("get_effects_layer") else null
+		if layer != null:
+			CombatFx.impact(layer, global_position + Vector2(0.0, -7.0), push_dir if push_dir.length_squared() > 0.01 else Vector2(lean_dir, 0.0), weight, color, is_crit and not blocked)
+		if not blocked and wr.has_method("add_shake"):
+			wr.call("add_shake", lerpf(1.0, 3.4, weight) * (1.30 if is_crit else 1.0), push_dir)
+		# Micro-pausa solo en críticos fuertes; en sala congela únicamente este sprite.
+		if is_crit and not blocked and (weight >= 0.35 or is_champion):
+			var pause_ms: int = clampi(int(round(lerpf(34.0, 56.0, weight))), DeathFx.HIT_STOP_MIN_MS, DeathFx.HIT_STOP_MAX_MS)
+			if Net.is_online():
+				_hit_freeze = float(pause_ms) / 1000.0
+			else:
+				var dfx: DeathFx = wr.get_node_or_null("DeathFx") as DeathFx
+				if dfx != null:
+					dfx.request_hit_stop(pause_ms, 0.06)
 
 
 ## Daño en el tiempo: sin empuje, sin crítico y sin activar efectos de golpe.
@@ -705,11 +742,12 @@ func take_dot_damage(amount: float, _damage_type: int, color: Color) -> void:
 
 func _show_damage(amount: float, color: Color, is_crit: bool) -> void:
 	var txt: String = ("%d!" if is_crit else "%d") % maxi(1, int(round(amount)))
+	var at: Vector2 = global_position + Vector2(randf_range(-5.0, 5.0), -18.0 if is_crit else -16.0)
 	var wr: Node = get_tree().get_first_node_in_group("world_root")
 	if wr != null and wr.has_method("spawn_floating_text"):
-		wr.call("spawn_floating_text", global_position + Vector2(0.0, -16.0), txt, color, is_crit)
+		wr.call("spawn_floating_text", at, txt, color, is_crit)
 	else:
-		EventBus.floating_text_requested.emit(global_position + Vector2(0.0, -16.0), txt, color)
+		EventBus.floating_text_requested.emit(at, txt, color)
 
 
 func _die() -> void:
@@ -835,12 +873,13 @@ func net_die(mine: bool, at: Vector2, push: Vector2) -> void:
 
 
 ## Golpe de un invitado, ya calculado con sus pasivas.
-func net_take_hit(amount: float, _damage_type: int, is_crit: bool, blocked: bool, peer_id: int) -> void:
+func net_take_hit(amount: float, damage_type: int, is_crit: bool, blocked: bool, peer_id: int) -> void:
 	if _dead:
 		return
 	net_last_hitter = peer_id
 	hp = maxf(0.0, hp - amount)
-	_react(is_crit, blocked)
+	var col: Color = Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type)
+	_react(is_crit, blocked, amount, Vector2.ZERO, Color("#D8C8A8") if blocked else col)
 	queue_redraw()
 	if hp <= 0.0:
 		_die()

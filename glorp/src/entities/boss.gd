@@ -60,6 +60,8 @@ var _home_in_room: bool = false
 var _walk_phase: float = 0.0
 var _squash: Vector2 = Vector2.ONE
 var _jolt: Vector2 = Vector2.ZERO
+var _hit_tilt: float = 0.0
+var _hit_freeze: float = 0.0
 var _height: float = 0.0
 var _pending_attack: int = -1
 var _flash_timer: float = 0.0
@@ -419,6 +421,12 @@ func _begin_follow_through() -> void:
 func _animate(delta: float, move_ratio: float) -> void:
 	if _sprite == null or not _has_texture:
 		return
+	if _hit_freeze > 0.0:
+		_hit_freeze = maxf(0.0, _hit_freeze - delta)
+		_sprite.scale = _squash
+		_sprite.rotation = _hit_tilt
+		_sprite.position = _jolt + Vector2(randf_range(-1.2, 1.2), randf_range(-0.8, 0.8)) - Vector2(0.0, _height)
+		return
 	_hurt_timer = maxf(0.0, _hurt_timer - delta)
 	_walk_phase = fposmod(_walk_phase + delta * CreatureArt.loop_fps(boss_type, true) / 8.0 * move_ratio, 1.0)
 
@@ -455,11 +463,13 @@ func _animate(delta: float, move_ratio: float) -> void:
 func _pose_sprite(delta: float) -> void:
 	_squash = _squash.lerp(Vector2.ONE, clampf(delta * 11.0, 0.0, 1.0))
 	_jolt = _jolt.move_toward(Vector2.ZERO, delta * 30.0)
+	_hit_tilt = lerpf(_hit_tilt, 0.0, clampf(delta * 11.0, 0.0, 1.0))
 	_sprite.scale = _squash
 	_sprite.position = _jolt - Vector2(0.0, _height)
 	if FLOATERS.has(boss_type) and _activated:
 		_sprite.position.y -= 2.0 + sin(_anim_time * 2.4) * 2.2
-	_sprite.rotation = lerpf(_sprite.rotation, clampf(velocity.x / 200.0, -1.0, 1.0) * 0.12, clampf(delta * 6.0, 0.0, 1.0))
+	var move_tilt: float = clampf(velocity.x / 200.0, -1.0, 1.0) * 0.12
+	_sprite.rotation = lerpf(_sprite.rotation, move_tilt + _hit_tilt, clampf(delta * 12.0, 0.0, 1.0))
 
 
 func _draw() -> void:
@@ -497,7 +507,7 @@ func _physics_process(delta: float) -> void:
 	_anim_time += delta
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
-		_sprite.modulate = Color(2.4, 2.4, 2.4, 1.0) if _flash_timer > 0.0 else Color.WHITE
+		_sprite.modulate = Color(2.8, 2.8, 2.8, 1.0) if _flash_timer > 0.0 else Color.WHITE
 
 	var player_node: Node2D = get_player()
 	# Los peligros, y el jefe mientras vuela hacia ellos, no se ralentizan: el aviso no miente.
@@ -822,13 +832,10 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 		amount = float(hit["amount"])
 		is_crit = bool(hit["crit"])
 	var final_dmg: float = maxf(1.0, amount)
-	_flash_timer = 0.09
 	var hitter: Node2D = get_tree().get_first_node_in_group("player") as Node2D
-	if hitter != null:
-		_jolt = (global_position - hitter.global_position).normalized() * (3.0 if is_crit else 1.6)
-	if is_crit or final_dmg > max_hp * 0.03:
-		_hurt_timer = 0.18
-		_squash = Vector2(1.08, 0.94)
+	var push_dir: Vector2 = (global_position - hitter.global_position).normalized() if hitter != null else Vector2.RIGHT
+	var hit_color: Color = Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type)
+	_react(final_dmg, push_dir, hit_color, is_crit)
 	SoundManager.play_sfx("crit" if is_crit else "hit", 0.10, -7.5)
 	if passives != null:
 		passives.on_hit_landed(is_crit, source)
@@ -865,13 +872,50 @@ func _lose_hp(amount: float, color: Color, is_crit: bool, show: bool = true) -> 
 		_die()
 
 
+func _react(amount: float, push_dir: Vector2, color: Color, is_crit: bool) -> void:
+	var ratio: float = amount / maxf(1.0, max_hp)
+	var weight: float = clampf(ratio * 6.0 + (0.20 if is_crit else 0.0), 0.28, 1.0)
+	var telegraphing: bool = _windup_timer > 0.0 or _hold_timer > 0.0
+	# Destello breve: acusa el golpe sin tapar el telegrafiado de ataque.
+	_flash_timer = 0.095 if is_crit else (0.065 if telegraphing else 0.085)
+	if _sprite != null:
+		_sprite.modulate = Color(2.8, 2.8, 2.8, 1.0)
+	var dir: Vector2 = push_dir.normalized() if push_dir.length_squared() > 0.01 else Vector2.RIGHT
+	var damp: float = 0.55 if telegraphing else 1.0
+	_jolt = dir * lerpf(2.2, 5.2, weight) * damp
+	_squash = Vector2(lerpf(1.08, 1.20, weight), lerpf(0.93, 0.82, weight)) if not telegraphing else Vector2(1.08, 0.93)
+	var lean_dir: float = signf(dir.x) if absf(dir.x) > 0.12 else (1.0 if _sprite != null and _sprite.flip_h else -1.0)
+	_hit_tilt = lean_dir * lerpf(0.07, 0.18, weight) * damp
+	if _sprite != null:
+		_sprite.rotation = _hit_tilt
+	if is_crit or ratio >= 0.03:
+		_hurt_timer = 0.18
+
+	var wr: Node = _get_world_root()
+	if wr != null:
+		var layer: Node2D = wr.call("get_effects_layer") as Node2D if wr.has_method("get_effects_layer") else null
+		if layer != null:
+			CombatFx.impact(layer, global_position + Vector2(0.0, -14.0), dir, weight, color, is_crit)
+		if wr.has_method("add_shake"):
+			wr.call("add_shake", lerpf(1.8, 4.4, weight) * (1.25 if is_crit else 1.0), dir)
+		if is_crit or ratio >= 0.025:
+			var pause_ms: int = clampi(int(round(lerpf(34.0, 66.0, weight))), DeathFx.HIT_STOP_MIN_MS, DeathFx.HIT_STOP_MAX_MS)
+			if Net.is_online():
+				_hit_freeze = float(pause_ms) / 1000.0
+			else:
+				var dfx: DeathFx = wr.get_node_or_null("DeathFx") as DeathFx
+				if dfx != null:
+					dfx.request_hit_stop(pause_ms, 0.06)
+
+
 func _show_damage(amount: float, color: Color, is_crit: bool) -> void:
 	var txt: String = ("%d!" if is_crit else "%d") % maxi(1, int(round(amount)))
+	var at: Vector2 = global_position + Vector2(randf_range(-7.0, 7.0), -28.0 if is_crit else -26.0)
 	var wr: Node = _get_world_root()
 	if wr != null and wr.has_method("spawn_floating_text"):
-		wr.call("spawn_floating_text", global_position + Vector2(0.0, -26.0), txt, color, is_crit)
+		wr.call("spawn_floating_text", at, txt, color, is_crit)
 	else:
-		EventBus.floating_text_requested.emit(global_position + Vector2(0.0, -26.0), txt, color)
+		EventBus.floating_text_requested.emit(at, txt, color)
 
 
 func _die() -> void:
@@ -989,9 +1033,7 @@ func net_take_hit(amount: float, damage_type: int, is_crit: bool, _blocked: bool
 	if not _activated:
 		_activate()
 	net_last_hitter = peer_id
-	_flash_timer = 0.09
-	if is_crit or amount > max_hp * 0.03:
-		_hurt_timer = 0.18
-		_squash = Vector2(1.08, 0.94)
+	var hit_color: Color = Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type)
+	_react(amount, Vector2.RIGHT, hit_color, is_crit)
 	_try_stagger(amount)
 	_lose_hp(amount, GameEnums.damage_type_color(damage_type), is_crit, false)

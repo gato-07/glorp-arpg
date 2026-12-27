@@ -21,6 +21,7 @@ var sit: bool = false        ## Sentado en un taburete bajo
 var turn: int = 0            ## 1 = tumbado
 var drop: int = 0            ## Con turn: altura sobre el suelo
 var wind: bool = false
+var strike: bool = false     ## Frame exacto de contacto/impacto de una acción
 var time: float = 0.1        ## Duración relativa
 
 

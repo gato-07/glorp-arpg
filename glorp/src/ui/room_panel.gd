@@ -651,9 +651,15 @@ func _build_member_card(idx: int) -> Dictionary:
 	action_slot.custom_minimum_size = Vector2(0.0, 17.0)
 	occupied.add_child(action_slot)
 
-	var kick_btn := _make_action_btn("Expulsar", ERROR_COLOR, false, 72.0, 16.0, 7, func() -> void: _on_kick_slot(idx))
+	var kick_btn := _make_action_btn("Expulsar", ERROR_COLOR, false, 48.0, 16.0, 7, func() -> void: _on_kick_slot(idx))
 	kick_btn.name = "KickButton_%d" % idx
-	action_slot.add_child(kick_btn)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 3)
+	action_slot.add_child(actions)
+	var trade_btn := _make_action_btn("Comerciar", UiTheme.BRASS_BORDER, false, 48.0, 16.0, 7, func() -> void: EventBus.trade_requested.emit(int(_slot_cards[idx].get("peer_id", -1))))
+	trade_btn.name = "TradeButton_%d" % idx
+	actions.add_child(trade_btn)
+	actions.add_child(kick_btn)
 
 	# Contenido cuando está libre
 	var empty_wrap := CenterContainer.new()
@@ -682,6 +688,7 @@ func _build_member_card(idx: int) -> Dictionary:
 		"name": name_lbl,
 		"level": level_lbl,
 		"kick": kick_btn,
+		"trade": trade_btn,
 		"peer_id": -1,
 	}
 
@@ -859,6 +866,8 @@ func _refresh_in_room() -> void:
 
 			var kick_btn: Button = card["kick"] as Button
 			kick_btn.visible = is_host and not m_host and not m_me
+			(card["trade"] as Button).visible = not m_me
+			(card["trade"] as Button).disabled = m_down
 		else:
 			card["peer_id"] = -1
 			occ.visible = false

@@ -4,6 +4,12 @@ extends RefCounted
 
 
 static func generate_zone(zone_id: String, seed_value: int = 1337) -> ZoneData:
+	var zone: ZoneData = _trace(zone_id, seed_value)
+	PoiPlacer.place(zone)
+	return zone
+
+
+static func _trace(zone_id: String, seed_value: int) -> ZoneData:
 	match zone_id:
 		"overworld":
 			return ZoneOverworld.build(seed_value)
@@ -126,6 +132,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	zone.room_tile = Vector2i(35, 5)
 	zone.cook_tile = Vector2i(9, 26)
 	zone.table_tile = Vector2i(13, 27)
+	zone.juan_tile = Vector2i(21, 21)
 
 	zone.portals.append({
 		"tile": portal_tile,
@@ -145,6 +152,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		zone.room_tile,
 		zone.cook_tile,
 		zone.table_tile,
+		zone.juan_tile,
 		portal_tile,
 	]
 	var blocked: Array[Vector2i] = key_tiles.duplicate()
@@ -185,6 +193,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		{"tile": Vector2i(19, 12), "prop_id": "prop_lamp"},
 		{"tile": Vector2i(27, 12), "prop_id": "prop_lamp"},
 		{"tile": Vector2i(19, 20), "prop_id": "prop_lamp"},
+		{"tile": Vector2i(20, 20), "prop_id": "prop_folding_chair", "solid": Vector2(14.0, 6.0)},
 		{"tile": Vector2i(18, 22), "prop_id": "prop_tree"},
 		{"tile": Vector2i(28, 24), "prop_id": "prop_tree"},
 		{"tile": Vector2i(19, 26), "prop_id": "prop_tree"},

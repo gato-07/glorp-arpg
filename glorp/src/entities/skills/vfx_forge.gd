@@ -410,20 +410,22 @@ func _draw() -> void:
 			_draw_drops()
 
 
-# Motas que se juntan en la mano y, al cerrar, un destello.
+# Motas que se juntan en la mano con aro luminoso de anticipación y destello final.
 func _draw_charge() -> void:
 	var q: float = _q()
 	var hand: Vector2 = Vector2(0.0, -10.0) + aim * 6.0
-	if q >= 0.99:
-		star(self, hand, radius * 0.45, ramp)
+	ring(self, Vector2.ZERO, radius * (1.0 - 0.55 * q), 2.0, Color(ramp[1] as Color, 0.78 * (1.0 - q * 0.5)), 2, _step)
+	if q >= 0.80:
+		star(self, hand, radius * (0.42 + 0.26 * (1.0 - q) * 5.0), [ramp[1], ramp[2], Color.WHITE])
 		return
 	for i: int in range(amount):
 		var a: float = TAU * float(i) / float(amount) + rnd(salt, i) * 0.7
 		var d: float = radius * (1.0 - q) * (0.7 + 0.5 * rnd(salt, i + 20))
-		var p: Vector2 = hand + Vector2.from_angle(a + q * 1.2) * d
+		var p: Vector2 = hand + Vector2.from_angle(a + q * 1.4) * d
 		px(self, p, 2.0, 2.0, ramp[1 if i % 2 == 0 else 2] as Color)
 		px(self, p + Vector2.from_angle(a) * 3.0, 1.0, 1.0, ramp[0] as Color)
-	px(self, hand - Vector2.ONE, 2.0 + roundf(q * 2.0), 2.0 + roundf(q * 2.0), ramp[2] as Color)
+	var core_s: float = 2.0 + roundf(q * 3.0)
+	px(self, hand - Vector2(core_s, core_s) * 0.5, core_s, core_s, Color.WHITE if q > 0.55 else ramp[2] as Color)
 
 
 # Chispazo: destello y esquirlas que caen.
@@ -459,40 +461,45 @@ func _draw_gears() -> void:
 		stamp(self, ground - Vector2(0.0, hop + 2.0), id, "gold" if gold and i % 3 == 0 else ("steel" if i % 2 == 0 else "gold"))
 
 
-# Explosión: fogonazo, bola de fuego que se rompe y humo que sube.
+# Explosión: fogonazo blanco intenso, onda al radio exacto, bola de fuego y humo con brasas.
 func _draw_blast() -> void:
 	var q: float = _q()
 	if _step <= 1:
-		star(self, Vector2.ZERO, radius * (0.45 + 0.25 * float(_step)), ramp)
-		puff(self, Vector2.ZERO, radius * (0.6 + 0.3 * float(_step)), [ramp[1], ramp[2], Color.WHITE], 0.3, _step)
+		star(self, Vector2.ZERO, radius * (0.62 + 0.25 * float(_step)), [ramp[1], ramp[2], Color.WHITE])
+		puff(self, Vector2.ZERO, radius * (0.72 + 0.25 * float(_step)), [ramp[1], ramp[2], Color.WHITE], 0.25, _step)
+		ring(self, Vector2.ZERO, radius * (0.45 + 0.30 * float(_step)), 3.0, Color.WHITE)
 		return
+	if q < 0.55:
+		var rq: float = q / 0.55
+		ring(self, Vector2.ZERO, radius * (0.35 + 0.65 * (1.0 - pow(1.0 - rq, 2.2))), 3.0, Color(ramp[2] as Color, 1.0 - rq))
 	for i: int in range(amount):
 		var a: float = TAU * float(i) / float(amount) + rnd(salt, i) * 0.6
-		var d: float = radius * (0.30 + 0.62 * sqrt(q)) * (0.65 + 0.4 * rnd(salt, i + 3))
-		var p := Vector2(cos(a) * d, sin(a) * d * 0.7 - q * 12.0)
-		var hot: bool = q < 0.42 + 0.2 * rnd(salt, i + 11)
-		puff(self, p, radius * 0.36, ramp if hot else RAMPS["smoke"], q, i)
-	if q < 0.4:
-		puff(self, Vector2(0.0, -4.0 * q), radius * 0.42, [ramp[1], ramp[2], Color.WHITE], q, 1)
-	for i: int in range(6):
-		var v: Vector2 = Vector2.from_angle(TAU * rnd(salt, i + 40)) * radius * 1.15
-		px(self, v * sqrt(q) + Vector2(0.0, 14.0 * q * q), 2.0, 2.0, ramp[1 if q < 0.6 else 0] as Color)
+		var d: float = radius * (0.28 + 0.62 * sqrt(q)) * (0.65 + 0.35 * rnd(salt, i + 3))
+		var p := Vector2(cos(a) * d, sin(a) * d * 0.7 - q * 14.0)
+		var hot: bool = q < 0.48 + 0.2 * rnd(salt, i + 11)
+		puff(self, p, radius * 0.40, ramp if hot else RAMPS["smoke"], q, i)
+	if q < 0.45:
+		puff(self, Vector2(0.0, -4.0 * q), radius * 0.48, [ramp[1], ramp[2], Color.WHITE], q, 1)
+	for i: int in range(10):
+		var v: Vector2 = Vector2.from_angle(TAU * rnd(salt, i + 40)) * radius * 0.96
+		px(self, v * sqrt(q) + Vector2(0.0, 14.0 * q * q), 2.0 if q < 0.65 else 1.0, 2.0 if q < 0.65 else 1.0, Color.WHITE if q < 0.25 and i % 2 == 0 else ramp[1 if q < 0.65 else 0] as Color)
 
 
-# Quemadura en el suelo que se deshace en trama.
+# Quemadura en el suelo con brasas que se enfrían y se apagan en trama.
 func _draw_scorch() -> void:
 	var q: float = _q()
-	for i: int in range(26):
+	for i: int in range(30):
 		var a: float = float(i) * 2.399
-		var d: float = radius * sqrt(float(i) / 26.0)
-		if rnd(salt, i) < maxf(0.0, q - 0.35) * 1.6:
+		var d: float = radius * sqrt(float(i) / 30.0)
+		if rnd(salt, i) < maxf(0.0, q - 0.40) * 1.65:
 			continue
-		var s: float = 3.0 if i < 14 else 2.0
-		px(self, Vector2(cos(a) * d, sin(a) * d * FLAT), s + 1.0, s - 1.0, Color(INK, 0.55))
-	if q < 0.5:
-		for i: int in range(5):
-			var p := Vector2(cos(float(i) * 1.7), sin(float(i) * 1.7) * FLAT) * radius * 0.5
-			px(self, p, 1.0, 1.0, ramp[1 if (_step + i) % 3 != 0 else 0] as Color)
+		var s: float = 3.0 if i < 16 else 2.0
+		px(self, Vector2(cos(a) * d, sin(a) * d * FLAT), s + 1.0, s - 1.0, Color(INK, 0.62))
+	if q < 0.72:
+		for i: int in range(8):
+			var p := Vector2(cos(float(i) * 1.7), sin(float(i) * 1.7) * FLAT) * radius * (0.25 + 0.45 * rnd(salt, i + 9))
+			var hot_col: Color = ramp[2] as Color if q < 0.25 else (ramp[1] as Color if (_step + i) % 3 != 0 else ramp[0] as Color)
+			px(self, p, 2.0 if q < 0.35 else 1.0, 1.0, Color(hot_col, clampf((0.72 - q) * 2.2, 0.0, 1.0)))
 
 
 # Corona de polvo que rueda a ras de suelo.
@@ -512,53 +519,60 @@ func _draw_smoke() -> void:
 		puff(self, Vector2(cos(a) * d, sin(a) * d * 0.7 - 10.0 * q), 9.0 + 6.0 * rnd(salt, i), ramp, clampf(q + 0.12 * rnd(salt, i + 8), 0.0, 1.0), i)
 
 
-# Onda a ras de suelo: frente dentado con cola a trazos.
+# Onda a ras de suelo: frente blanco brillante, cuerpo dentado al radio exacto y cola a trazos.
 func _draw_shock() -> void:
 	var q: float = _q()
-	var r: float = radius * (0.25 + 0.75 * (1.0 - pow(1.0 - q, 2.0)))
+	var r: float = radius * (0.22 + 0.78 * (1.0 - pow(1.0 - q, 2.3)))
 	var fade: float = _hold()
+	if _step <= 1:
+		ring(self, Vector2.ZERO, r, 3.0, Color.WHITE)
 	ring(self, Vector2.ZERO, r, 3.0, Color(ramp[1] as Color, fade), 3, _step)
-	ring(self, Vector2.ZERO, r - 3.0, 2.0, Color(ramp[2] as Color, fade), 2, _step)
-	ring(self, Vector2.ZERO, r * 0.78, 2.0, Color(ramp[0] as Color, fade * 0.8), 2, -_step)
+	ring(self, Vector2.ZERO, maxf(2.0, r - 3.0), 2.0, Color(ramp[2] as Color, fade), 2, _step)
+	ring(self, Vector2.ZERO, r * 0.76, 2.0, Color(ramp[0] as Color, fade * 0.85), 2, -_step)
 	if gold:
-		ring(self, Vector2.ZERO, r + 4.0, 2.0, Color("#ffd25a", fade), 1, _step)
+		ring(self, Vector2.ZERO, r, 2.0, Color("#ffd25a", fade), 1, _step)
 
 
-# Cascotes en parábola que caen y se quedan un momento.
+# Cascotes en parábola que caen con polvo al aterrizar y quedan un momento.
 func _draw_rocks() -> void:
 	var q: float = _q()
 	for i: int in range(amount):
 		var a: float = TAU * float(i) / float(amount) + rnd(salt, i) * 0.7
-		var fly: float = clampf(q * 1.7, 0.0, 1.0)
-		var ground: Vector2 = Vector2(cos(a), sin(a) * FLAT) * radius * (0.45 + 0.6 * rnd(salt, i + 6)) * fly
-		var up: float = sin(fly * PI) * (14.0 + 16.0 * rnd(salt, i + 12))
-		if q > 0.82 and (_step + i) % 2 == 0:
+		var fly: float = clampf(q * 1.65, 0.0, 1.0)
+		var ground: Vector2 = Vector2(cos(a), sin(a) * FLAT) * radius * (0.42 + 0.56 * rnd(salt, i + 6)) * fly
+		var up: float = sin(fly * PI) * (18.0 + 18.0 * rnd(salt, i + 12))
+		if q > 0.84 and (_step + i) % 2 == 0:
 			continue
-		px(self, ground - Vector2(2.0, 0.0), 4.0, 1.0, Color(0, 0, 0, 0.35))
+		px(self, ground - Vector2(2.0, 0.0), 4.0, 1.0, Color(0, 0, 0, 0.40))
 		stamp(self, ground - Vector2(0.0, up + 1.0), "rock%d" % (i % 3), "gold" if gold and i % 4 == 0 else "rock")
+		if fly >= 0.95 and q < 0.78:
+			px(self, ground + Vector2(-3.0, -1.0), 2.0, 1.0, Color("#c9b28a", 0.65))
+			px(self, ground + Vector2(2.0, -1.0), 2.0, 1.0, Color("#c9b28a", 0.65))
 		if gold and fly < 1.0:
 			px(self, ground - Vector2(0.0, up - 4.0), 1.0, 2.0, Color("#ff8a34"))
 
 
-# Cráter: grietas radiales y losas levantadas en el borde.
+# Cráter: fogonazo inicial, grietas radiales con brasa que se enfría y losas levantadas.
 func _draw_crater() -> void:
 	var q: float = _q()
-	var grow: float = minf(1.0, float(_step + 1) / 3.0)
+	var grow: float = minf(1.0, float(_step + 1) / 2.5)
 	var fade: float = clampf((1.0 - q) * 2.5, 0.0, 1.0)
-	var glow := Color(ramp[1] as Color, clampf(1.25 - q * (1.0 if gold else 2.6), 0.0, 1.0))
-	for i: int in range(18):
+	var glow := Color(ramp[2 if q < 0.20 else 1] as Color, clampf(1.35 - q * (1.05 if gold else 2.2), 0.0, 1.0))
+	if _step <= 1:
+		star(self, Vector2.ZERO, radius * 0.48, [ramp[1], ramp[2], Color.WHITE])
+	for i: int in range(22):
 		var a: float = float(i) * 2.399
-		var d: float = radius * 0.42 * sqrt(float(i) / 18.0) * grow
-		px(self, Vector2(cos(a) * d, sin(a) * d * FLAT) - Vector2(2, 1), 5.0, 3.0, Color(INK, 0.5 * fade))
+		var d: float = radius * 0.46 * sqrt(float(i) / 22.0) * grow
+		px(self, Vector2(cos(a) * d, sin(a) * d * FLAT) - Vector2(2, 1), 5.0, 3.0, Color(INK, 0.60 * fade))
 	for i: int in range(amount):
-		var a: float = TAU * float(i) / float(amount) + (rnd(salt, i) - 0.5) * 0.5
-		var len_r: float = radius * grow * (0.75 + 0.3 * rnd(salt, i + 4))
-		crack(self, Vector2(cos(a), sin(a) * FLAT) * 5.0, Vector2(cos(a), sin(a) * FLAT) * len_r, salt + i, 5.0, glow, fade)
+		var a: float = TAU * float(i) / float(amount) + (rnd(salt, i) - 0.5) * 0.45
+		var len_r: float = radius * grow * (0.78 + 0.22 * rnd(salt, i + 4))
+		crack(self, Vector2(cos(a), sin(a) * FLAT) * 4.0, Vector2(cos(a), sin(a) * FLAT) * len_r, salt + i, 5.0, glow, fade)
 	for i: int in range(amount):
 		var a: float = TAU * (float(i) + 0.5) / float(amount)
-		var p: Vector2 = Vector2(cos(a), sin(a) * FLAT) * radius * 0.50 * grow
-		var h: float = roundf((5.0 + 3.0 * rnd(salt, i)) * clampf(2.6 - q * 2.6, 0.0, 1.0))
-		slab(self, p, h * 1.6, 8.0, signf(p.x), Color("#ff9f43", glow.a) if gold else Color.TRANSPARENT, fade)
+		var p: Vector2 = Vector2(cos(a), sin(a) * FLAT) * radius * 0.52 * grow
+		var h: float = roundf((6.0 + 3.0 * rnd(salt, i)) * clampf(2.6 - q * 2.6, 0.0, 1.0))
+		slab(self, p, h * 1.65, 8.0, signf(p.x), Color("#ff9f43", glow.a) if gold else Color(ramp[1] as Color, glow.a * 0.65), fade)
 
 
 # Rayo por una lista de puntos del mundo: el arco recorre los saltos y luego parpadea.
@@ -719,16 +733,20 @@ func _draw_plates() -> void:
 		stamp(self, Vector2(cos(a) * out, sin(a) * out * 0.95 - 8.0), "plate", "gold" if gold else "tesla", 0.9)
 
 
-# Mira que se cierra donde va a caer algo.
+# Mira luminosa que se cierra con chispas de anticipación donde va a caer algo.
 func _draw_reticle() -> void:
 	var q: float = _q()
-	var r: float = radius * (1.35 - 0.35 * q)
-	ring(self, Vector2.ZERO, r, 2.0, Color(ramp[1] as Color, 0.75), 2, _step)
-	shadow(self, Vector2.ZERO, 3.0 + 5.0 * q, 0.45)
+	var r: float = radius * (1.28 - 0.28 * q)
+	ring(self, Vector2.ZERO, r, 2.0, Color(ramp[1] as Color, 0.85), 2, _step)
+	if q > 0.55:
+		ring(self, Vector2.ZERO, radius * (1.0 - (q - 0.55) * 1.6), 1.0, Color(ramp[2] as Color, 0.9), 0, 0)
+	shadow(self, Vector2.ZERO, 4.0 + 5.0 * q, 0.48)
 	for i: int in range(4):
 		var a: float = PI * 0.25 + PI * 0.5 * float(i)
 		var d := Vector2(cos(a), sin(a) * FLAT)
-		line(self, d * r * 0.7, d * r * 0.95, 2.0, ramp[2] as Color)
+		line(self, d * r * 0.68, d * r * 0.96, 2.0, Color.WHITE if q > 0.78 else ramp[2] as Color)
+	if q > 0.6:
+		star(self, Vector2.ZERO, 3.0 + 4.0 * ((q - 0.6) / 0.4), ramp, false)
 
 
 # Gotas que salpican y dejan mancha.

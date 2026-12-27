@@ -6,6 +6,7 @@ const STYLES: Dictionary = {
 	"merchant": {"cps": 44.0, "every": 3, "jitter": 0.16, "db": -12.0},
 	"trainer": {"cps": 30.0, "every": 3, "jitter": 0.04, "db": -15.0},
 	"cook": {"cps": 24.0, "every": 4, "jitter": 0.03, "db": -13.0},
+	"juan": {"cps": 35.0, "every": 3, "jitter": 0.05, "db": -12.0},
 }
 
 var talking: bool = false

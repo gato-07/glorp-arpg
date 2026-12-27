@@ -1,8 +1,14 @@
 extends Node
 
-var level: int = 1
+var level: int = 1:
+	set(v):
+		level = v
+		if equipment != null:
+			equipment.wearer_level = v
 var xp: int = 0
 var xp_to_next: int = 100
+const ATTR_POINTS_PER_LEVEL: int = 3
+
 var unspent_attr_points: int = 5
 var allocated_attrs: StatBlock = StatBlock.new()
 var skill_tree: SkillTreeState = SkillTreeState.new()
@@ -10,13 +16,17 @@ var shards: int = 0
 var current_zone_id: String = "hub"
 var discovered_zones: Dictionary = {}
 var inventory: Inventory = Inventory.new()
-var equipment: Equipment = Equipment.new()
+var equipment: Equipment = Equipment.new():
+	set(v):
+		equipment = v
+		equipment.wearer_level = level
 var computed_stats: ComputedStats = ComputedStats.new()
 var current_hp: float = 100.0
 var current_mana: float = 50.0
 var current_shield: float = 0.0
 var run_seed: int = 0
 var merchant: MerchantStock = MerchantStock.new()
+var bizarre_market: BizarreMarket = BizarreMarket.new()
 var character_name: String = ""
 var origin_story: String = ""
 var appearance: Dictionary = HeroArt.default_appearance()
@@ -25,6 +35,14 @@ var defeated_bosses: Dictionary = {}
 var opened_chests: Dictionary = {}
 ## Fichas del códice descubiertas (ver CodexData)
 var codex: Dictionary = {}
+## Encargos de Juan (ver QuestLog)
+var quests: QuestLog = QuestLog.new()
+## Tratos con otros jugadores que un corte dejó a medias (ver TradeJournal)
+var trades: TradeJournal = TradeJournal.new()
+## Unidades ofrecidas ahora mismo en un trato, por uid de objeto. No se guarda.
+var reserved: Dictionary = {}
+## Número de salida desde el Bastión. Cada expedición estrena mapas, jefes, cofres y género de Bibb.
+var expedition: int = 0
 var play_time: float = 0.0
 var deaths: int = 0
 var created_at: int = 0
@@ -107,9 +125,15 @@ func start_new_run(seed_override: int = -1, start_weapon_id: String = "") -> voi
 	defeated_bosses = {}
 	opened_chests = {}
 	codex = {}
+	quests = QuestLog.new()
+	trades = TradeJournal.new()
+	reserved = {}
+	expedition = 0
 	LegendaryOdds.pity = 0.0
 	merchant = MerchantStock.new()
 	merchant.reset(run_seed)
+	bizarre_market = BizarreMarket.new()
+	bizarre_market.reset(run_seed)
 
 	_finish_reset()
 	play_time = 0.0
@@ -152,7 +176,7 @@ func to_dict() -> Dictionary:
 		"inventory": inv, "equipment": eq,
 		"zones": discovered_zones.keys(), "bosses": defeated_bosses.keys(), "chests": opened_chests.keys(),
 		"codex": codex.keys(), "legend_pity": LegendaryOdds.pity,
-		"merchant": merchant.to_dict(), "appearance": appearance.duplicate(),
+		"merchant": merchant.to_dict(), "bizarre_market": bizarre_market.to_dict(), "quests": quests.to_dict(), "trades": trades.to_dict(), "expedition": expedition, "appearance": appearance.duplicate(),
 		"origin_story": origin_story,
 		"play_time": play_time, "deaths": deaths,
 	}
@@ -209,11 +233,22 @@ func load_dict(d: Dictionary) -> void:
 	for it: ItemInstance in homeless:
 		inventory.add_item(it)
 
+	quests = QuestLog.new()
+	quests.load_dict(_dict_of(d, "quests"))
+	trades = TradeJournal.new()
+	trades.load_dict(_dict_of(d, "trades"))
+	reserved = {}
+	expedition = maxi(0, _int_of(d, "expedition", 0))
 	merchant = MerchantStock.new()
 	if d.get("merchant") is Dictionary:
 		merchant.load_dict(d["merchant"] as Dictionary)
 	else:
 		merchant.reset(run_seed)
+	bizarre_market = BizarreMarket.new()
+	if d.get("bizarre_market") is Dictionary:
+		bizarre_market.load_dict(d["bizarre_market"] as Dictionary)
+	else:
+		bizarre_market.reset(run_seed)
 	_finish_reset()
 	play_time = maxf(0.0, float(d.get("play_time", 0.0)))
 	deaths = maxi(0, _int_of(d, "deaths", 0))
@@ -266,10 +301,10 @@ static func _set_of(d: Dictionary, key: String) -> Dictionary:
 	return out
 
 
-# Ajustada a las zonas grandes (2,4 veces más enemigos): una zona limpia sube 4 niveles al principio
-# y entre 1 y 2 al final.
+# Una zona limpia sube unos 2 niveles al principio y cerca de 1 al final: para la siguiente hace falta
+# repetir expedición o cumplir encargos (tests/tools/balance_sim.gd).
 func _xp_threshold_for_level(lvl: int) -> int:
-	return int(160.0 * pow(float(maxi(1, lvl)), 1.5))
+	return int(500.0 * pow(float(maxi(1, lvl)), 1.5))
 
 
 func _get_shield_cap_ratio() -> float:
@@ -395,7 +430,7 @@ func gain_xp(amount: int) -> bool:
 	while xp >= xp_to_next:
 		xp -= xp_to_next
 		level += 1
-		unspent_attr_points += 5
+		unspent_attr_points += ATTR_POINTS_PER_LEVEL
 		if skill_tree != null:
 			skill_tree.unspent_skill_points += 1
 		xp_to_next = _xp_threshold_for_level(level)
@@ -408,7 +443,7 @@ func gain_xp(amount: int) -> bool:
 			SoundManager.play_sfx("level_up", 0.02, -5.0)
 			EventBus.skill_tree_changed.emit()
 			EventBus.toast_message.emit(
-				"¡Nivel %d! +5 Atributos con Orvelia · +1 Habilidad [T]" % level,
+				"¡Nivel %d! +%d Atributos con Orvelia · +1 Habilidad [T]" % [level, ATTR_POINTS_PER_LEVEL],
 				Color("#FFD94A")
 			)
 			var unlocked: Array[Dictionary] = MealCatalog.unlocked_between(prev_level, level)
@@ -457,7 +492,14 @@ func add_item_to_inventory(item: ItemInstance) -> bool:
 	return ok
 
 
+## Cuántas unidades de esa pieza están ofrecidas en un trato: no se tocan hasta que acabe.
+func reserved_of(item: ItemInstance) -> int:
+	return int(reserved.get(item.uid, 0)) if item != null else 0
+
+
 func equip_from_inventory(inv_index: int, target_slot: int = -1) -> Dictionary:
+	if reserved_of(inventory.get_item(inv_index)) > 0:
+		return {"ok": false, "message": "Está ofrecido en el trato"}
 	var result: Dictionary = equipment.equip_from_inventory(inventory, inv_index, target_slot)
 	if bool(result.get("ok", false)):
 		recompute_stats(true)
@@ -480,6 +522,9 @@ func unequip_to_inventory(slot: int) -> bool:
 
 func use_consumable_from_inventory(slot_idx: int) -> bool:
 	var peek: ItemInstance = inventory.get_item(slot_idx)
+	if peek != null and reserved_of(peek) >= peek.quantity:
+		EventBus.toast_message.emit("Está ofrecido en el trato", Color("#FF8A94"))
+		return false
 	if peek != null and peek.is_consumable():
 		var why_not: String = ConsumableEffects.can_use(peek)
 		if why_not != "":
@@ -599,6 +644,14 @@ func spend_shards(amount: int) -> bool:
 	if is_inside_tree():
 		EventBus.shards_changed.emit(shards)
 	return true
+
+
+## Nueva salida desde el Bastión. La llama quien decide el viaje (en una sala, cada equipo la suya).
+func begin_expedition() -> void:
+	expedition += 1
+	opened_chests = {}
+	if is_inside_tree():
+		EventBus.expedition_started.emit(expedition)
 
 
 func discover_zone(zone_id: String) -> void:

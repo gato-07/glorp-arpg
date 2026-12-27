@@ -56,10 +56,13 @@ var _layer: _DragLayer
 var _inv_panels: Array[Panel] = []
 var _inv_icons: Array[TextureRect] = []
 var _inv_counts: Array[Label] = []
+## Casilla (Vector2i) -> etiqueta con el nivel que falta
+var _level_tags: Dictionary = {}
 var _equip_panels: Dictionary = {}
 var _equip_icons: Dictionary = {}
 var _equip_labels: Dictionary = {}
 
+var _marked_level: int = -1
 var _selected_inv_index: int = -1
 var _press_src: Vector2i = NOWHERE
 var _press_at: Vector2 = Vector2.ZERO
@@ -241,6 +244,7 @@ func _ready() -> void:
 	EventBus.equipment_changed.connect(refresh)
 	EventBus.player_stats_changed.connect(_refresh_stats)
 	EventBus.shards_changed.connect(_on_shards_changed)
+	EventBus.player_level_changed.connect(_on_level_changed)
 	visibility_changed.connect(_on_visibility_changed)
 	refresh()
 
@@ -322,10 +326,32 @@ func _build_slot(parent: Control, pos: Vector2, kind: int, idx: int) -> Array:
 	panel.add_child(icon)
 	icon.position = Vector2(2.0, 2.0)
 	icon.size = Vector2(32.0, 32.0)
+	_level_tags[Vector2i(kind, idx)] = make_level_tag(panel)
 	panel.gui_input.connect(slot_input.bind(kind, idx, panel))
 	panel.mouse_entered.connect(_show_tooltip.bind(Vector2i(kind, idx)))
 	panel.mouse_exited.connect(_hide_tooltip)
 	return [panel, icon]
+
+
+## Marca de las armas que piden más nivel del que tienes: icono enrojecido y el nivel en la esquina.
+static func make_level_tag(panel: Control) -> Label:
+	var tag := Label.new()
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tag.add_theme_font_size_override("font_size", 8)
+	tag.add_theme_color_override("font_color", ItemTooltip.TOO_HIGH)
+	tag.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.95))
+	tag.add_theme_constant_override("outline_size", 3)
+	panel.add_child(tag)
+	tag.position = Vector2(2.0, 0.0)
+	tag.size = Vector2(panel.size.x - 4.0, 11.0)
+	return tag
+
+
+static func mark_level(icon: TextureRect, tag: Label, item: ItemInstance) -> void:
+	var low: bool = item != null and item.level_block(GameState.level) != ""
+	icon.modulate = Color(1.0, 0.50, 0.50) if low else Color.WHITE
+	tag.text = "Nv%d" % item.required_level() if low else ""
 
 
 func _build_inv_slot(grid: Control, idx: int) -> void:
@@ -368,9 +394,19 @@ func _on_visibility_changed() -> void:
 func _on_sort_pressed() -> void:
 	cancel_drag()
 	_selected_inv_index = -1
+	if not GameState.reserved.is_empty():
+		_complain("No puedes ordenar con un trato abierto")
+		return
 	GameState.inventory.sort_items()
 	SoundManager.play_sfx("ui_click")
 	EventBus.inventory_changed.emit()
+
+
+# También se emite con cada gota de experiencia: solo interesa el nivel.
+func _on_level_changed(level: int, _xp: int, _next: int, _points: int) -> void:
+	if level != _marked_level:
+		_marked_level = level
+		refresh()
 
 
 func _on_shards_changed(shards: int) -> void:
@@ -395,7 +431,7 @@ func refresh() -> void:
 		var lbl: Label = _equip_labels[slot_id]
 		var fits: bool = chosen != null and GameState.equipment.can_equip_in_slot(chosen, slot_id)
 		var is_off_blocked: bool = blocked and slot_id == GameEnums.EquipSlot.OFF_HAND
-		icon.modulate = Color.WHITE
+		mark_level(icon, _level_tags[Vector2i(EQUIP, slot_id)], null) # lo ya puesto no se discute
 		if item != null:
 			icon.texture = PixelArtFactory.get_instance_icon(item)
 		elif is_off_blocked:
@@ -416,6 +452,7 @@ func refresh() -> void:
 		var item: ItemInstance = GameState.inventory.get_item(i)
 		var sel: bool = i == _selected_inv_index
 		_inv_icons[i].texture = PixelArtFactory.get_instance_icon(item) if item != null else null
+		mark_level(_inv_icons[i], _level_tags[Vector2i(GRID, i)], item)
 		_inv_counts[i].text = str(item.quantity) if item != null and item.quantity > 1 else ""
 		var border: Color = _border_for(item) if item != null else (Color("#2c6f73") if i < 4 else Color(0.28, 0.29, 0.36, 0.78))
 		_style_slot(_inv_panels[i], item, UiTheme.BRASS_BRIGHT if sel else border, 2 if sel else 1)
@@ -650,7 +687,17 @@ func _notify_changes(equipment_too: bool) -> void:
 	EventBus.inventory_changed.emit()
 
 
+# Lo ofrecido en un trato no se mueve hasta que acabe.
+func _is_reserved(at: Vector2i) -> bool:
+	if GameState.reserved_of(_item(at)) <= 0:
+		return false
+	_complain("Está ofrecido en el trato")
+	return true
+
+
 func _apply(from: Vector2i, to: Vector2i, qty: int) -> void:
+	if _is_reserved(from) or _is_reserved(to):
+		return
 	var res: Dictionary = ItemMover.move(GameState.inventory, GameState.equipment, from, to, qty)
 	if not bool(res["ok"]):
 		_complain(str(res["message"]))
@@ -661,6 +708,8 @@ func _apply(from: Vector2i, to: Vector2i, qty: int) -> void:
 
 
 func _drop_to_ground(from: Vector2i, qty: int) -> void:
+	if _is_reserved(from):
+		return
 	var world: Node = get_tree().get_first_node_in_group("world_root")
 	if world == null or not world.has_method("drop_item_near_player"):
 		_complain("Aquí no se puede tirar nada")
@@ -706,9 +755,13 @@ func _use_or_equip(idx: int) -> void:
 
 
 func _unequip(slot_id: int) -> void:
-	if GameState.equipment.get_item(slot_id) == null:
+	var worn: ItemInstance = GameState.equipment.get_item(slot_id)
+	if worn == null:
 		return
 	if GameState.unequip_to_inventory(slot_id):
+		# Armas de partidas antiguas: puestas se respetan, pero conviene avisar al quitarlas.
+		if worn.level_block(GameState.level) != "":
+			_complain("No podrás volver a empuñarla hasta el nivel %d" % worn.required_level())
 		SoundManager.play_sfx("equip", 0.06, -4.0)
 		_hide_tooltip()
 	else:

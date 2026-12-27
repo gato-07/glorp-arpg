@@ -142,6 +142,7 @@ func _in_world(tree: SceneTree, check: Callable) -> void:
 	# Tajos alternos y golpe
 	var seen: Array[String] = []
 	for i: int in range(2):
+		pl.call("cancel_attack") # el golpe anterior aún no ha llegado al contacto
 		pl.set("_cooldowns", [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] as Array[float])
 		pl.call("_try_cast_primary")
 		await _wait(tree, 0.05)

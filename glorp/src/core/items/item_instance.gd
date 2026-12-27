@@ -45,6 +45,20 @@ func is_equippable() -> bool:
 	)
 
 
+## Nivel que hace falta para empuñarlo. Solo lo piden las armas (también las de mano secundaria).
+func required_level() -> int:
+	return item_level if base_data != null and base_data.category == GameEnums.ItemCategory.WEAPON else 1
+
+
+## Motivo por el que alguien de ese nivel no puede equiparlo; "" si puede.
+func level_block(player_level: int) -> String:
+	return "Necesitas nivel %d para usar esta arma" % required_level() if player_level < required_level() else ""
+
+
+func is_quest() -> bool:
+	return base_data != null and base_data.quest
+
+
 func is_consumable() -> bool:
 	return base_data != null and base_data.category == GameEnums.ItemCategory.CONSUMABLE
 

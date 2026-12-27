@@ -15,6 +15,7 @@ var _time: float = 0.0
 func _init(p_npc_id: String = "merchant") -> void:
 	npc_id = p_npc_id
 	custom_minimum_size = Vector2(0.0, HEIGHT)
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_label = Label.new()
@@ -32,6 +33,7 @@ const ACCENTS: Dictionary = {
 	NpcDialogue.MERCHANT: Color("#c99bff"),
 	NpcDialogue.TRAINER: Color("#7fe0b0"),
 	NpcDialogue.COOK: Color("#d8caa0"),
+	NpcDialogue.JUAN: Color("#f0a868"),
 }
 
 
@@ -50,8 +52,8 @@ func hush() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _label != null:
-		_label.position = Vector2(56.0, 1.0)
-		_label.size = Vector2(size.x - 60.0, HEIGHT - 2.0)
+		_label.position = Vector2(54.0, 2.0)
+		_label.size = Vector2(maxf(20.0, size.x - 58.0), HEIGHT - 4.0)
 
 
 func _process(delta: float) -> void:

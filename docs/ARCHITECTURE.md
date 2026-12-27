@@ -1,6 +1,6 @@
 # Arquitectura de GLORP ARPG (Godot 4.8)
 
-Action RPG Pixel Art Top-Down 3/4 con estética **medieval, épica, tecnológica y bizarra** (*Risk of Rain 2* × *Diablo 2*) e inventario en grilla 1×1 stackeable estilo *Terraria*. Sin clases fijas: el **Errante de Petrichor** sube sus atributos con la maestra Orvelia en el lobby (`+5` puntos iniciales y `+5` por nivel) y combina habilidades de cualquiera de los **6 árboles extensibles** (`+2` puntos iniciales y `+1` por nivel).
+Action RPG Pixel Art Top-Down 3/4 con estética **medieval, épica, tecnológica y bizarra** (*Risk of Rain 2* × *Diablo 2*) e inventario en grilla 1×1 stackeable estilo *Terraria*. Sin clases fijas: el **Errante de Petrichor** sube sus atributos con la maestra Orvelia en el lobby (`+5` puntos iniciales y `+3` por nivel) y combina habilidades de cualquiera de los **6 árboles extensibles** (`+2` puntos iniciales y `+1` por nivel).
 
 ## Estructura de carpetas
 
@@ -20,9 +20,9 @@ glorp-arpg/
     │   │   ├── skills/        # SkillNodeDefinition, SkillTreeDefinition, SkillTreeDatabase (6 árboles), SkillTreeState
     │   │   ├── items/         # ItemData, AffixData, ItemInstance (to_dict/from_dict), ConsumableEffects, BuffState
     │   │   ├── inventory/     # Inventory (8×5 = 40 slots 1×1), Equipment (12 ranuras, 1H/2H atómico), ItemMover (arrastrar y soltar)
-    │   │   ├── loot/          # AffixDatabase, ItemDatabase + item_catalog_extra (135 bases, 29 Únicos), LootGenerator (afinidad por árbol)
+    │   │   ├── loot/          # AffixDatabase, ItemDatabase + item_catalog_extra (159 bases con consumibles, encargos y exclusivos; 29 Únicos), LootGenerator (afinidad por árbol)
     │   │   └── world/         # ZoneRegistry (orden, nivel y jefe de cada zona), ZoneData, ZoneGenerator, ZoneBuilder y zones/ (un generador por zona)
-    │   │   ├── balance/       # ZoneDifficulty (vida y daño por zona), ProjectileTuning (velocidad)
+    │   │   ├── balance/       # ZoneDifficulty (vida y daño por zona), ProjectileTuning (velocidad y armas de fuego), SkillTuning (espera, maná y daño de cada habilidad)
     │   │   └── codex/         # CodexData (fichas)
     │   ├── render/
     │   │   └── pixel_art_factory.gd  # Sprites, animaciones multi-frame, biomas, 6 bosses, shadow_clone e iconos
@@ -55,7 +55,8 @@ La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `
 - Cámara de la **Sala cooperativa** al noreste (`Kind.ROOM` → `RoomPanel`, arte en `room_art.gd`): crear, buscar en la red local o entrar con código.
 - Cocina de **Moraga** al suroeste (`Kind.COOK` y la mesa redonda, `Kind.TABLE`). Ver «Cocina».
 - Diálogo: hablar con un NPC emite `EventBus.dialog_requested(id)` → viñeta `DialogBox`, cuyas opciones emiten `shop_requested` / `trainer_requested`. Textos según contexto en `src/core/npc/npc_dialogue.gd`; voces en `npc_voice.gd`.
-- `src/core/shop/merchant_stock.gd`: precios, ofertas y reposición (al subir de nivel o derrotar un jefe).
+- `src/core/shop/merchant_stock.gd`: precios, ofertas, venta, recompra y reposición (al subir de nivel, derrotar un jefe o salir de expedición). Trastienda en `bizarre_market.gd`: se abre tras el primer jefe. Un bono propio del mercado bizarro tiene que conocerlo `TradeItem`, o la pieza no se podrá comerciar.
+- **Juan** (`Kind.JUAN`): encargos en `src/core/quests/` (`QuestCatalog` los datos, `QuestLog` las reglas). El jefe suelta lo que diga `GameState.quests.boss_drop()`. Diario con la tecla L.
 - NPCs y mobiliario del lobby: `src/render/npc_art.gd`.
 - Efectos de muerte: `src/world/death_fx.gd` (partículas limitadas, hit-stop en campeones y jefes).
 
@@ -91,6 +92,11 @@ La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `
 
 `Corte (SWING)`, `Estocada (THRUST)`, `Proyectil (PROJECTILE)`, `Escopeta (BURST_SHOT)`, `Rayo (BEAM)`, `Búmeran (BOOMERANG)` e `Impacto Sísmico (NOVA_SLAM)`. Los drops y afijos se ponderan según los puntos invertidos en cada árbol de habilidad.
 
+- **Ritmo:** `1 / stats.attack_speed` segundos entre golpes, con tope de 2,8 por segundo. La reducción de espera solo afecta a las habilidades. El daño sale en `HeroMotion.STRIKE_AT` del gesto (`Player._strike`), no al pulsar.
+- **Peso:** `StatCalculator.ATTACK_WEIGHT` lleva al golpe de arma lo que suman atributos y bonos; `physical_damage` es la base de las habilidades y no lo lleva.
+- **Armas de fuego:** `ItemData.firearm` elige una fila de `ProjectileTuning.FIREARMS` (pistola, rifle, escopeta o cañón); fogonazo, casquillo y balas en `src/world/firearm_fx.gd`.
+- **Nivel:** solo las armas lo exigen (`ItemInstance.level_block`). Una que ya se llevaba puesta se conserva.
+
 ## Las 7 Zonas y sus 6 Jefes
 
 Fuente única: `ZoneRegistry.ZONES` (orden = progreso, `tier` 0 a 6). Nombres y textos de las dos zonas nuevas son **provisionales** hasta definir el mundo.
@@ -110,6 +116,14 @@ Fuente única: `ZoneRegistry.ZONES` (orden = progreso, `tier` 0 a 6). Nombres y 
 - Los enemigos a más de 700 px se duermen (`WorldRoot._update_enemy_sleep`). En un test con el jugador lejos, pon `_sleep_timer` alto.
 - `ZoneTransition.play(zona, tipo, al_tapar)`: la zona se carga con la pantalla cubierta. En headless no anima salvo `force_animation`.
 
+## Expediciones, portal y lugares de interés
+
+- **Expedición:** salir del Bastión a una zona de combate llama a `GameState.begin_expedition()`. La semilla de cada zona suma el número de expedición: mapa, jefe, cofres y lugares nuevos. `WorldRoot.expedition` (`Expedition`) guarda una `ZoneMemory` por zona pisada y la suelta entera al empezar otra. No va al guardado: al cargar partida se está en el Bastión.
+- `GameState.defeated_bosses` significa «alguna vez». Para saber si el jefe de esta expedición vive, `WorldRoot.current_memory().boss_dead`.
+- **Portal al Bastión:** `EventBus.town_portal_requested` (tecla B o botón) → `PortalCast` (1,5 s) → `open_town_portal()`. El pergamino llama directo a esto último. Se gasta al volver; morir también lo cierra.
+- **Lugares de interés:** `PoiCatalog` (datos), `PoiPlacer` (reparto al generar la zona), `PoiArt` (dibujo por zona) y `PoiDirector` (reglas). Uno nuevo: fila en `PoiCatalog.KINDS`, dibujo y señal en `PoiArt` y su caso en `PoiDirector.resolve`/`_reward`. Sus enemigos llevan la meta `poi` y no sueltan equipo.
+- **En sala** el anfitrión decide; `PoiDirector.apply` se ejecuta en cada equipo. `NetWorld._state` pone al día a quien carga la zona. Cada invitado cuenta su propia expedición. Pruebas: `expedition_suite`, `poi_suite` y `net_trip_suite`.
+
 ## Jefes
 
 `BossEntity` lleva el cuerpo común (despertar, fases, aturdimiento, muerte), `BossCatalog` la ficha y `src/entities/bosses/*_brain.gd` los ataques. Todo golpe al suelo pasa por `HazardLayer`, que dibuja el aviso y aplica el daño en la misma área.
@@ -119,7 +133,7 @@ Fuente única: `ZoneRegistry.ZONES` (orden = progreso, `tier` 0 a 6). Nombres y 
 - **Legendarios:** `LegendaryOdds` (probabilidad por fuente y zona, más mala suerte acumulada, que se guarda). `min_tier` de cada único limita desde qué zona cae; sus bonos escalan con el nivel del objeto.
 - **Dureza:** `ZoneDifficulty` multiplica vida y daño por zona, después de `setup()`. Es el sitio para ajustar la dificultad.
 - **Proyectiles:** quien dispara da su velocidad base; `ProjectileTuning` la ajusta por tipo, zona y velocidad del jugador, conservando el alcance.
-- **Simulador:** `--script res://tests/tools/run_balance_sim.gd -- 30`. Sus tablas de enemigos y jefes son copias: actualízalas si cambian las fórmulas.
+- **Simulador:** `--script res://tests/tools/run_balance_sim.gd -- 9 quick` (unos 20 s; sin `quick` añade las comparaciones). Sus tablas de enemigos y jefes son copias: actualízalas si cambian las fórmulas.
 
 ## Maestrías
 
@@ -138,8 +152,10 @@ P2P con ENet: uno abre la sala (anfitrión) y los demás se conectan a él; los 
 - `net_world.gd` (`Net.world`): viajes en grupo y todo lo de los enemigos. Cada carga de zona sube la *época*; lo que llega con otra época se descarta. En los invitados, `Enemy` y `BossEntity` son marionetas (`puppet`): sus golpes, empujones y estados se mandan al anfitrión.
 - `net_fx.gd`: efectos instantáneos. `VfxArcane.play`, `VfxForge.play`, `spawn_burst` y los proyectiles se anuncian solos; lo que cada equipo ya hace por su cuenta va dentro de `NetFx.local(...)`.
 - `skill_ghosts.gd`: entidades que perduran. **Una `SkillEntity` nueva necesita su fila en `SkillGhosts.TYPES`** con las variables que usa su dibujo; `net_fx_suite` lanza todas las activas y avisa si falta alguna. Su `_draw` debe usar `owner_node()`, no `player_node()`.
-- Todo lo que llega se valida por tipo, tamaño y rango. Nada de objetos ni rutas por la red.
+- Todo lo que llega se valida por tipo, tamaño y rango. Nada de rutas ni objetos de Godot por la red; las piezas de un trato viajan como datos y se rehacen con el catálogo (`TradeItem`).
 - Reglas: +60 % de vida por compañero (jefes +80 %), experiencia para todos, botín propio de cada uno, quien cae se levanta a los 6 s en la entrada y, si caen todos, vuelven al Bastión. En sala no hay pausa.
+- Comercio (`src/core/trade/`, `net_trade.gd` = `Net.trade`, `trade_panel.gd`): el anfitrión arbitra siempre, también entre dos invitados. Lo ofrecido queda reservado (`GameState.reserved`): quien quite algo del inventario debe mirar `GameState.reserved_of(item)`. Cualquier cambio retira los dos «Aceptar» y obliga a esperar 1,5 s.
+- Cierre del trato en dos fases: (1) cada equipo comprueba que ve lo mismo (resumen idéntico) y que le cabe, **aparta** lo suyo, guarda y vota; (2) el anfitrión apunta la decisión, guarda y la comunica; cada uno entrega o recupera y guarda. Un corte antes de la decisión lo cancela todo. Un corte después no cambia nada: lo apartado sigue en la partida (`TradeJournal`) y se resuelve al volver a coincidir con ese anfitrión. Si nunca vuelve, se queda apartado: antes perder que duplicar.
 - Red local: puerto UDP 24847 (o 24849, 24851…) y anuncio por UDP 24848.
 - Internet (`net_bridge.gd`): el código de sala es un secreto al azar. De él salen un tema y unas claves; anfitrión e invitado se dejan ahí sus direcciones, cifradas, en brókeres MQTT públicos (`room_beacon.gd`). `net_tunnel.gd` averigua la dirección pública por STUN, abre camino desde los dos lados a la vez y lleva los paquetes de ENet por él. El bróker no ve la partida.
 - UPnP ayuda si el router lo permite, pero no hace falta. Con un router estricto en un solo lado, el túnel prueba muchos puertos a la vez; con los dos estrictos no hay camino directo y se avisa.
@@ -169,7 +185,7 @@ Sentarse a la mesa o decirle «Comer» a Moraga emite `EventBus.meal_requested`:
 # Reimportar caché de clases e imports
 & 'E:\T3\Godot_v4.8-stable_win64_console.exe' --headless --path 'E:\T3\arpg\glorp-arpg\glorp' --import
 
-# Correr todas las suites en paralelo (~2 min, no toca tus ajustes)
+# Correr todas las suites en paralelo (unos minutos, no toca tus ajustes). Solo algunas: -Only core,save_suite
 powershell -ExecutionPolicy Bypass -File E:\T3\arpg\glorp-arpg\glorp\tests\run_parallel.ps1
 
 # Correr toda la suite en un solo proceso

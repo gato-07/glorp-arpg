@@ -8,7 +8,7 @@ const PANEL_SIZE: Vector2 = Vector2(456.0, 252.0)
 
 # Los textos reflejan los coeficientes de StatCalculator.compute().
 const ATTR_ROWS: Array[Dictionary] = [
-	{"key": "strength", "label": "Fuerza", "color": Color("#E0D8C8"), "gain": "+1.8 daño físico · +1.2 armadura"},
+	{"key": "strength", "label": "Fuerza", "color": Color("#E0D8C8"), "gain": "+4.9 daño de arma · +1.8 habilidad física · +1.2 armadura"},
 	{"key": "dexterity", "label": "Destreza", "color": Color("#9CE8B4"), "gain": "+0.6% crítico · vel. de ataque y movimiento"},
 	{"key": "vitality", "label": "Vitalidad", "color": Color("#FF7A85"), "gain": "+14 vida · +0.15 regeneración"},
 	{"key": "intelligence", "label": "Inteligencia", "color": Color("#74C7FF"), "gain": "+8 maná · +0.35 regen. · +0.5% res. tech"},

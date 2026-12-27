@@ -347,8 +347,8 @@ func _test_panel_live_level_up(gs: Node) -> void:
 	_check.call(panel.get_picked() == ["ing_meat"], "Selección previa antes de subir de nivel")
 	var label_before: String = (panel.get("_level_label") as Label).text
 
-	# Subir a nivel 3 con el panel abierto (1->2: 160 XP, 2->3: 452 XP)
-	gs.call("gain_xp", 700)
+	# Subir a nivel 3 con el panel abierto (1->2: 500 XP, 2->3: 1414 XP)
+	gs.call("gain_xp", 2000)
 	await _tree.process_frame
 	_check.call(int(gs.get("level")) >= 3, "Jugador sube a nivel >= 3 con panel abierto")
 	_check.call(panel.get_picked() == ["ing_meat"], "Subir de nivel con panel abierto conserva la selección válida")

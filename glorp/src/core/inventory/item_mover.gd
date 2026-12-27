@@ -56,10 +56,14 @@ static func why_not(inv: Inventory, eq: Equipment, from: Vector2i, to: Vector2i,
 			return ""
 		if not eq.can_equip_in_slot(other, from.y):
 			return "%s no encaja en esa ranura" % other.display_name
+		if other.level_block(eq.wearer_level) != "":
+			return other.level_block(eq.wearer_level)
 		return _room_for_offhand(inv, eq, other, from.y, 0)
 
 	if not eq.can_equip_in_slot(item, to.y):
 		return "No se puede equipar en esta ranura"
+	if from.x == GRID and item.level_block(eq.wearer_level) != "":
+		return item.level_block(eq.wearer_level)
 	if from.x == GRID:
 		return _room_for_offhand(inv, eq, item, to.y, 1)
 	if other != null and not eq.can_equip_in_slot(other, from.y):

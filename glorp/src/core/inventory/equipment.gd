@@ -2,6 +2,8 @@ class_name Equipment
 extends RefCounted
 
 var slots: Dictionary = {}
+## Nivel de quien lo lleva: lo fija GameState. El simulador y las pruebas pueden dejarlo sin límite.
+var wearer_level: int = 9999
 
 
 func _init() -> void:
@@ -116,6 +118,10 @@ func equip_from_inventory(inv: Inventory, inv_index: int, target_slot: int = -1)
 	if not item.is_equippable():
 		return {"ok": false, "message": "Este objeto no se puede equipar"}
 
+	var too_low: String = item.level_block(wearer_level)
+	if too_low != "":
+		return {"ok": false, "message": too_low}
+
 	var slot: int = target_slot if target_slot >= 0 else get_default_slot_for(item)
 	if not can_equip_in_slot(item, slot):
 		return {"ok": false, "message": "No se puede equipar en esta ranura"}
@@ -213,8 +219,8 @@ func get_weapon_summary() -> Dictionary:
 
 	if main_weapon == null and off_weapon == null:
 		return {
-			"min_damage": 4.0,
-			"max_damage": 7.0,
+			"min_damage": 11.0,
+			"max_damage": 19.0,
 			"attack_speed": 1.15,
 			"armor": total_armor,
 			"dual_wield": false,

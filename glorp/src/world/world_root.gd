@@ -15,9 +15,13 @@ const HUD_PATH: String = "res://src/ui/hud.tscn"
 const SLEEP_DIST: float = 700.0
 const WAKE_DIST: float = 620.0
 const SLEEP_CHECK: float = 0.2
+## Con un jefe despierto más cerca que esto no se abre el portal al Bastión.
+const BOSS_BLOCK: float = 560.0
 
 var current_zone: ZoneData = null
-var zone_cache: Dictionary = {}
+## Lo que se conserva entre zonas hasta la siguiente salida del Bastión.
+var expedition: Expedition = Expedition.new()
+var pois: PoiDirector = null
 
 var _zone_renderer: ZoneRenderer = null
 var _y_sort_world: Node2D = null
@@ -29,14 +33,20 @@ var _camera: Camera2D = null
 var _hud: CanvasLayer = null
 
 var _dynamic_entities: Array[Node] = []
-var _cached_run_seed: int = -1
 var _shake_strength: float = 0.0
+var _shake_dir: Vector2 = Vector2.ZERO
+var _shake_kick: Vector2 = Vector2.ZERO
+var _shake_phase: float = 0.0
 var _last_reveal_tile: Vector2i = Vector2i(-999, -999)
 var _transition_queued: bool = false
 var _transition: ZoneTransition = null
 var _hazards: ZoneHazards = null
 var _sleep_timer: float = 0.0
 var _spawn_point: Vector2 = Vector2.ZERO
+var _portal_cast: PortalCast = null
+var _portal_node: TownPortal = null
+## Un cofre se está abriendo porque lo abrió un compañero: no hay que volver a avisar.
+var _chest_echo: bool = false
 
 
 class _AmbientParticles:
@@ -265,6 +275,16 @@ func _ready() -> void:
 	_camera.position_smoothing_enabled = false
 	add_child(_camera)
 
+	pois = PoiDirector.new(self)
+	pois.name = "PoiDirector"
+	add_child(pois)
+
+	_portal_cast = PortalCast.new()
+	_portal_cast.name = "PortalCast"
+	_portal_cast.finished.connect(open_town_portal)
+	_portal_cast.broken.connect(func() -> void: EventBus.toast_message.emit("Portal interrumpido", Color("#FF8A94")))
+	add_child(_portal_cast)
+
 	_transition = ZoneTransition.new()
 	_transition.name = "ZoneTransition"
 	add_child(_transition)
@@ -281,6 +301,8 @@ func _ready() -> void:
 		EventBus.zone_transition_requested.connect(_on_zone_transition_requested)
 	if not EventBus.floating_text_requested.is_connected(_on_floating_text_requested):
 		EventBus.floating_text_requested.connect(_on_floating_text_requested)
+	if not EventBus.town_portal_requested.is_connected(_on_town_portal_requested):
+		EventBus.town_portal_requested.connect(_on_town_portal_requested)
 
 	var start_zone: String = GameState.current_zone_id if GameState.current_zone_id != "" else "hub"
 	load_zone(start_zone, "default")
@@ -291,6 +313,8 @@ func _exit_tree() -> void:
 		EventBus.zone_transition_requested.disconnect(_on_zone_transition_requested)
 	if EventBus.floating_text_requested.is_connected(_on_floating_text_requested):
 		EventBus.floating_text_requested.disconnect(_on_floating_text_requested)
+	if EventBus.town_portal_requested.is_connected(_on_town_portal_requested):
+		EventBus.town_portal_requested.disconnect(_on_town_portal_requested)
 
 
 func get_player() -> Player:
@@ -311,8 +335,19 @@ func is_ui_blocking_attack() -> bool:
 	return false
 
 
-func add_shake(strength: float) -> void:
-	_shake_strength = maxf(_shake_strength, clampf(strength, 0.0, 10.0))
+func add_shake(strength: float, dir: Vector2 = Vector2.ZERO) -> void:
+	# Tope estricto y sin suma acumulativa: 30 enemigos a la vez nunca marean la cámara.
+	var capped: float = clampf(strength, 0.0, 7.5)
+	if capped <= 0.01:
+		return
+	var take_lead: bool = capped >= _shake_strength * 0.85
+	_shake_strength = maxf(_shake_strength, capped)
+	if dir.length_squared() > 0.01 and take_lead:
+		_shake_dir = dir.normalized()
+		_shake_kick = _shake_dir * minf(capped * 0.95, 5.5)
+		_shake_phase = 0.0
+	elif take_lead:
+		_shake_dir = Vector2.ZERO
 
 
 func _process(delta: float) -> void:
@@ -376,14 +411,25 @@ func _update_camera(delta: float) -> void:
 	var weight: float = clampf(delta * 9.0, 0.0, 1.0)
 	_camera.global_position = _camera.global_position.lerp(target, weight)
 
-	if _shake_strength > 0.05:
-		_camera.offset = Vector2(
-			randf_range(-_shake_strength, _shake_strength),
-			randf_range(-_shake_strength, _shake_strength)
-		)
-		_shake_strength = lerpf(_shake_strength, 0.0, clampf(delta * 14.0, 0.0, 1.0))
+	if _shake_strength > 0.06 or _shake_kick.length_squared() > 0.02:
+		_shake_phase += delta * 58.0
+		var off: Vector2 = _shake_kick
+		if _shake_dir.length_squared() > 0.01:
+			var side: Vector2 = _shake_dir.orthogonal()
+			off += _shake_dir * (sin(_shake_phase) * _shake_strength * 0.55)
+			off += side * (cos(_shake_phase * 1.37) * _shake_strength * 0.25)
+		else:
+			off += Vector2(
+				randf_range(-_shake_strength, _shake_strength),
+				randf_range(-_shake_strength, _shake_strength)
+			)
+		_camera.offset = off.round()
+		_shake_kick *= exp(-22.0 * delta)
+		_shake_strength *= exp(-18.0 * delta)
 	else:
 		_shake_strength = 0.0
+		_shake_kick = Vector2.ZERO
+		_shake_dir = Vector2.ZERO
 		_camera.offset = Vector2.ZERO
 
 
@@ -391,9 +437,23 @@ func _on_zone_transition_requested(target_zone_id: String, spawn_tag: String) ->
 	# Volver al Bastión tras morir no puede perderse aunque la pantalla aún se esté destapando
 	if _transition_queued or (_transition != null and _transition.is_playing() and spawn_tag != "respawn"):
 		return
+	if spawn_tag == Expedition.PORTAL_TAG and not expedition.portal_links(current_zone.id, target_zone_id):
+		return
 	if Net.world.handle_travel(target_zone_id, spawn_tag):
 		return
+	depart(target_zone_id, spawn_tag)
 	begin_travel(target_zone_id, spawn_tag)
+
+
+## Reglas de la expedición al salir de una zona. La llama quien manda, una vez por viaje: salir del
+## Bastión a pelear estrena mundo, y volver muerto deja sin portal de vuelta.
+func depart(target_zone_id: String, spawn_tag: String) -> void:
+	if Expedition.starts_with(current_zone.id, target_zone_id, spawn_tag):
+		GameState.begin_expedition()
+		expedition.portal = {}
+		expedition.sync(Net.world.world_seed(), Net.world.world_expedition())
+	elif spawn_tag == "respawn":
+		expedition.portal = {}
 
 
 func can_travel() -> bool:
@@ -416,34 +476,32 @@ func _perform_zone_transition(target_zone_id: String, spawn_tag: String) -> void
 
 
 func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
-	var world_seed: int = Net.world.world_seed()
-	if world_seed != _cached_run_seed:
-		zone_cache.clear()
-		_cached_run_seed = world_seed
-
-	if zone_cache.has(zone_id):
-		current_zone = zone_cache[zone_id] as ZoneData
-	else:
-		var hash_offset: int = absi(zone_id.hash()) % 9973
-		current_zone = ZoneGenerator.generate_zone(zone_id, world_seed + hash_offset)
-		zone_cache[zone_id] = current_zone
+	_remember_zone()
+	expedition.sync(Net.world.world_seed(), Net.world.world_expedition())
+	var memory: ZoneMemory = expedition.open_zone(zone_id, Net.world.zone_level(zone_id))
+	current_zone = memory.zone
+	var returning: bool = memory.visited
 
 	GameState.discover_zone(current_zone.id)
 	GameState.current_zone_id = current_zone.id
 
 	Net.world.zone_clearing()
+	_portal_cast.stop()
 	_clear_dynamic_entities()
 	_zone_renderer.build_zone(current_zone, _y_sort_world)
 
-	var spawn_tile: Vector2i = _resolve_spawn_tile(current_zone, spawn_tag)
-	var spawn_world: Vector2 = current_zone.tile_to_world(spawn_tile)
+	var spawn_world: Vector2 = _arrival(spawn_tag)
 	if _player != null:
 		_player.leave_seat()
 		_player.global_position = spawn_world
 		_player.velocity = Vector2.ZERO
 		if _player.is_down():
 			_player.revive(spawn_world)
-	_spawn_point = spawn_world
+		elif returning and memory.has_boss():
+			_player.set("_invuln_timer", 1.5) # puede haber alguien esperando donde lo dejaste
+	_spawn_point = current_zone.tile_to_world(_resolve_spawn_tile(current_zone, "default" if spawn_tag == Expedition.PORTAL_TAG else spawn_tag))
+	if spawn_tag == Expedition.PORTAL_TAG and current_zone.id != "hub":
+		expedition.portal = {} # la vuelta lo gasta
 	if _camera != null:
 		_camera.global_position = _compute_camera_target()
 		_camera.offset = Vector2.ZERO
@@ -452,21 +510,216 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 		_ambient_particles.configure(current_zone.zone_type, view_center, get_viewport_rect().size)
 
 	_spawn_interactables(current_zone)
-	var zone_level: int = _compute_zone_level(current_zone.id)
+	pois.build(memory)
+	_refresh_portal()
 	if not Net.is_client(): # al invitado se los manda el anfitrión
-		_spawn_enemy_packs(current_zone, zone_level)
-	_spawn_boss_if_needed(current_zone, zone_level)
-	_hazards.build(current_zone, zone_level)
+		if returning:
+			for f: Dictionary in memory.foes:
+				var foe: Enemy = spawn_enemy(str(f["type"]), f["pos"] as Vector2, int(f["level"]), bool(f["champion"]), int(f["poi"]))
+				foe.hp = maxf(1.0, foe.max_hp * float(f["health"]))
+			pois.resume()
+		else:
+			_spawn_enemy_packs(current_zone, memory.level)
+			pois.populate()
+	memory.foes.clear()
+	memory.visited = true
+	_spawn_boss_if_needed(current_zone, memory.level)
+	_restore_loot(memory)
+	_hazards.build(current_zone, memory.level)
 	_update_enemy_sleep()
 
-	_last_reveal_tile = spawn_tile
-	current_zone.reveal_around(spawn_tile, 9)
+	_last_reveal_tile = current_zone.world_to_tile(spawn_world)
+	current_zone.reveal_around(_last_reveal_tile, 9)
 
 	if _hud != null and _hud.has_method("bind_world"):
-		_hud.call("bind_world", current_zone, _player)
+		_hud.call("bind_world", current_zone, _player, memory)
 
 	EventBus.zone_changed.emit(current_zone.id, current_zone.display_name)
 	Net.world.zone_loaded()
+
+
+# --- Memoria de la expedición -------------------------------------------------------------
+
+func current_memory() -> ZoneMemory:
+	return expedition.memory(current_zone.id) if current_zone != null else null
+
+
+## Apunta cómo queda la zona antes de salir. El jefe no se guarda a medias: o cayó o vuelve entero,
+## y con él se van los esbirros que hubiera llamado.
+func _remember_zone() -> void:
+	var memory: ZoneMemory = current_memory()
+	if memory == null or memory.zone != current_zone or not memory.has_boss():
+		return
+	var minions: Array = []
+	for b: Node in get_tree().get_nodes_in_group("boss"):
+		minions.append_array(b.get("_minions") as Array)
+	memory.foes.clear()
+	for n: Node in get_tree().get_nodes_in_group("enemies"):
+		var e: Enemy = n as Enemy
+		if e == null or e.puppet or e.is_queued_for_deletion() or e.hp <= 0.0 or minions.has(e):
+			continue
+		memory.foes.append({
+			"type": e.enemy_type, "level": e.enemy_level, "champion": e.is_champion, "health": e.hp / maxf(1.0, e.max_hp),
+			"pos": e.global_position, "poi": int(e.get_meta("poi", -1)),
+		})
+	var drops: Array[Dictionary] = []
+	for n: Node in get_tree().get_nodes_in_group("loot_drops"):
+		if not n.is_queued_for_deletion():
+			drops.append({"item": n.get("item"), "shards": n.get("shards_amount"), "pos": (n as Node2D).global_position})
+	memory.keep_loot(drops)
+
+
+func _restore_loot(memory: ZoneMemory) -> void:
+	for d: Dictionary in memory.loot:
+		var drop: LootDrop = LOOT_DROP_SCENE.instantiate() as LootDrop
+		if d["item"] != null:
+			drop.setup_item(d["item"] as ItemInstance, d["pos"] as Vector2)
+		else:
+			drop.setup_shards(int(d["shards"]), d["pos"] as Vector2)
+		drop.set("_land_offset", Vector2.ZERO) # ya cayó: ni salta ni se desplaza
+		_y_sort_world.add_child(drop)
+		_dynamic_entities.append(drop)
+	memory.loot.clear()
+
+
+## Lo que un invitado necesita para ver la zona como la tiene el anfitrión.
+func net_zone_state() -> Dictionary:
+	var opened := PackedInt32Array()
+	for i: int in range(current_zone.chests.size()):
+		if Net.world.opened_chests().has(current_zone.chest_key(current_zone.chests[i])):
+			opened.append(i)
+	var memory: ZoneMemory = current_memory()
+	return {"chests": opened, "pois": pois.net_state(), "boss_dead": memory.boss_dead, "cleared": memory.cleared, "portal": expedition.portal}
+
+
+func net_apply_zone_state(d: Dictionary) -> void:
+	var memory: ZoneMemory = current_memory()
+	if d.get("chests") is PackedInt32Array:
+		for i: int in d["chests"] as PackedInt32Array:
+			var chest: WorldInteractable = _chest_node(i)
+			if chest != null and not chest.opened:
+				Net.world.opened_chests()[str(chest.get_meta("chest_key"))] = true
+				chest.setup(WorldInteractable.Kind.CHEST, "Cofre Ancestral", "chest_open")
+				chest.opened = true
+	if d.get("pois") is Array:
+		pois.net_apply(d["pois"] as Array)
+	memory.cleared = d.get("cleared") is bool and d["cleared"]
+	if d.get("boss_dead") is bool and d["boss_dead"] and not memory.boss_dead:
+		memory.boss_dead = true
+		_spawn_boss_if_needed(current_zone, memory.level)
+	set_portal(Expedition.clean_portal(d.get("portal")), false)
+
+
+# --- Portal al Bastión ----------------------------------------------------------------------
+
+## Motivo por el que ahora no se puede abrir; "" si se puede.
+func portal_block() -> String:
+	if current_zone == null or ZoneRegistry.tier_of(current_zone.id) == 0:
+		return "Ya estás en el Bastión"
+	if _player.is_down():
+		return "En el suelo no se abren portales"
+	if not can_travel() or Net.world.is_leaving():
+		return "Ya hay un viaje en marcha"
+	return "Con un jefe despierto no hay quien abra un portal" if boss_awake_near(_player.global_position) else ""
+
+
+func boss_awake_near(at: Vector2) -> bool:
+	return get_tree().get_nodes_in_group("boss").any(func(b: Node) -> bool:
+		return not b.is_queued_for_deletion() and b.get("_activated") == true and (b as Node2D).global_position.distance_to(at) < BOSS_BLOCK)
+
+
+func _on_town_portal_requested() -> void:
+	if _portal_cast.is_casting():
+		return
+	var why: String = portal_block()
+	if why != "":
+		EventBus.toast_message.emit(why, Color("#FF8A94"))
+		return
+	_portal_cast.start(_player)
+
+
+## Abre el portal al lado del jugador, ya sin conjuro. En una sala lo decide el anfitrión.
+func open_town_portal() -> void:
+	var why: String = portal_block()
+	if why != "":
+		EventBus.toast_message.emit(why, Color("#FF8A94"))
+		return
+	var here: Vector2 = _player.global_position
+	var at: Vector2 = here
+	var room: float = -1.0
+	# El lado con más sitio: pegado a otra cosa se pelearían por la tecla E
+	for off: Vector2 in [Vector2(26, 0), Vector2(-26, 0), Vector2(0, -26), Vector2(0, 26), Vector2(18, 0), Vector2(-18, 0)]:
+		var t: Vector2i = current_zone.world_to_tile(here + off)
+		if not current_zone.is_walkable(t.x, t.y):
+			continue
+		var free: float = 40.0
+		for n: Node in get_tree().get_nodes_in_group("interactables"):
+			if n != _portal_node:
+				free = minf(free, (n as Node2D).global_position.distance_to(here + off))
+		if free > room:
+			room = free
+			at = here + off
+	Net.world.share_portal({"zone": current_zone.id, "pos": here, "at": at, "owner": Net.my_id()})
+
+
+## Pone, mueve o quita (con {}) el portal del grupo.
+func set_portal(portal: Dictionary, fresh: bool = true) -> void:
+	expedition.portal = portal
+	_refresh_portal()
+	if fresh and _portal_node != null:
+		NetFx.local(func() -> void: spawn_burst(_portal_node.global_position + Vector2(0.0, -18.0), Color("#6CB8FF"), 33.0))
+		SoundManager.play_sfx("portal", 0.05, -6.5)
+
+
+func _refresh_portal() -> void:
+	if is_instance_valid(_portal_node):
+		_portal_node.queue_free()
+	_portal_node = null
+	if expedition.portal.is_empty():
+		return
+	var there: String = str(expedition.portal["zone"])
+	if current_zone.id != there and current_zone.id != "hub":
+		return
+	_portal_node = TownPortal.new()
+	_portal_node.setup("hub" if current_zone.id == there else there)
+	_portal_node.position = expedition.portal["at"] as Vector2 if current_zone.id == there else hub_portal_spot()
+	add_zone_node(_portal_node)
+
+
+## Hueco despejado junto a la plaza del Bastión. Se busca, para no depender de cómo esté amueblado.
+func hub_portal_spot() -> Vector2:
+	var plaza: Vector2i = current_zone.fountain_tile
+	var busy: Array[Vector2i] = [plaza, current_zone.waypoint_tile, current_zone.spawns["default"] as Vector2i]
+	for p: Dictionary in current_zone.props + current_zone.portals:
+		if not str(p.get("prop_id", "")).begins_with("decal_"):
+			busy.append(p["tile"] as Vector2i)
+	for n: Node in get_tree().get_nodes_in_group("interactables"):
+		if n != _portal_node and not n.is_queued_for_deletion():
+			busy.append(current_zone.world_to_tile((n as Node2D).global_position))
+	var want: Vector2i = plaza + Vector2i(-3, 4)
+	for clearance: float in [2.6, 1.6]:
+		var best := Vector2i(-1, -1)
+		for y: int in range(plaza.y - 8, plaza.y + 9):
+			for x: int in range(plaza.x - 8, plaza.x + 9):
+				var t := Vector2i(x, y)
+				if not current_zone.is_walkable(x, y) or not current_zone.is_walkable(x, y + 1) or busy.any(func(b: Vector2i) -> bool: return Vector2(b - t).length() < clearance):
+					continue
+				if best.x < 0 or (t - want).length_squared() < (best - want).length_squared():
+					best = t
+		if best.x >= 0:
+			return current_zone.tile_to_world(best)
+	return current_zone.tile_to_world(want)
+
+
+## Dónde aparece el jugador. Por el portal, exactamente donde lo abrió; sus compañeros, alrededor.
+func _arrival(spawn_tag: String) -> Vector2:
+	if spawn_tag == Expedition.PORTAL_TAG and not expedition.portal.is_empty():
+		if current_zone.id == "hub":
+			return hub_portal_spot() + Vector2(0.0, 16.0)
+		if current_zone.id == str(expedition.portal["zone"]):
+			var at: Vector2 = expedition.portal["pos"] as Vector2
+			return at if int(expedition.portal["owner"]) == Net.my_id() else walkable_near(at + Vector2.from_angle(float(Net.my_id() % 8) * TAU / 8.0) * 14.0, at)
+	return current_zone.tile_to_world(_resolve_spawn_tile(current_zone, spawn_tag))
 
 
 func _resolve_spawn_tile(zone: ZoneData, spawn_tag: String) -> Vector2i:
@@ -514,6 +767,8 @@ func _spawn_interactables(zone: ZoneData) -> void:
 		_add_interactable(WorldInteractable.Kind.COOK, "Cocinar", "npc_moraga", zone.tile_to_world(zone.cook_tile))
 	if zone.table_tile.x >= 0:
 		_spawn_table(zone.tile_to_world(zone.table_tile))
+	if zone.juan_tile.x >= 0:
+		_add_interactable(WorldInteractable.Kind.JUAN, "Encargos", "npc_juan", zone.tile_to_world(zone.juan_tile))
 
 	if zone.waypoint_tile.x >= 0 and zone.waypoint_tile.y >= 0:
 		_add_interactable(
@@ -563,6 +818,7 @@ func _spawn_interactables(zone: ZoneData) -> void:
 			zone.tile_to_world(ch_tile)
 		)
 		inter.set_meta("chest_key", chest_key)
+		inter.set_meta("chest_idx", zone.chests.find(ch_tile))
 		if already_open:
 			inter.opened = true
 		else:
@@ -640,12 +896,15 @@ func spawn_enemy(
 	enemy_type: String,
 	world_pos: Vector2,
 	level: int,
-	is_champion: bool = false
+	is_champion: bool = false,
+	poi: int = -1
 ) -> Enemy:
 	var enemy: Enemy = ENEMY_SCENE.instantiate() as Enemy
 	if enemy == null:
 		return null
 	enemy.global_position = world_pos
+	if poi >= 0:
+		enemy.set_meta("poi", poi)
 	_y_sort_world.add_child(enemy)
 	enemy.setup(enemy_type, level, is_champion)
 	ZoneDifficulty.apply(enemy, _zone_tier())
@@ -657,7 +916,7 @@ func spawn_enemy(
 
 
 ## Marioneta de un enemigo o jefe que simula el anfitrión.
-## d: [id, es jefe, tipo, nivel, campeón, vida máxima, vida, posición]
+## d: [id, es jefe, tipo, nivel, campeón, vida máxima, vida, posición, lugar de interés o -1]
 func spawn_puppet(d: Array) -> Node2D:
 	var foe: Node2D = null
 	if bool(d[1]):
@@ -673,12 +932,20 @@ func spawn_puppet(d: Array) -> Node2D:
 		enemy.died.connect(_on_enemy_died)
 		foe = enemy
 	foe.set("net_id", int(d[0]))
+	if int(d[8]) >= 0:
+		foe.set_meta("poi", int(d[8]))
 	foe.set("max_hp", maxf(1.0, float(d[5])))
 	foe.set("hp", clampf(float(d[6]), 0.0, float(foe.get("max_hp"))))
 	foe.position = d[7] as Vector2
 	_y_sort_world.add_child(foe)
 	_dynamic_entities.append(foe)
 	return foe
+
+
+## Añade algo que se va con la zona.
+func add_zone_node(node: Node2D) -> void:
+	_y_sort_world.add_child(node)
+	_dynamic_entities.append(node)
 
 
 ## Añade un personaje al mundo con el orden de profundidad de los demás.
@@ -713,7 +980,7 @@ func _spawn_boss_if_needed(zone: ZoneData, zone_level: int) -> void:
 	if zone.boss_spawn.x < 0 or zone.boss_spawn.y < 0:
 		return
 	var b_pos: Vector2 = zone.tile_to_world(zone.boss_spawn)
-	if Net.world.is_boss_defeated(zone.id):
+	if current_memory().boss_dead:
 		if zone.id == "dungeon_boss":
 			_add_interactable(
 				WorldInteractable.Kind.PORTAL,
@@ -750,8 +1017,13 @@ func _get_loot_tree_points() -> Dictionary:
 
 func _on_enemy_died(enemy: Enemy, world_pos: Vector2) -> void:
 	var tier: String = "champion" if enemy.is_champion else "normal"
+	if enemy.has_meta("poi"): # el premio lo da el lugar que lo llamó, no cada enemigo
+		var few: int = LootGenerator.roll_world_shards(tier, false)
+		if few > 0:
+			_spawn_shards_drop.call_deferred(few, world_pos)
+		return
 	var tree_pts: Dictionary = _get_loot_tree_points()
-	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops(tier, enemy.enemy_level, null, tree_pts, _zone_tier())
+	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops(tier, LootGenerator.drop_level(enemy.enemy_level, GameState.level, tier), null, tree_pts, _zone_tier())
 	_spawn_loot_items.call_deferred(drops, world_pos)
 
 	var has_shard: bool = false
@@ -766,14 +1038,17 @@ func _on_enemy_died(enemy: Enemy, world_pos: Vector2) -> void:
 
 func _on_boss_killed(boss_pos: Vector2) -> void:
 	var zone_id: String = current_zone.id if current_zone != null else "dungeon_boss"
-	GameState.defeated_bosses[zone_id] = true
+	GameState.defeated_bosses[zone_id] = true # alguna vez: progreso y diálogos
+	if current_memory() != null:
+		current_memory().boss_dead = true
 	GameState.merchant.notify_boss_defeated()
 	var boss_type: String = current_zone.boss_type if current_zone != null else "boss_archon"
 	spawn_boss_death_fx(boss_pos + Vector2(0.0, -10.0), boss_type, Color("#FFD94A"))
 	var tree_pts: Dictionary = _get_loot_tree_points()
-	var loot_level: int = maxi(_compute_zone_level(zone_id), GameState.level + 1)
+	var loot_level: int = LootGenerator.drop_level(maxi(_compute_zone_level(zone_id), GameState.level + 1), GameState.level, "boss")
 	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("boss", loot_level, null, tree_pts, _zone_tier())
 	_spawn_loot_items(drops, boss_pos)
+	_drop_quest_item(boss_type, boss_pos)
 
 	if zone_id == "dungeon_boss":
 		var portal_pos: Vector2 = boss_pos + Vector2(0.0, -26.0)
@@ -795,16 +1070,51 @@ func _on_boss_killed(boss_pos: Vector2) -> void:
 		EventBus.toast_message.emit("¡Jefe derrotado! Avanza al siguiente portal", Color("#FFD94A"))
 
 
+## El trofeo que pide el encargo en marcha, si este jefe lo tiene. Cada jugador suelta el suyo.
+func _drop_quest_item(boss_type: String, at: Vector2) -> void:
+	var id: String = GameState.quests.boss_drop(boss_type)
+	var item: ItemInstance = LootGenerator.create_instance(id) if id != "" else null
+	if item == null:
+		return
+	var gold := Color("#FFD94A")
+	var drop: LootDrop = drop_item(item, at)
+	drop.set("_glow_power", 1.0)
+	drop.set("_glow_color", gold)
+	NetFx.local(func() -> void:
+		spawn_burst(at, gold, 33.0)
+		spawn_tri_ring(at, 60.0))
+	SoundManager.play_sfx("loot_rare", 0.02, -3.0)
+	EventBus.toast_message.emit("Encargo: ha caído %s" % item.display_name, gold)
+
+
+func _chest_node(index: int) -> WorldInteractable:
+	for n: Node in get_tree().get_nodes_in_group("interactables"):
+		if int(n.get_meta("chest_idx", -1)) == index and not n.is_queued_for_deletion():
+			return n as WorldInteractable
+	return null
+
+
+## Un compañero abrió este cofre: se abre para todos, con el botín de cada uno.
+func echo_chest(index: int) -> void:
+	var chest: WorldInteractable = _chest_node(index)
+	if chest != null and not chest.opened:
+		_chest_echo = true
+		chest.activate(_player)
+		_chest_echo = false
+
+
 func _on_chest_opened(inter: WorldInteractable) -> void:
 	if inter.has_meta("chest_key"):
 		var key: String = str(inter.get_meta("chest_key"))
 		Net.world.opened_chests()[key] = true
+		if not _chest_echo:
+			Net.world.share_chest(int(inter.get_meta("chest_idx", -1)))
 	var lvl: int = maxi(1, GameState.level)
 	var tree_pts: Dictionary = _get_loot_tree_points()
 	var drops: Array[ItemInstance] = LootGenerator.roll_enemy_drops("chest", lvl, null, tree_pts, _zone_tier())
 	_spawn_loot_items(drops, inter.global_position)
 	_spawn_shards_drop(LootGenerator.roll_world_shards("chest", false), inter.global_position)
-	spawn_burst(inter.global_position + Vector2(0.0, -6.0), Color("#FFD94A"), 20.0)
+	NetFx.local(func() -> void: spawn_burst(inter.global_position + Vector2(0.0, -6.0), Color("#FFD94A"), 20.0))
 
 
 func _spawn_loot_items(items: Array[ItemInstance], world_pos: Vector2) -> void:
@@ -814,12 +1124,21 @@ func _spawn_loot_items(items: Array[ItemInstance], world_pos: Vector2) -> void:
 		if it.base_data != null and it.base_data.id == "glorp_shard":
 			_spawn_shards_drop(it.quantity, world_pos)
 			continue
-		var drop: LootDrop = LOOT_DROP_SCENE.instantiate() as LootDrop
-		if drop == null:
-			continue
-		_y_sort_world.add_child(drop)
-		drop.setup_item(it, world_pos)
-		_dynamic_entities.append(drop)
+		drop_item(it, world_pos)
+
+
+func drop_item(it: ItemInstance, world_pos: Vector2) -> LootDrop:
+	if it == null:
+		return null
+	var drop: LootDrop = LOOT_DROP_SCENE.instantiate() as LootDrop
+	_y_sort_world.add_child(drop)
+	drop.setup_item(it, world_pos)
+	_dynamic_entities.append(drop)
+	return drop
+
+
+func drop_shards(amount: int, world_pos: Vector2) -> void:
+	_spawn_shards_drop(amount, world_pos)
 
 
 ## Suelta al suelo un objeto del jugador. Devuelve false si no hay dónde dejarlo.
@@ -862,90 +1181,21 @@ func spawn_chain_lightning(points: Array[Vector2]) -> void:
 	if _effects_layer == null or points.size() < 2:
 		return
 	NetFx.emit("chain", [PackedVector2Array(points)])
-	var jagged: PackedVector2Array = PackedVector2Array()
-	jagged.append(points[0])
-	for i: int in range(points.size() - 1):
-		var a: Vector2 = points[i]
-		var b: Vector2 = points[i + 1]
-		var segs: int = 4
-		var perp: Vector2 = (b - a).orthogonal().normalized()
-		for s: int in range(1, segs):
-			var t: float = float(s) / float(segs)
-			var jitter: float = randf_range(-7.0, 7.0)
-			jagged.append(a.lerp(b, t) + perp * jitter)
-		jagged.append(b)
-
-	var glow_line: Line2D = Line2D.new()
-	glow_line.points = jagged
-	glow_line.width = 4.0
-	glow_line.default_color = Color(0.20, 0.96, 0.92, 0.55)
-	_effects_layer.add_child(glow_line)
-
-	var core_line: Line2D = Line2D.new()
-	core_line.points = jagged
-	core_line.width = 1.4
-	core_line.default_color = Color(0.88, 1.0, 1.0, 1.0)
-	_effects_layer.add_child(core_line)
-
-	var tw: Tween = create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(glow_line, "modulate:a", 0.0, 0.18)
-	tw.tween_property(core_line, "modulate:a", 0.0, 0.16)
-	tw.chain().tween_callback(glow_line.queue_free)
-	tw.tween_callback(core_line.queue_free)
+	CombatFx.chain_lightning(_effects_layer, points)
 
 
 func spawn_slash_arc(origin: Vector2, dir: Vector2, radius: float, color: Color) -> void:
 	if _effects_layer == null:
 		return
 	NetFx.emit("slash", [origin, dir, radius, color])
-	var base_ang: float = dir.angle()
-	var pts: PackedVector2Array = PackedVector2Array()
-	var steps: int = 10
-	for i: int in range(steps + 1):
-		var t: float = float(i) / float(steps)
-		var ang: float = base_ang + lerpf(-1.05, 1.05, t)
-		pts.append(Vector2(cos(ang), sin(ang)) * radius)
-
-	var arc: Line2D = Line2D.new()
-	arc.global_position = origin
-	arc.points = pts
-	arc.width = 4.5
-	arc.default_color = color
-	arc.joint_mode = Line2D.LINE_JOINT_ROUND
-	arc.begin_cap_mode = Line2D.LINE_CAP_ROUND
-	arc.end_cap_mode = Line2D.LINE_CAP_ROUND
-	_effects_layer.add_child(arc)
-
-	var tw: Tween = create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(arc, "scale", Vector2(1.16, 1.16), 0.15)
-	tw.tween_property(arc, "modulate:a", 0.0, 0.15)
-	tw.chain().tween_callback(arc.queue_free)
+	CombatFx.slash_arc(_effects_layer, origin, dir, radius, color)
 
 
 func spawn_burst(world_pos: Vector2, color: Color, radius: float) -> void:
 	if _effects_layer == null:
 		return
 	NetFx.emit("burst", [world_pos, color, radius])
-	var pts: PackedVector2Array = PackedVector2Array()
-	var segs: int = 18
-	for i: int in range(segs + 1):
-		var ang: float = (TAU / float(segs)) * float(i)
-		pts.append(Vector2(cos(ang), sin(ang)) * maxf(6.0, radius * 0.4))
-
-	var ring: Line2D = Line2D.new()
-	ring.global_position = world_pos
-	ring.points = pts
-	ring.width = 2.6
-	ring.default_color = color
-	_effects_layer.add_child(ring)
-
-	var tw: Tween = create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(ring, "scale", Vector2(2.4, 2.4), 0.25)
-	tw.tween_property(ring, "modulate:a", 0.0, 0.25)
-	tw.chain().tween_callback(ring.queue_free)
+	CombatFx.burst(_effects_layer, world_pos, color, radius)
 
 
 func spawn_death_fx(enemy_type: String, pos: Vector2, color: Color, push_dir: Vector2, is_champion: bool) -> void:
@@ -986,6 +1236,20 @@ func spawn_tri_ring(world_pos: Vector2, radius: float) -> void:
 		tw.tween_property(ring, "scale", Vector2(target_scale, target_scale), 0.34 + float(idx) * 0.04)
 		tw.tween_property(ring, "modulate:a", 0.0, 0.36 + float(idx) * 0.04)
 		tw.chain().tween_callback(ring.queue_free)
+
+
+## La posición pedida si se puede pisar y se ve desde `from`; si no, lo más lejos que se llegue
+## hacia ella. Así nada aparece al otro lado de un muro o del agua.
+func walkable_near(want: Vector2, from: Vector2) -> Vector2:
+	var best: Vector2 = from
+	var steps: int = maxi(1, ceili(from.distance_to(want) / 6.0))
+	for i: int in range(1, steps + 1):
+		var p: Vector2 = from.lerp(want, float(i) / float(steps))
+		var t: Vector2i = current_zone.world_to_tile(p)
+		if not current_zone.is_walkable(t.x, t.y):
+			break
+		best = p
+	return best
 
 
 func _find_walkable_pos(world_pos: Vector2) -> Vector2:
@@ -1038,41 +1302,7 @@ func spawn_beam_effect(from_pos: Vector2, to_pos: Vector2, color: Color) -> void
 	if _effects_layer == null:
 		return
 	NetFx.emit("beam", [from_pos, to_pos, color])
-	var pts: PackedVector2Array = PackedVector2Array([from_pos, to_pos])
-
-	var outer: Line2D = Line2D.new()
-	outer.points = pts
-	outer.width = 11.0
-	outer.default_color = Color(color.r, color.g, color.b, 0.42)
-	outer.begin_cap_mode = Line2D.LINE_CAP_ROUND
-	outer.end_cap_mode = Line2D.LINE_CAP_ROUND
-	_effects_layer.add_child(outer)
-
-	var mid: Line2D = Line2D.new()
-	mid.points = pts
-	mid.width = 5.0
-	mid.default_color = Color(color.r, color.g, color.b, 0.85)
-	mid.begin_cap_mode = Line2D.LINE_CAP_ROUND
-	mid.end_cap_mode = Line2D.LINE_CAP_ROUND
-	_effects_layer.add_child(mid)
-
-	var core: Line2D = Line2D.new()
-	core.points = pts
-	core.width = 2.0
-	core.default_color = Color(0.96, 0.99, 1.0, 1.0)
-	core.begin_cap_mode = Line2D.LINE_CAP_ROUND
-	core.end_cap_mode = Line2D.LINE_CAP_ROUND
-	_effects_layer.add_child(core)
-
-	var tw: Tween = create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(outer, "modulate:a", 0.0, 0.16)
-	tw.tween_property(outer, "width", 1.5, 0.16)
-	tw.tween_property(mid, "modulate:a", 0.0, 0.15)
-	tw.tween_property(core, "modulate:a", 0.0, 0.14)
-	tw.chain().tween_callback(outer.queue_free)
-	tw.tween_callback(mid.queue_free)
-	tw.tween_callback(core.queue_free)
+	CombatFx.beam(_effects_layer, from_pos, to_pos, color)
 
 
 func spawn_aoe_blast(
