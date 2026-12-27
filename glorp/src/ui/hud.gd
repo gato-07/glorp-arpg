@@ -22,6 +22,9 @@ var trainer_panel: TrainerPanel
 var dialog_box: DialogBox
 var codex_panel: CodexPanel
 var room_panel: RoomPanel
+var meal_panel: MealPanel
+var meal_scene: MealScene
+var _dish: Dictionary = {}
 var settings_panel: SettingsPanel
 var item_tooltip: ItemTooltip
 var origin_story_panel: OriginStoryPanel
@@ -364,7 +367,7 @@ func bind_world(zone: ZoneData, player: Node2D) -> void:
 
 
 func _panels() -> Array[Control]:
-	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel]
+	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel, meal_panel]
 
 
 # Un panel alto ocupa la franja superior: se oculta para no dejar iconos a medias.
@@ -379,6 +382,8 @@ func is_modal_open() -> bool:
 	for p: Control in _panels():
 		if p != null and p.visible:
 			return true
+	if meal_scene != null and meal_scene.visible:
+		return true
 	return _pause_backdrop != null and _pause_backdrop.visible or origin_story_panel != null and origin_story_panel.visible
 
 
@@ -758,9 +763,16 @@ func _build_overlays_and_modals() -> void:
 	dialog_box = DialogBox.new()
 	codex_panel = CodexPanel.new()
 	room_panel = RoomPanel.new()
+	meal_panel = MealPanel.new()
 	for p: Control in _panels():
 		p.visible = false
 		_root.add_child(p)
+	meal_panel.ordered.connect(_on_meal_ordered)
+	meal_panel.closed.connect(_leave_table)
+	meal_scene = MealScene.new()
+	meal_scene.visible = false
+	_root.add_child(meal_scene)
+	meal_scene.finished.connect(_on_meal_finished)
 	origin_story_panel = OriginStoryPanel.new()
 	origin_story_panel.name = "OriginStoryPanel"
 	_root.add_child(origin_story_panel)
@@ -861,6 +873,8 @@ func _connect_signals() -> void:
 		EventBus.codex_entry_unlocked.connect(_on_codex_entry_unlocked)
 	if not EventBus.room_requested.is_connected(_on_room_requested):
 		EventBus.room_requested.connect(_on_room_requested)
+	if not EventBus.meal_requested.is_connected(_on_meal_requested):
+		EventBus.meal_requested.connect(_on_meal_requested)
 	if not EventBus.shop_requested.is_connected(_on_shop_requested):
 		EventBus.shop_requested.connect(_on_shop_requested)
 	if not EventBus.trainer_requested.is_connected(_on_trainer_requested):
@@ -905,6 +919,8 @@ func _disconnect_signals() -> void:
 		EventBus.codex_entry_unlocked.disconnect(_on_codex_entry_unlocked)
 	if EventBus.room_requested.is_connected(_on_room_requested):
 		EventBus.room_requested.disconnect(_on_room_requested)
+	if EventBus.meal_requested.is_connected(_on_meal_requested):
+		EventBus.meal_requested.disconnect(_on_meal_requested)
 	if EventBus.shop_requested.is_connected(_on_shop_requested):
 		EventBus.shop_requested.disconnect(_on_shop_requested)
 	if EventBus.trainer_requested.is_connected(_on_trainer_requested):
@@ -969,6 +985,8 @@ func _on_shards_changed(shards: int) -> void:
 
 func _on_zone_changed(_zone_id: String, zname: String) -> void:
 	_close_all_panels()
+	if meal_scene.visible: # el grupo viaja: la comida cuenta igual
+		meal_scene.skip()
 	var sub: String = ""
 	if minimap_overlay.zone_ref != null:
 		sub = minimap_overlay.zone_ref.subtitle
@@ -993,6 +1011,41 @@ func _on_codex_requested() -> void:
 
 func _on_room_requested() -> void:
 	_open_panel(room_panel)
+
+
+# --- Comer: sentarse, elegir en la carta, ver la escena y levantarse con la mejora ---
+
+func _hero() -> Player:
+	return get_tree().get_first_node_in_group("player") as Player
+
+
+func _on_meal_requested() -> void:
+	if _pause_backdrop.visible or meal_panel.visible or meal_scene.visible:
+		return
+	var world: WorldRoot = get_tree().get_first_node_in_group("world_root") as WorldRoot
+	if world != null and world.seat_player():
+		_open_panel(meal_panel)
+
+
+func _on_meal_ordered(dish: Dictionary) -> void:
+	_dish = dish
+	_hero().set_eating(true)
+	MusicManager.hush(true)
+	meal_scene.play(dish, MusicManager.jingle())
+
+
+func _on_meal_finished() -> void:
+	MusicManager.hush(false)
+	MealCatalog.eat(_dish)
+	EventBus.toast_message.emit("%s: mejora durante %d min" % [_dish["name"], int(MealCatalog.DURATION / 60.0)], Color("#FFD94A"))
+	_dish = {}
+	_leave_table()
+
+
+func _leave_table() -> void:
+	var hero: Player = _hero()
+	if hero != null:
+		hero.stand_up()
 
 
 func _on_codex_entry_unlocked(id: String) -> void:

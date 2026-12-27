@@ -56,6 +56,10 @@ const IDS: Array[String] = [
 	"voice_merchant2",
 	"voice_trainer",
 	"voice_trainer2",
+	"voice_cook",
+	"voice_cook2",
+	"cook_sizzle",
+	"meal_bite",
 	"dialog_pop",
 	"coat_open",
 	"emerald_chime",
@@ -263,6 +267,24 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 			return _layer([[_metal(0.17, [587.3, 1174.7], 0.34, 2.6), 0.0, 0.8], [_noise(0.06, 0.12, 3200.0, 1800.0, 2.0), 0.0, 0.6]])
 		"voice_trainer2":
 			return _layer([[_metal(0.17, [659.3, 1318.5], 0.34, 2.6), 0.0, 0.8], [_noise(0.06, 0.12, 3200.0, 1800.0, 2.0), 0.0, 0.6]])
+		"voice_cook":
+			return _meow(0.095, 224.0, 248.0, 166.0, 560.0, 1260.0)
+		"voice_cook2":
+			return _meow(0.105, 198.0, 216.0, 150.0, 490.0, 1080.0)
+		"cook_sizzle":
+			return _layer([
+				[_sizzle(0.42, 0.72), 0.0, 1.0],
+				[_pop(0.04, 420.0, 920.0, 0.32), 0.02, 0.55],
+				[_pop(0.035, 520.0, 1180.0, 0.28), 0.15, 0.50],
+				[_pop(0.03, 460.0, 1040.0, 0.26), 0.27, 0.45],
+			])
+		"meal_bite":
+			return _layer([
+				[_pop(0.055, 310.0, 140.0, 0.72), 0.0, 0.9],
+				[_noise(0.065, 0.80, 4200.0, 1100.0, 1.8), 0.0, 0.95],
+				[_pop(0.045, 260.0, 115.0, 0.58), 0.055, 0.75],
+				[_noise(0.060, 0.68, 3600.0, 920.0, 2.0), 0.055, 0.85],
+			])
 		"dialog_pop":
 			return _layer([[_pop(0.07, 260.0, 620.0, 0.6), 0.0, 0.9], [_noise(0.09, 0.35, 3800.0, 900.0, 2.0), 0.01, 0.6]])
 		"coat_open":
@@ -385,6 +407,58 @@ func _growl(duration: float, f0: float, formant_a: float, formant_b: float) -> P
 		lb += kb * bb
 		bb += kb * (src - lb - 0.32 * bb)
 		out[i] = tanh((ba * 0.55 + bb * 0.32 + la * 0.12) * 1.1) * 0.6 * minf(1.0, t * 9.0) * minf(1.0, (1.0 - t) * 4.0)
+	return out
+
+
+# Maullido grave, corto y seco: vocal nasal con caída firme y leve ronroneo.
+func _meow(duration: float, f_start: float, f_peak: float, f_end: float, formant_a: float, formant_b: float) -> PackedFloat32Array:
+	var count: int = int(duration * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var phase: float = 0.0
+	var la: float = 0.0
+	var ba: float = 0.0
+	var lb: float = 0.0
+	var bb: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var f: float = lerpf(f_start, f_peak, t / 0.28) if t < 0.28 else lerpf(f_peak, f_end, pow((t - 0.28) / 0.72, 1.15))
+		phase += f / float(MIX_RATE)
+		# Abertura breve de los formantes: "m-ao" muy serio y cortado
+		var open: float = sin(clampf(t * 1.25, 0.0, 1.0) * PI)
+		var ka: float = 2.0 * sin(PI * (formant_a * (0.86 + 0.32 * open)) / float(MIX_RATE))
+		var kb: float = 2.0 * sin(PI * (formant_b * (0.84 + 0.28 * open)) / float(MIX_RATE))
+		var purr: float = 0.84 + 0.16 * sin(float(i) / float(MIX_RATE) * TAU * 28.0)
+		var saw: float = fposmod(phase, 1.0) * 2.0 - 1.0
+		var src: float = (saw * 0.78 + sin(phase * TAU * 2.0) * 0.22) * purr + _rng.randf_range(-0.08, 0.08)
+		la += ka * ba
+		ba += ka * (src - la - 0.26 * ba)
+		lb += kb * bb
+		bb += kb * (src - lb - 0.28 * bb)
+		var env: float = minf(1.0, t * 14.0) * minf(1.0, (1.0 - t) * 6.0)
+		out[i] = tanh((ba * 0.62 + bb * 0.38 + la * 0.10) * 1.15) * 0.58 * env
+	return out
+
+
+# Chisporroteo de sartén: ruido agudo filtrado con chasquidos rápidos de aceite.
+func _sizzle(duration: float, amp: float) -> PackedFloat32Array:
+	var count: int = int(duration * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var lp: float = 0.0
+	var hp: float = 0.0
+	var pop_env: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var n: float = _rng.randf_range(-1.0, 1.0)
+		lp += 0.62 * (n - lp)
+		hp += 0.20 * (lp - hp)
+		if _rng.randf() < 0.0045:
+			pop_env = _rng.randf_range(0.55, 1.0)
+		pop_env *= 0.94
+		var crack: float = n * pop_env * 1.4
+		var env: float = minf(1.0, t * 16.0) * pow(1.0 - t, 0.75) * minf(1.0, (1.0 - t) * 10.0)
+		out[i] = ((lp - hp) * 1.25 + crack) * env * amp
 	return out
 
 

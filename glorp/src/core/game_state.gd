@@ -389,6 +389,7 @@ func get_blood_fury_damage_mult() -> float:
 func gain_xp(amount: int) -> bool:
 	if amount <= 0:
 		return false
+	var prev_level: int = level
 	xp += amount
 	var leveled_up: bool = false
 	while xp >= xp_to_next:
@@ -410,6 +411,16 @@ func gain_xp(amount: int) -> bool:
 				"¡Nivel %d! +5 Atributos con Orvelia · +1 Habilidad [T]" % level,
 				Color("#FFD94A")
 			)
+			var unlocked: Array[Dictionary] = MealCatalog.unlocked_between(prev_level, level)
+			if not unlocked.is_empty():
+				var names: PackedStringArray = []
+				for ing: Dictionary in unlocked:
+					names.append(str(ing["name"]))
+				var summary: String = ", ".join(names) if names.size() <= 3 else "%s, %s y %d más" % [names[0], names[1], names.size() - 2]
+				EventBus.toast_message.emit(
+					"Moraga tiene género nuevo: %s" % summary,
+					Color("#D8CAA0")
+				)
 
 	if is_inside_tree():
 		EventBus.player_level_changed.emit(level, xp, xp_to_next, unspent_attr_points)

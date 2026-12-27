@@ -1,7 +1,7 @@
 class_name DialogBox
 extends Control
 ## Viñeta de diálogo: brota junto al NPC con su retrato, escribe letra a letra y ofrece opciones.
-## Las opciones emiten EventBus.shop_requested / trainer_requested; el HUD cierra la viñeta y abre el panel.
+## Las opciones emiten EventBus.shop_requested / trainer_requested / meal_requested; el HUD cierra la viñeta y abre el panel.
 
 signal closed()
 
@@ -10,7 +10,28 @@ const PORTRAIT_POS: Vector2 = Vector2(8.0, 13.0)
 const TEXT_X: float = 90.0
 const SAFE: Rect2 = Rect2(6.0, 40.0, 628.0, 230.0) # deja libre la fila superior y la consola
 const PAGE_CHARS: int = 116
-const OPTION_LABELS: Dictionary = {"shop": "Comerciar", "train": "Entrenar", "talk": "Hablar", "leave": "Adiós"}
+const OPTION_LABELS: Dictionary = {
+	"shop": "Comerciar",
+	"train": "Entrenar",
+	"eat": "Comer",
+	"talk": "Hablar",
+	"leave": "Adiós",
+}
+const PRIMARY_OPTION: Dictionary = {
+	NpcDialogue.MERCHANT: "shop",
+	NpcDialogue.TRAINER: "train",
+	NpcDialogue.COOK: "eat",
+}
+const OPEN_SFX: Dictionary = {
+	NpcDialogue.MERCHANT: "coat_open",
+	NpcDialogue.TRAINER: "emerald_chime",
+	NpcDialogue.COOK: "cook_sizzle",
+}
+const BOX_BG: Dictionary = {
+	NpcDialogue.MERCHANT: Color(0.055, 0.040, 0.085, 0.97),
+	NpcDialogue.TRAINER: Color(0.030, 0.062, 0.060, 0.97),
+	NpcDialogue.COOK: Color(0.052, 0.058, 0.048, 0.97),
+}
 
 var npc_id: String = ""
 
@@ -73,7 +94,7 @@ func open(p_npc_id: String) -> void:
 	_leaving = false
 	_name_label.text = str(NpcDialogue.NAMES[npc_id])
 	_name_label.add_theme_color_override("font_color", NpcSpeechStrip.accent(npc_id))
-	_options.assign(["shop" if npc_id == NpcDialogue.MERCHANT else "train", "talk", "leave"])
+	_options.assign([PRIMARY_OPTION.get(npc_id, "shop"), "talk", "leave"])
 	for i: int in range(_buttons.size()):
 		_buttons[i].text = "%d  %s" % [i + 1, OPTION_LABELS[_options[i]]]
 	_select(0)
@@ -82,7 +103,9 @@ func open(p_npc_id: String) -> void:
 	visible = true
 	_say(NpcDialogue.greeting(npc_id))
 	SoundManager.play_sfx("dialog_pop", 0.05, -9.0)
-	SoundManager.play_sfx("coat_open" if npc_id == NpcDialogue.MERCHANT else "emerald_chime", 0.04, -13.0)
+	var open_sfx: String = str(OPEN_SFX.get(npc_id, ""))
+	if open_sfx != "":
+		SoundManager.play_sfx(open_sfx, 0.04, -13.0)
 	if _npc != null:
 		_npc.in_dialog = true
 		_npc.play_gesture()
@@ -202,6 +225,9 @@ func choose(i: int) -> void:
 		"train":
 			close_panel()
 			EventBus.trainer_requested.emit()
+		"eat":
+			close_panel()
+			EventBus.meal_requested.emit()
 		"talk":
 			_say(NpcDialogue.next_talk(npc_id))
 		"leave":
@@ -299,7 +325,7 @@ func _place() -> void:
 
 func _draw() -> void:
 	var col: Color = NpcSpeechStrip.accent(npc_id)
-	var bg := Color(0.055, 0.040, 0.085, 0.97) if npc_id == NpcDialogue.MERCHANT else Color(0.030, 0.062, 0.060, 0.97)
+	var bg: Color = BOX_BG.get(npc_id, BOX_BG[NpcDialogue.MERCHANT]) as Color
 	var box := Rect2(Vector2.ZERO, BOX)
 	# Sombra y marco doble con esquinas recortadas
 	draw_rect(Rect2(3.0, 4.0, BOX.x, BOX.y), Color(0.0, 0.0, 0.0, 0.35))

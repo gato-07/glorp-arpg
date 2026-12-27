@@ -12,6 +12,7 @@ Fuente única de la historia. La define su autor; aquí solo se recoge lo que ha
 - **Lo que vino después:** guerras y censura de la información. Con el tiempo se perdió el contexto, y hoy casi nadie sabe qué es el glorp, qué era el mundo ni para qué servían las cosas.
 - **El protagonista:** su historia de origen la escribe cada jugador.
 - **La muerte:** al caer vuelve a la zona inicial por una reacción con el glorp. El juego **no lo explica todavía**.
+- **Moraga:** es un gato blanco con una mancha gris cálido atigrada, centrada en la cabeza, y la cola con el mismo patrón; se comió una bolita de glorp y se transformó en un gato mágico cocinero; es serio; su diseño puede cambiar.
 
 ## Tono
 

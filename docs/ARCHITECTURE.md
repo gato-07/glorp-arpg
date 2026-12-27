@@ -53,6 +53,7 @@ La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `
 
 - `hub` (48×32): bazar de **Bibb Tresbolsas** (`Kind.MERCHANT` → `ShopPanel`) y patio de **Orvelia, la Séptima Mano** (`Kind.TRAINER` → `TrainerPanel`, único lugar donde se gastan puntos de atributo).
 - Cámara de la **Sala cooperativa** al noreste (`Kind.ROOM` → `RoomPanel`, arte en `room_art.gd`): crear, buscar en la red local o entrar con código.
+- Cocina de **Moraga** al suroeste (`Kind.COOK` y la mesa redonda, `Kind.TABLE`). Ver «Cocina».
 - Diálogo: hablar con un NPC emite `EventBus.dialog_requested(id)` → viñeta `DialogBox`, cuyas opciones emiten `shop_requested` / `trainer_requested`. Textos según contexto en `src/core/npc/npc_dialogue.gd`; voces en `npc_voice.gd`.
 - `src/core/shop/merchant_stock.gd`: precios, ofertas y reposición (al subir de nivel o derrotar un jefe).
 - NPCs y mobiliario del lobby: `src/render/npc_art.gd`.
@@ -142,6 +143,16 @@ P2P con ENet: uno abre la sala (anfitrión) y los demás se conectan a él; los 
 - Conexión: puerto UDP 24847 (o 24849, 24851…), anuncio local por UDP 24848 y apertura del router por UPnP. El código de sala es la IPv4 y el puerto: no hay servidores de terceros.
 - Pruebas: `net_suite` y `net_boss_suite` lanzan invitados en procesos aparte (`tests/tools/net_probe.gd`); `net_link_suite` cubre código, red local y router falso.
 
+## Cocina
+
+Sentarse a la mesa o decirle «Comer» a Moraga emite `EventBus.meal_requested`: `WorldRoot.seat_player()` sienta al héroe en el taburete libre más cercano, el HUD abre `MealPanel`, `MealScene` muestra la comida y, al terminar, `MealCatalog.eat()` aplica la mejora.
+
+- `src/core/meals/meal_catalog.gd`: ingredientes (con su nivel), platos y bonos. **Un ingrediente o plato nuevo es una entrada ahí y su dibujo en `meal_art.gd`.** Se combinan de 1 a 3 ingredientes distintos; los pone la carta, no el inventario.
+- La comida dura 15 min, sustituye a la anterior y no se guarda. Es independiente de la comida de bolsillo (`"food"`).
+- Moraga y sus muebles: `src/render/moraga_art.gd`. Su diseño es provisional y vive solo ahí.
+- Música: `meal_jingle.gd` marca los tiempos (`BEATS`) que sigue la escena. `MusicManager` la compone al entrar en el lobby y `hush()` calla el tema mientras suena.
+- En una sala, los compañeros ven a cada uno sentado; la carta y la escena son de cada jugador.
+
 ## Cómo ejecutar el juego y los tests
 
 ```powershell
@@ -160,3 +171,14 @@ powershell -ExecutionPolicy Bypass -File E:\T3\arpg\glorp-arpg\glorp\tests\run_p
 # Correr toda la suite en un solo proceso
 & 'E:\T3\Godot_v4.8-stable_win64_console.exe' --headless --path 'E:\T3\arpg\glorp-arpg\glorp' --script res://tests/run_tests.gd
 ```
+
+## Publicar una versión
+
+Subir una etiqueta `v*` lanza `.github/workflows/release.yml`, que exporta el juego para Windows con el ajuste `Windows` de `glorp/export_presets.cfg` (sin `tests/`) y crea la Release con `GLORP-windows.zip`. Las notas son el mensaje de la etiqueta.
+
+```powershell
+git tag -a v0.2.0 -m "Notas de la versión"
+git push origin v0.2.0
+```
+
+Si cambia la versión de Godot, actualiza en ese archivo la versión y las dos sumas SHA-256.

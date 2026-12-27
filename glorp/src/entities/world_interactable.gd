@@ -1,7 +1,7 @@
 class_name WorldInteractable
 extends Area2D
 
-enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM }
+enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM, COOK, TABLE }
 
 signal interacted(interactable: WorldInteractable)
 
@@ -13,7 +13,7 @@ const BARK_COOLDOWN: float = 26.0
 const BARK_TIME: float = 3.6
 const NPC_FPS: Dictionary = {"idle": 7.0, "talk": 9.0, "special": 9.0}
 
-const NPC_IDS: Dictionary = {Kind.MERCHANT: NpcDialogue.MERCHANT, Kind.TRAINER: NpcDialogue.TRAINER}
+const NPC_IDS: Dictionary = {Kind.MERCHANT: NpcDialogue.MERCHANT, Kind.TRAINER: NpcDialogue.TRAINER, Kind.COOK: NpcDialogue.COOK}
 
 var kind: int = Kind.PORTAL
 var label_text: String = ""
@@ -44,6 +44,7 @@ var _bark_wait: float = 0.0
 var _bark_left: float = 0.0
 var _codex_body: StaticBody2D = null
 var _room_body: StaticBody2D = null
+var _table_body: StaticBody2D = null
 var _room_sig: String = ""
 var _room_active: bool = false
 ## Permite inyectar un doble de Net en las pruebas sin alterar el autoload.
@@ -134,7 +135,7 @@ func _ensure_nodes() -> void:
 
 
 func is_npc() -> bool:
-	return kind == Kind.MERCHANT or kind == Kind.TRAINER
+	return NPC_IDS.has(kind)
 
 
 func _setup_npc(tex_h: float) -> void:
@@ -287,6 +288,8 @@ func _apply_visuals() -> void:
 		_setup_codex()
 	elif kind == Kind.ROOM:
 		_setup_room()
+	elif kind == Kind.TABLE:
+		_setup_table()
 
 	_prompt_label.text = "[E] " + ("Hablar" if is_npc() else label_text)
 	_prompt_panel.reset_size()
@@ -295,7 +298,7 @@ func _apply_visuals() -> void:
 	if is_npc():
 		# Sobre el nombre: debajo taparía al jugador
 		_prompt_panel.position.y = -float(_sprite.texture.get_height()) - 12.0 - panel_size.y
-	elif (kind == Kind.CODEX or kind == Kind.ROOM) and tex != null:
+	elif (kind == Kind.CODEX or kind == Kind.ROOM or kind == Kind.TABLE) and tex != null:
 		_prompt_panel.position.y = -float(tex.get_height()) - 4.0 - panel_size.y
 	queue_redraw()
 
@@ -316,6 +319,23 @@ func _setup_codex() -> void:
 	add_child(_codex_body)
 	(_collision.shape as CircleShape2D).radius = 15.0
 	_collision.position = Vector2(0.0, -14.0)
+
+
+func _setup_table() -> void:
+	if _table_body != null:
+		return
+	_table_body = StaticBody2D.new()
+	_table_body.collision_layer = 1
+	_table_body.collision_mask = 0
+	var col := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(46.0, 14.0)
+	col.shape = shape
+	col.position = Vector2(0.0, -8.0)
+	_table_body.add_child(col)
+	add_child(_table_body)
+	(_collision.shape as CircleShape2D).radius = 24.0
+	_collision.position = Vector2(0.0, -16.0)
 
 
 func _net() -> Node:
@@ -392,7 +412,11 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		_draw_company()
 		return
-	if not (kind == Kind.CHEST and opened):
+	if kind == Kind.TABLE:
+		draw_set_transform(Vector2(0.0, -2.0), 0.0, Vector2(1.0, 0.36))
+		draw_circle(Vector2.ZERO, 27.0, Color(0.0, 0.0, 0.0, 0.34))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	elif not (kind == Kind.CHEST and opened):
 		if kind == Kind.ROOM:
 			var base_a: float = (0.20 + 0.12 * sin(_time * 3.2)) if _room_active else (0.08 + 0.04 * sin(_time * 1.8))
 			draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.50))
@@ -424,7 +448,7 @@ func _draw_company() -> void:
 		var eye: float = 1.0 if going else -2.0
 		draw_rect(Rect2(x + eye - 1.0, y - 4.0, 1.0, 2.0), Color("#14121d"))
 		draw_rect(Rect2(x + eye + 2.0, y - 4.0, 1.0, 2.0), Color("#14121d"))
-	else:
+	elif kind == Kind.TRAINER:
 		for k: int in range(9):
 			var t: float = fposmod(_time * (0.16 + 0.03 * float(k % 3)) + float(k) * 0.37, 1.0)
 			var mote := Vector2(sin(float(k) * 2.4 + t * 3.0) * (12.0 + float(k % 4) * 4.0), 4.0 - t * 46.0)
@@ -451,6 +475,8 @@ func _accent_color() -> Color:
 			return Color("#8FB8FF")
 		Kind.ROOM:
 			return Color("#52F2C8")
+		Kind.COOK, Kind.TABLE:
+			return NpcSpeechStrip.accent(NpcDialogue.COOK)
 		_:
 			return Color("#42F5E6")
 
@@ -477,7 +503,7 @@ func _process(delta: float) -> void:
 			_sprite.texture = frames[int(_anim_time * fps) % frames.size()]
 		_sprite.scale = Vector2.ONE
 		queue_redraw()
-	elif _sprite != null:
+	elif _sprite != null and kind != Kind.TABLE:
 		if used:
 			_sprite.scale = Vector2.ONE
 			_sprite.modulate = Color(0.75, 0.72, 0.68, 1.0)
@@ -492,6 +518,7 @@ func _process(delta: float) -> void:
 			not used
 			and not in_dialog
 			and player_node != null
+			and not (kind == Kind.TABLE and player_node is Player and (player_node as Player).is_seated())
 			and global_position.distance_to(player_node.global_position) <= PROMPT_DIST
 		)
 
@@ -548,7 +575,7 @@ func activate(_player: Node2D) -> void:
 				EventBus.toast_message.emit("Necesitas 20 Esquirlas o espacio", Color("#FF6B6B"))
 			else:
 				EventBus.toast_message.emit("¡Dispensador activado!", Color("#FFD94A"))
-		Kind.MERCHANT, Kind.TRAINER:
+		Kind.MERCHANT, Kind.TRAINER, Kind.COOK:
 			GameState.discover_character(npc_id())
 			EventBus.dialog_requested.emit(npc_id())
 		Kind.CODEX:
@@ -557,6 +584,8 @@ func activate(_player: Node2D) -> void:
 		Kind.ROOM:
 			SoundManager.play_sfx("ui_click", 0.06, -8.0)
 			EventBus.room_requested.emit()
+		Kind.TABLE:
+			EventBus.meal_requested.emit()
 		Kind.CHEST:
 			opened = true
 			SoundManager.play_sfx("ui_click", 0.06, -8.0)

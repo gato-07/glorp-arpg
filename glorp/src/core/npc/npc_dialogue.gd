@@ -5,8 +5,13 @@ extends RefCounted
 
 const MERCHANT: String = "merchant"
 const TRAINER: String = "trainer"
+const COOK: String = "cook"
 
-const NAMES: Dictionary = {MERCHANT: "Bibb Tresbolsas", TRAINER: "Orvelia, la Séptima Mano"}
+const NAMES: Dictionary = {
+	MERCHANT: "Bibb Tresbolsas",
+	TRAINER: "Orvelia, la Séptima Mano",
+	COOK: "Moraga",
+}
 
 const LINES: Dictionary = {
 	MERCHANT: {
@@ -184,6 +189,87 @@ const LINES: Dictionary = {
 			"Toda llama pequeña tuvo miedo del viento.",
 		],
 	},
+	COOK: {
+		"first": [
+			"Soy Moraga. Llevo los fogones del Bastión. Antes era un gato; me comí una bolita de glorp y ahora cocino. Siéntate cuando tengas hambre.",
+			"Moraga. Cocina del Bastión. La carta es gratuita, el horario es estricto y las raciones no admiten reclamaciones. Toma asiento si vas a pedir.",
+		],
+		"return": [
+			"El fuego sigue encendido. La carta está a tu disposición.",
+			"Has vuelto. La olla también sigue en su sitio.",
+			"Siéntate. Salir con el estómago vacío es una negligencia.",
+			"Llegas a buena hora. El caldo acaba de dejar de moverse.",
+			"La mesa está limpia. El género de hoy ya pasó inspección.",
+		],
+		"death": [
+			"Has regresado con manchas de glorp. Sacúdete antes de sentarte a la mesa.",
+			"Consta tu fallecimiento reciente. Recomiendo algo caliente antes de volver a salir.",
+			"Otra vuelta desde el suelo. Deja el arma aparte y come algo con sustancia.",
+		],
+		"boss_matriarch": ["Me informan de que cayó la Matriarca. Buena noticia para la ventilación de la despensa."],
+		"boss_colossus": ["El Coloso de la forja ya no estorba. Lástima el desperdicio de brasas."],
+		"boss_seraph": ["Cayó el Serafín. Si te sobra hielo de allí, aquí no hace falta; enfría demasiado el guiso."],
+		"boss_archon": ["El Arconte ha cesado su actividad. Conviene celebrar los trámites cerrados con un plato hondo."],
+		"boss_eel": ["La Anguila Madre fuera de servicio. Por fin las latas de la estantería han dejado de zumbar."],
+		"boss_bonewright": ["El Relojero ya no marca la hora. Aquí los tiempos de cocción se miden igual, a pulso."],
+		"veteran": [
+			"Tu expediente empieza a pesar. Ya puedo servirte género que antes no te habría convenido.",
+			"Has durado bastante. La despensa tiene ya poco que ocultarte.",
+		],
+		"open": [
+			"Elige hasta tres ingredientes. Sin prisas.",
+			"La carta está abierta. Todo se prepara al momento.",
+			"Indica la combinación. El fogón ya tiene temperatura.",
+		],
+		"order": [
+			"Plato de la carta. Receta probada y conforme.",
+			"Elección reglamentaria. Saldrá exactamente como debe.",
+			"Conozco esa fórmula. Buen equilibrio.",
+			"Receta oficial. Ninguna objeción desde cocina.",
+		],
+		"order_house": [
+			"Eso no figura en la carta. Lo serviré sin hacer preguntas.",
+			"Combinación libre. Queda bajo tu exclusiva responsabilidad.",
+			"Plato de la casa. Cumple los mínimos legales.",
+		],
+		"locked": [
+			"Ese género requiere más experiencia. Aún no te lo sirvo.",
+			"Producto restringido por nivel. Sube antes de pedirlo.",
+			"No tienes autorización para ese ingrediente todavía.",
+		],
+		"full": [
+			"Ya llevas una comida encima. Si pides otra, sustituye a la anterior.",
+			"Consta un servicio activo. Un plato nuevo anula el previo.",
+			"Sigues con el efecto del último plato. El siguiente lo reemplaza.",
+		],
+		"leave": [
+			"Buen servicio. No pelees en ayunas.",
+			"Vuelve cuando baje el efecto del plato.",
+			"La cocina permanece abierta. Sin excepciones.",
+			"Retírate con orden. Limpiaré la mesa.",
+		],
+		"talk": [
+			"Antes era un gato normal. Un martes me comí una bolita de glorp. Al día siguiente sabía deshuesar y llevar inventario. No hay más historia.",
+			"El glorp reacciona con el agua y produce magia. En la sopa se comporta igual, pero con peor temperamento. Hay que remover despacio.",
+			"Hace siglos pasó un asteroide y llenó el aire de polvo. Desde entonces la sal se comporta distinto. Yo ajusto las medidas y sigo.",
+			"Hubo guerras y luego borraron los registros. También se perdieron casi todos los recetarios antiguos. Eso es lo más grave del asunto.",
+			"Encontré un manual antiguo llamado Libro de Reclamaciones. Estaba en blanco. Lo tengo detrás del fogón por si alguien quiere estrenarlo.",
+			"Los antiguos fabricaban cajas metálicas que calentaban la comida girándola con luz invisible. Me parece una falta de respeto al fuego.",
+			"Bibb intenta venderme especias que se mueven solas. Le exijo factura y se marcha. Es un acuerdo que funciona para ambos.",
+			"Orvelia no come casi nunca. Dice que le basta la vela. Como cocinero, desapruebo esa dieta de forma oficial.",
+			"La carta no cobra esquirlas. El gasto corre por cuenta del mantenimiento del Bastión. Prefiero que regreses con pulso que hacer caja.",
+			"A veces me preguntan si echo de menos ser un gato corriente. Antes dormía dieciséis horas. Ahora tengo horarios. Saca tus conclusiones.",
+		],
+		"barks": [
+			"El caldo está listo.",
+			"Comer es parte del equipamiento.",
+			"No se fía. Tampoco se cobra.",
+			"Mesa libre. Siéntate.",
+			"El guiso no espera a nadie.",
+			"Lávate las manos antes de pedir.",
+			"Todo ingrediente tiene su nivel.",
+		],
+	},
 }
 
 const BOSS_BY_ZONE: Dictionary = {
@@ -255,9 +341,18 @@ static func greeting_moment(npc: String) -> String:
 		return "points"
 	if npc == MERCHANT and GameState.shards < MerchantStock.POTION_PRICE and randf() < 0.6:
 		return "broke"
+	if npc == COOK and _has_active_meal() and randf() < 0.6:
+		return "full"
 	if GameState.level >= 8 and randf() < 0.3:
 		return "veteran"
 	return "return"
+
+
+static func _has_active_meal() -> bool:
+	for b: Dictionary in GameState.buffs.get_active():
+		if str(b.get("id", "")) == MealCatalog.BUFF_ID:
+			return true
+	return false
 
 
 static func greeting(npc: String) -> String:

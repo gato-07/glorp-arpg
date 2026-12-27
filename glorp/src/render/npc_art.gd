@@ -432,6 +432,8 @@ static func _trainer(anim: String, f: int) -> Image:
 
 ## Busto de 72x72 para el cuadro de diálogo. f avanza a ~8 fps; talking abre la boca o agita el embozo.
 static func build_portrait(npc_id: String, f: int, talking: bool) -> Image:
+	if npc_id == "cook":
+		return MoragaArt.build_portrait(f, talking)
 	return _portrait_trainer(f, talking) if npc_id == "trainer" else _portrait_merchant(f, talking)
 
 

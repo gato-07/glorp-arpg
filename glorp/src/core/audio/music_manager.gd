@@ -6,6 +6,8 @@ const Composer := preload("res://src/core/audio/music_composer.gd")
 const Themes := preload("res://src/core/audio/music_themes.gd")
 const ChipComposer := preload("res://src/core/audio/chip_composer.gd")
 const BossScores := preload("res://src/core/audio/boss_scores.gd") # un tema de 8 bits por jefe
+const JINGLE: String = "meal" # pieza suelta de la cocina: no es un tema, se pide con jingle()
+const DECK_BUS: String = "Theme" # cuelga de Music y permite callar el tema sin tocar el resto
 const FADE_TIME: float = 1.8
 const BOSS_FADE_TIME: float = 0.7
 const MAX_CACHED: int = 4 # ~5 MB por tema
@@ -34,6 +36,8 @@ var _cache_order: Array[String] = []
 var _players: Array[AudioStreamPlayer] = []
 var _active: int = 0
 var _fade: Tween = null
+var _hush: Tween = null
+var _jingle: AudioStreamWAV = null
 
 var _thread: Thread = null
 var _composer: RefCounted = null
@@ -44,10 +48,14 @@ var _queue: Array[String] = []
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_seed = randi()
+	if AudioServer.get_bus_index(DECK_BUS) == -1:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, DECK_BUS)
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Music") # SoundManager se carga antes y lo crea
 	for i: int in range(2):
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
 		p.name = "MusicDeck%d" % i
-		p.bus = "Music" # SoundManager se carga antes y crea el bus
+		p.bus = DECK_BUS
 		p.volume_db = SILENT_DB
 		add_child(p)
 		_players.append(p)
@@ -77,6 +85,8 @@ func play_theme(theme_id: String) -> void:
 		return
 	current_theme = theme_id
 	_queue.assign([theme_id] + (NEXT_THEMES.get(theme_id, []) as Array))
+	if theme_id == "hub":
+		_queue.insert(1, JINGLE) # antes de llegar a la mesa ya está lista
 	if _cache.has(theme_id):
 		_start(theme_id)
 	elif _rendering != "" and _rendering != theme_id:
@@ -85,6 +95,21 @@ func play_theme(theme_id: String) -> void:
 
 func has_theme(theme_id: String) -> bool:
 	return Themes.THEMES.has(theme_id) or BossScores.SCORES.has(theme_id)
+
+
+## Música de la escena de comer; null si aún se está componiendo.
+func jingle() -> AudioStreamWAV:
+	return _jingle
+
+
+## Baja el tema de fondo mientras suena otra pieza y lo recupera después.
+func hush(on: bool) -> void:
+	if _hush != null:
+		_hush.kill()
+	var idx: int = AudioServer.get_bus_index(DECK_BUS)
+	_hush = create_tween()
+	_hush.tween_method(func(v: float) -> void: AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.001))),
+		db_to_linear(AudioServer.get_bus_volume_db(idx)), 0.0 if on else 1.0, 0.25 if on else 1.2)
 
 
 func is_theme_ready(theme_id: String) -> bool:
@@ -100,12 +125,22 @@ func _process(_delta: float) -> void:
 		_thread = null
 		_composer = null
 		_rendering = ""
-		if stream != null:
+		if id == JINGLE:
+			_jingle = stream
+		elif stream != null:
 			_store(id, stream)
 			if id == current_theme and playing_theme != id:
 				_start(id)
 	while not _queue.is_empty():
 		var next: String = _queue.pop_front()
+		if next == JINGLE:
+			if _jingle != null:
+				continue
+			_rendering = next
+			_composer = MealJingle.new()
+			_thread = Thread.new()
+			_thread.start(_composer.render, Thread.PRIORITY_LOW)
+			return
 		if _cache.has(next):
 			_touch(next)
 			continue

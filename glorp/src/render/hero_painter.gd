@@ -139,6 +139,38 @@ static func _legs(img: Image, k: HeroLook, p: HeroPose) -> void:
 			PixelBrush.rect(img, kx - 1, GROUND - 3, 4, 3, cover[1])
 			PixelBrush.rect(img, kx, GROUND - 3, 2, 1, cover[2])
 		return
+	if p.sit:
+		# Sentado en taburete bajo: muslos adelantados y espinillas cayendo hasta las botas
+		for front: bool in [false, true]:
+			var f: Vector2i = p.foot_front if front else p.foot_back
+			var shade: int = 1 if front else 0
+			var hx: int = (16 if front else 14) + p.lean
+			var kx: int = (21 if front else 18) + p.lean
+			var ky: int = hip + 1
+			var fx: int = kx + (1 if front else 0) + f.x
+			var fy: int = GROUND - 2 - f.y
+			PixelBrush.rect(img, hx - 1, hip, kx - hx + 2, 3, cover[shade])
+			PixelBrush.rect(img, hx, hip, kx - hx + 1, 1, cover[mini(3, shade + 1)])
+			for y: int in range(ky, fy):
+				var t: float = float(y - ky) / float(maxi(1, fy - ky))
+				var x: int = roundi(lerpf(float(kx), float(fx), t))
+				PixelBrush.rect(img, x - 1, y, 3, 1, cover[shade])
+				PixelBrush.px(img, x if front else x - 1, y, cover[mini(3, shade + (1 if t < 0.45 else 0))])
+				if k.outfit == Outfit.SHADOW and (y & 1) == 0:
+					PixelBrush.rect(img, x - 1, y, 3, 1, HeroArt.LINEN[shade])
+				if (k.outfit == Outfit.WORK or k.outfit == Outfit.PLATE) and y == ky + 1:
+					PixelBrush.rect(img, x - 1, y, 3, 1, k.trim[1] if k.outfit == Outfit.WORK else cover[2])
+			var cuff: Color = k.trim[1]
+			if k.outfit == Outfit.FURS:
+				cuff = HeroArt.LINEN[1]
+			elif k.outfit == Outfit.SHADOW:
+				cuff = HeroArt.LINEN[0]
+			PixelBrush.rect(img, fx - 1, fy - 1, 3, 1, cuff if front else cuff.darkened(0.25))
+			PixelBrush.rect(img, fx - 1, fy, 4, 2, boot[0])
+			PixelBrush.rect(img, fx - 1, fy, 3, 1, boot[1 + shade - (0 if front else 1)] if front else boot[0].lightened(0.08))
+			if front:
+				PixelBrush.px(img, fx, fy, boot[2])
+		return
 	for front: bool in [false, true]:
 		var f: Vector2i = p.foot_front if front else p.foot_back
 		var hx: float = (18.0 if front else 13.0) + float(p.lean) * 0.6
@@ -177,9 +209,10 @@ static func _torso(img: Image, k: HeroLook, p: HeroPose) -> void:
 		Outfit.PLATE:
 			_box(img, x, y, 8, 8, HeroArt.STEEL)
 			PixelBrush.rect(img, x + 1, y + 1, 3, 1, HeroArt.STEEL[3])
-			PixelBrush.rect(img, x + 3, y + 1, 2, 9 if not p.kneel else 7, k.cloth[1])
+			var short_tabard: bool = p.kneel or p.sit
+			PixelBrush.rect(img, x + 3, y + 1, 2, 7 if short_tabard else 9, k.cloth[1])
 			PixelBrush.rect(img, x + 3, y + 1, 1, 6, k.cloth[2])
-			PixelBrush.rect(img, x + 3, y + (9 if not p.kneel else 6), 2, 1, k.trim[1])
+			PixelBrush.rect(img, x + 3, y + (6 if short_tabard else 9), 2, 1, k.trim[1])
 			_belt(img, x, y + 5, 8, HeroArt.LEATHER, k.trim, k.eye)
 			PixelBrush.rect(img, x + 2, y, 4, 1, k.trim[2])
 		Outfit.ROBE:
@@ -208,7 +241,7 @@ static func _torso(img: Image, k: HeroLook, p: HeroPose) -> void:
 			PixelBrush.rect(img, x, y + 5, 8, 1, HeroArt.LEATHER[0])
 			PixelBrush.rect(img, x + 4, y + 5, 2, 1, k.trim[2])
 			# Abertura del abrigo: deja ver las piernas
-			if not p.kneel:
+			if not p.kneel and not p.sit:
 				for yy: int in range(y + 7, GROUND - 3):
 					PixelBrush.rect(img, x + 4 + p.lean / 2, yy, 2, 1, HeroArt.DARK[0])
 		Outfit.SHADOW:
@@ -270,7 +303,7 @@ static func _belt(img: Image, x: int, y: int, w: int, r: Array[Color], buckle: A
 # Falda acampanada: el bajo sigue a los pies y ondea con la capa.
 static func _skirt(img: Image, p: HeroPose, y0: int, y1: int, half_top: float, half_bot: float, r: Array[Color], hem: Color) -> void:
 	y1 = mini(y1, GROUND - 1)
-	var stride: float = float(p.foot_front.x + p.foot_back.x) * 0.5
+	var stride: float = float(p.foot_front.x + p.foot_back.x) * 0.5 + (3.2 if p.sit else 0.0)
 	var spread: float = float(absi(p.foot_front.x - p.foot_back.x)) * 0.16
 	for y: int in range(y0, y1 + 1):
 		var t: float = float(y - y0) / float(maxi(1, y1 - y0))

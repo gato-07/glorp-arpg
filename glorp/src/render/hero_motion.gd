@@ -2,7 +2,7 @@ class_name HeroMotion
 extends RefCounted
 ## Tablas de animación del héroe: poses, tiempos por frame y posición de las manos.
 
-const ANIMS: Array[String] = ["idle", "walk", "dash", "attack", "attack_up", "thrust", "shoot", "slam", "cast", "hurt", "death"]
+const ANIMS: Array[String] = ["idle", "walk", "dash", "attack", "attack_up", "thrust", "shoot", "slam", "cast", "hurt", "death", "sit", "eat"]
 const ACTIONS: Array[String] = ["attack", "attack_up", "thrust", "shoot", "slam", "cast"]
 ## "<acción>_run" combina el torso de la acción con las piernas del paso: por cada frame de la
 ## acción hay RUN_LEGS frames seguidos, uno por fase de la zancada.
@@ -66,6 +66,10 @@ static func _build(anim: String) -> Array[HeroPose]:
 			return _idle()
 		"walk":
 			return _walk()
+		"sit":
+			return _sit()
+		"eat":
+			return _eat()
 	var rows: Array = []
 	match anim:
 		"dash":
@@ -198,4 +202,36 @@ static func _walk() -> Array[HeroPose]:
 			"sway": -3.0 + sin(TAU * float(i) / 4.0) * 1.2, "lift": 1.0 if body[i] == 1 else 0.0,
 			"hair": -1 if body[i] != 1 else -2,
 		}))
+	return out
+
+
+# Sentado en taburete bajo: respiración tranquila y parpadeo ocasional.
+static func _sit() -> Array[HeroPose]:
+	var rows: Array = [
+		{"time": 0.42, "sit": true, "body": 2, "lean": 0, "head": Vector2i(0, 0), "hand_back": Vector2i(1, 5), "hand_front": Vector2i(2, 5), "sway": -1.2},
+		{"time": 0.34, "sit": true, "body": 3, "lean": 0, "head": Vector2i(0, -1), "hand_back": Vector2i(1, 4), "hand_front": Vector2i(2, 4), "sway": -1.5},
+		{"time": 0.14, "sit": true, "body": 3, "lean": 0, "head": Vector2i(0, 0), "hand_back": Vector2i(1, 5), "hand_front": Vector2i(2, 5), "sway": -1.3, "eyes": HeroPose.Eyes.SHUT},
+		{"time": 0.36, "sit": true, "body": 2, "lean": 0, "head": Vector2i(0, 0), "hand_back": Vector2i(1, 5), "hand_front": Vector2i(2, 5), "sway": -1.0, "hair": 1},
+	]
+	var out: Array[HeroPose] = []
+	for r: Dictionary in rows:
+		out.append(HeroPose.make(r))
+	return out
+
+
+# Sentado, comiendo con ganas: mano al plato, bocado a la boca y masticado rítmico.
+static func _eat() -> Array[HeroPose]:
+	var rows: Array = [
+		{"time": 0.11, "sit": true, "body": 3, "lean": 2, "head": Vector2i(1, 1), "hand_back": Vector2i(2, 5), "hand_front": Vector2i(6, 4), "sway": -2.0},
+		{"time": 0.10, "sit": true, "body": 3, "lean": 2, "head": Vector2i(1, 0), "hand_back": Vector2i(2, 5), "hand_front": Vector2i(5, 1), "sway": -1.6},
+		{"time": 0.11, "sit": true, "body": 2, "lean": 1, "head": Vector2i(0, -1), "hand_back": Vector2i(1, 5), "hand_front": Vector2i(0, -2), "sway": -1.0},
+		{"time": 0.12, "sit": true, "body": 2, "lean": 1, "head": Vector2i(1, 0), "hand_back": Vector2i(1, 5), "hand_front": Vector2i(-1, -1), "sway": -0.8, "eyes": HeroPose.Eyes.SHUT},
+		{"time": 0.10, "sit": true, "body": 2, "lean": 0, "head": Vector2i(0, 1), "hand_back": Vector2i(2, 5), "hand_front": Vector2i(2, 3), "sway": -1.2, "eyes": HeroPose.Eyes.SHUT},
+		{"time": 0.10, "sit": true, "body": 1, "lean": 0, "head": Vector2i(0, 0), "hand_back": Vector2i(2, 4), "hand_front": Vector2i(4, 4), "sway": -1.5, "hair": 1},
+		{"time": 0.11, "sit": true, "body": 2, "lean": 1, "head": Vector2i(0, 1), "hand_back": Vector2i(2, 5), "hand_front": Vector2i(5, 4), "sway": -1.6, "eyes": HeroPose.Eyes.SHUT},
+		{"time": 0.10, "sit": true, "body": 3, "lean": 2, "head": Vector2i(1, 0), "hand_back": Vector2i(2, 5), "hand_front": Vector2i(6, 3), "sway": -2.0},
+	]
+	var out: Array[HeroPose] = []
+	for r: Dictionary in rows:
+		out.append(HeroPose.make(r))
 	return out

@@ -21,6 +21,8 @@ const ENTRIES: Array[Dictionary] = [
 		"text": "Vende equipo y consumibles a cambio de Esquirlas. Renueva su género cuando subes de nivel o derrotas a un jefe."},
 	{"id": "trainer", "category": "Bastión", "name": "Orvelia, la Séptima Mano", "role": "Maestra", "sprite": "npc_trainer", "zone": "hub",
 		"text": "Convierte tus puntos de atributo en fuerza real. Es la única que puede hacerlo."},
+	{"id": "cook", "category": "Bastión", "name": "Moraga", "role": "Cocinero", "sprite": "npc_moraga", "zone": "hub",
+		"text": "Era un gato; se comió una bolita de glorp y se transformó en cocinero. Sirve comidas que otorgan mejoras temporales y amplía la despensa al subir de nivel."},
 	{"id": "spore_crawler", "category": "Criaturas", "name": "Reptador de Esporas", "role": "Cuerpo a cuerpo", "sprite": "spore_crawler", "zone": "overworld",
 		"text": "Se arrastra hasta su presa y muerde. Se agazapa justo antes de atacar."},
 	{"id": "void_acolyte", "category": "Criaturas", "name": "Acólito del Vacío", "role": "A distancia", "sprite": "void_acolyte", "zone": "overworld",

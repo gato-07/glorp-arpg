@@ -18,7 +18,12 @@ func _script(gs: Node, check: Callable) -> void:
 	var needed: Dictionary = {
 		"merchant": ["first", "return", "death", "boss_eel", "boss_bonewright", "veteran", "broke", "open", "buy", "buy_rare", "buy_potion", "poor", "full", "sold", "leave", "talk", "barks"],
 		"trainer": ["first", "return", "death", "boss_eel", "boss_bonewright", "veteran", "points", "open", "train", "empty", "leave", "talk", "barks"],
+		"cook": ["first", "return", "death", "boss_eel", "boss_bonewright", "veteran", "open", "order", "order_house", "locked", "full", "leave", "talk", "barks"],
 	}
+	check.call(NpcDialogue.COOK == "cook" and NpcDialogue.NAMES[NpcDialogue.COOK] == "Moraga", "Constante COOK y nombre de Moraga registrados")
+	check.call(NpcVoice.STYLES.has(NpcDialogue.COOK), "NpcVoice tiene estilo para cook")
+	check.call(float(NpcVoice.STYLES[NpcDialogue.COOK]["cps"]) < float(NpcVoice.STYLES[NpcDialogue.TRAINER]["cps"]), "Voz de Moraga es más lenta que la de Orvelia")
+	check.call(NpcSpeechStrip.accent(NpcDialogue.COOK) != NpcSpeechStrip.accent(NpcDialogue.MERCHANT) and NpcSpeechStrip.accent(NpcDialogue.COOK) != NpcSpeechStrip.accent(NpcDialogue.TRAINER), "Moraga tiene color de acento propio")
 	for npc: String in needed:
 		var seen: Dictionary = {}
 		var fits: bool = true
@@ -93,6 +98,21 @@ func _script(gs: Node, check: Callable) -> void:
 		talks[NpcDialogue.next_talk("merchant")] = true
 	check.call(talks.size() == NpcDialogue.LINES["merchant"]["talk"].size(), "Hablar recorre todas las charlas")
 
+	gs.call("start_new_run", 9009)
+	check.call(NpcDialogue.greeting_moment(NpcDialogue.COOK) == "first", "Moraga: primer encuentro")
+	NpcDialogue.greeting(NpcDialogue.COOK)
+	check.call(NpcDialogue.greeting_moment(NpcDialogue.COOK) == "return", "Moraga: segundo encuentro")
+	NpcDialogue.notify_player_died()
+	check.call(NpcDialogue.greeting_moment(NpcDialogue.COOK) == "death", "Moraga: comenta la muerte")
+	NpcDialogue.greeting(NpcDialogue.COOK)
+	gs.get("defeated_bosses")["volt_marsh"] = true
+	check.call(NpcDialogue.greeting_moment(NpcDialogue.COOK) == "boss_eel", "Moraga: comenta a la Anguila Madre")
+	NpcDialogue.greeting(NpcDialogue.COOK)
+	var cook_talks: Dictionary = {}
+	for i: int in range(NpcDialogue.LINES[NpcDialogue.COOK]["talk"].size()):
+		cook_talks[NpcDialogue.next_talk(NpcDialogue.COOK)] = true
+	check.call(cook_talks.size() == 10, "Moraga: hablar recorre las 10 charlas")
+
 
 func _art(check: Callable) -> void:
 	for id: String in ["npc_merchant", "npc_trainer"]:
@@ -104,8 +124,10 @@ func _art(check: Callable) -> void:
 				different[hash(img.get_data())] = true
 				same_size = same_size and img.get_size() == frames[0].get_size()
 			check.call(frames.size() == int(NpcArt.NPC_ANIMS[anim]) and same_size and different.size() >= 6, "%s/%s: %d fotogramas distintos" % [id, anim, different.size()])
-	for npc: String in ["merchant", "trainer"]:
+	for npc: String in ["merchant", "trainer", "cook"]:
 		check.call(NpcArt.build_portrait(npc, 1, true).get_data() != NpcArt.build_portrait(npc, 1, false).get_data(), "Retrato de %s habla" % npc)
+	var moraga_idle: Array[Texture2D] = PixelArtFactory.get_animation_frames("npc_moraga", "idle")
+	check.call(not moraga_idle.is_empty(), "npc_moraga tiene fotogramas de reposo")
 
 
 func _key(code: Key) -> void:
@@ -178,4 +200,24 @@ func _dialog(gs: Node, check: Callable) -> void:
 		check.call(not _box.visible, "%s: la despedida cierra la viñeta" % npc)
 	_tree.root.remove_child(world)
 	world.queue_free()
+	await _tree.process_frame
+
+	# Diálogo de Moraga: opción "Comer" cierra y emite EventBus.meal_requested
+	gs.call("start_new_run", 778)
+	var bus: Node = _tree.root.get_node("EventBus")
+	var meal_hits: Array[int] = [0]
+	var on_meal := func() -> void: meal_hits[0] += 1
+	bus.connect("meal_requested", on_meal)
+	_box = DialogBox.new()
+	_tree.root.add_child(_box)
+	await _tree.process_frame
+	_box.open(NpcDialogue.COOK)
+	await _tree.process_frame
+	check.call(_box.visible and _box.npc_id == NpcDialogue.COOK, "Moraga: DialogBox abre con cook")
+	check.call((_box.get("_buttons")[0] as Button).text.contains("Comer"), "Moraga: la primera opción es Comer")
+	await _until_choice()
+	await _key(KEY_1)
+	check.call(not _box.visible and meal_hits[0] == 1, "Moraga: elegir Comer cierra y emite meal_requested")
+	bus.disconnect("meal_requested", on_meal)
+	_box.free()
 	await _tree.process_frame

@@ -17,6 +17,7 @@ var hair: int = 0
 var eyes: int = Eyes.OPEN
 var charge: int = 0          ## 0 nada; 1..3 chispas de conjuro
 var kneel: bool = false
+var sit: bool = false        ## Sentado en un taburete bajo
 var turn: int = 0            ## 1 = tumbado
 var drop: int = 0            ## Con turn: altura sobre el suelo
 var wind: bool = false

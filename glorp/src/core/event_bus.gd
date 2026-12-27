@@ -18,6 +18,8 @@ signal shop_requested()
 signal trainer_requested()
 signal codex_requested()
 signal room_requested()
+## Sentarse a la mesa redonda: el mundo sienta al héroe y el HUD abre la carta de Moraga.
+signal meal_requested()
 signal codex_entry_unlocked(entry_id: String)
 signal merchant_stock_changed()
 signal boss_spawned(boss_name: String, subtitle: String, hp: float, max_hp: float)

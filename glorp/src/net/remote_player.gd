@@ -24,6 +24,7 @@ const F_SHIELD: int = 32
 const F_DASH: int = 64
 const F_PULL: int = 128
 const F_MAIN_BEHIND: int = 256
+const F_SEATED: int = 512
 ## Lejos de cualquier mapa: una posición así es basura.
 const FAR: float = 20000.0
 
@@ -156,7 +157,7 @@ func _process(delta: float) -> void:
 
 
 func _place_weapon(spr: Sprite2D, at: int, tint: Color) -> void:
-	spr.visible = spr.texture != null
+	spr.visible = spr.texture != null and not _flag(F_SEATED)
 	if not spr.visible:
 		return
 	var same_side: bool = is_equal_approx(_before[at + 3], _pose[at + 3])

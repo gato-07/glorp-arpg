@@ -17,7 +17,7 @@ static func get_sprite(sprite_id: String) -> Texture2D:
 		return _cache[key] as Texture2D
 
 	# El sprite suelto de una criatura es el primer frame de su reposo
-	if sid == "adventurer" or sid == "shadow_clone" or CreatureArt.has_sprite(sid) or BiomeArt.has_sprite(sid) or CodexArt.has_sprite(sid) or RoomArt.has_sprite(sid) or LoreArt.has_sprite(sid):
+	if sid == "adventurer" or sid == "shadow_clone" or CreatureArt.has_sprite(sid) or BiomeArt.has_sprite(sid) or CodexArt.has_sprite(sid) or RoomArt.has_sprite(sid) or LoreArt.has_sprite(sid) or MoragaArt.has_sprite(sid):
 		_cache[key] = get_animation_frames(sid, "idle")[0]
 		return _cache[key] as Texture2D
 
@@ -55,6 +55,8 @@ static func get_animation_frames(sprite_id: String, anim_name: String) -> Array[
 		images = RoomArt.build_animation(sid, anim_name)
 	elif LoreArt.has_sprite(sid):
 		images = LoreArt.build_animation(sid, anim_name)
+	elif MoragaArt.has_sprite(sid):
+		images = MoragaArt.build_animation(sid, anim_name)
 	else:
 		images = _build_animation_images(sid, anim_name)
 	var frames: Array[Texture2D] = []
@@ -72,7 +74,11 @@ static func get_item_icon(icon_id: String) -> Texture2D:
 	if _cache.has(key):
 		return _cache[key] as Texture2D
 
-	var img: Image = ItemArt.build_icon(icon_id) if ItemArt.has_icon(icon_id) else _build_item_icon_image(icon_id)
+	var img: Image = null
+	if MealArt.has_icon(icon_id):
+		img = MealArt.build_icon(icon_id)
+	else:
+		img = ItemArt.build_icon(icon_id) if ItemArt.has_icon(icon_id) else _build_item_icon_image(icon_id)
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex

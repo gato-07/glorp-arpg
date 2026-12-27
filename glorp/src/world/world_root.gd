@@ -1,6 +1,8 @@
 class_name WorldRoot
 extends Node2D
 
+## Taburetes respecto a la base de la mesa: dos a los lados y dos detrás.
+const SEATS: Array[Vector2] = [Vector2(-38, -6), Vector2(38, -6), Vector2(-13, -33), Vector2(13, -33)]
 const PLAYER_SCENE: PackedScene = preload("res://src/entities/player.tscn")
 const ENEMY_SCENE: PackedScene = preload("res://src/entities/enemy.tscn")
 const BOSS_SCENE: PackedScene = preload("res://src/entities/boss.tscn")
@@ -436,6 +438,7 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 	var spawn_tile: Vector2i = _resolve_spawn_tile(current_zone, spawn_tag)
 	var spawn_world: Vector2 = current_zone.tile_to_world(spawn_tile)
 	if _player != null:
+		_player.leave_seat()
 		_player.global_position = spawn_world
 		_player.velocity = Vector2.ZERO
 		if _player.is_down():
@@ -507,6 +510,11 @@ func _spawn_interactables(zone: ZoneData) -> void:
 	if zone.room_tile.x >= 0:
 		_add_interactable(WorldInteractable.Kind.ROOM, "Sala cooperativa", "coop_altar", zone.tile_to_world(zone.room_tile))
 
+	if zone.cook_tile.x >= 0:
+		_add_interactable(WorldInteractable.Kind.COOK, "Cocinar", "npc_moraga", zone.tile_to_world(zone.cook_tile))
+	if zone.table_tile.x >= 0:
+		_spawn_table(zone.tile_to_world(zone.table_tile))
+
 	if zone.waypoint_tile.x >= 0 and zone.waypoint_tile.y >= 0:
 		_add_interactable(
 			WorldInteractable.Kind.WAYPOINT,
@@ -559,6 +567,36 @@ func _spawn_interactables(zone: ZoneData) -> void:
 			inter.opened = true
 		else:
 			inter.interacted.connect(_on_chest_opened)
+
+
+func _spawn_table(at: Vector2) -> void:
+	_add_interactable(WorldInteractable.Kind.TABLE, "Sentarse a comer", "prop_round_table", at)
+	var tex: Texture2D = PixelArtFactory.get_sprite("prop_stool")
+	for seat: Vector2 in SEATS:
+		var stool := Sprite2D.new()
+		stool.texture = tex
+		stool.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		stool.offset = Vector2(0.0, -float(tex.get_height()) * 0.5 + 3.0)
+		stool.position = at + seat - Vector2(0.0, 1.0) # justo detrás de quien se siente
+		_y_sort_world.add_child(stool)
+		_dynamic_entities.append(stool)
+
+
+## Sienta al jugador en el taburete libre más cercano. Falso si la zona no tiene mesa.
+func seat_player() -> bool:
+	if current_zone == null or current_zone.table_tile.x < 0 or _player.is_down():
+		return false
+	var table: Vector2 = current_zone.tile_to_world(current_zone.table_tile)
+	var best: Vector2 = Vector2.INF
+	for seat: Vector2 in SEATS:
+		var at: Vector2 = table + seat
+		var taken: bool = get_tree().get_nodes_in_group("remote_players").any(func(n: Node) -> bool: return (n as Node2D).global_position.distance_to(at) < 10.0)
+		if not taken and _player.global_position.distance_to(at) < _player.global_position.distance_to(best):
+			best = at
+	if not best.is_finite():
+		return false
+	_player.sit_down(best, best.x > table.x)
+	return true
 
 
 func _add_interactable(

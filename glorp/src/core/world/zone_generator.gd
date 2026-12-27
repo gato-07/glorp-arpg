@@ -78,6 +78,8 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	_carve_rect(zone, Rect2i(8, 3, 9, 5), ZoneData.TileType.FLOOR)
 	# Cámara cooperativa: simétrica al este del santuario, aislada del patio de armas
 	_carve_rect(zone, Rect2i(30, 3, 9, 5), ZoneData.TileType.FLOOR)
+	# Cocina de Moraga: al sur del bazar, con entrada desde el patio de llegada
+	_carve_rect(zone, Rect2i(4, 24, 13, 6), ZoneData.TileType.FLOOR)
 
 	# Esquinas achaflanadas de los dos patios y pilares que los separan de la plaza
 	var piers: Array[Vector2i] = [
@@ -102,6 +104,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 
 	_carve_rect(zone, Rect2i(11, 6, 11, 2), ZoneData.TileType.PATH)
 	_carve_rect(zone, Rect2i(25, 6, 11, 2), ZoneData.TileType.PATH)
+	_carve_rect(zone, Rect2i(16, 25, 7, 2), ZoneData.TileType.PATH)
 
 	# Runas solo donde señalan algo: fuente, portal, punto de control y sala cooperativa
 	var accent_tiles: Array[Vector2i] = [
@@ -121,6 +124,8 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	zone.trainer_tile = Vector2i(37, 14)
 	zone.codex_tile = Vector2i(11, 5)
 	zone.room_tile = Vector2i(35, 5)
+	zone.cook_tile = Vector2i(9, 26)
+	zone.table_tile = Vector2i(13, 27)
 
 	zone.portals.append({
 		"tile": portal_tile,
@@ -138,6 +143,8 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		zone.trainer_tile,
 		zone.codex_tile,
 		zone.room_tile,
+		zone.cook_tile,
+		zone.table_tile,
 		portal_tile,
 	]
 	var blocked: Array[Vector2i] = key_tiles.duplicate()
@@ -167,6 +174,13 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		{"tile": Vector2i(30, 4), "prop_id": "prop_pylon"},
 		{"tile": Vector2i(30, 7), "prop_id": "prop_pillar"},
 		{"tile": Vector2i(38, 7), "prop_id": "prop_pillar"},
+		# Cocina de Moraga
+		{"tile": Vector2i(7, 25), "prop_id": "prop_stove", "solid": Vector2(48.0, 12.0)},
+		{"tile": Vector2i(4, 25), "prop_id": "prop_pantry", "solid": Vector2(34.0, 9.0)},
+		{"tile": Vector2i(11, 24), "prop_id": "prop_kitchen_board"},
+		{"tile": Vector2i(4, 28), "prop_id": "prop_barrel", "solid": Vector2(11.0, 8.0)},
+		{"tile": Vector2i(6, 29), "prop_id": "prop_crates", "solid": Vector2(20.0, 10.0)},
+		{"tile": Vector2i(15, 24), "prop_id": "prop_lamp"},
 		# Plaza
 		{"tile": Vector2i(19, 12), "prop_id": "prop_lamp"},
 		{"tile": Vector2i(27, 12), "prop_id": "prop_lamp"},

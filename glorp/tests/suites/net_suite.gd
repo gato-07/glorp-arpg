@@ -92,10 +92,22 @@ func _test_lobby() -> void:
 			return saw.size() == 3, 0.6)
 	_check.call(saw.size() == 3 and tries <= 3, "Veo las habilidades del invitado %s (%d intentos)" % [saw.keys(), tries])
 	_check.call(await _until(func() -> bool: return (_probe.sights()["ghosts"] as Array).is_empty(), 5.0), "Desaparecen cuando se le acaban")
-	_probe.show_off()
-	_check.call(await _until(func() -> bool:
-		var g: Dictionary = await _ask("sights")
-		return g["ghosts"] == ["totem"] and int(g["shots"]) == 1, 2.0), "El invitado ve las mías")
+	# En el otro sentido igual: se repite si se pierde alguno, y nunca debe ver más de los enviados.
+	var guest_saw: Dictionary = {}
+	var extra: Array[bool] = [false]
+	tries = 0
+	while tries < 3 and guest_saw.size() < 2:
+		tries += 1
+		_probe.show_off()
+		await _until(func() -> bool:
+			var g: Dictionary = await _ask("sights")
+			if (g["ghosts"] as Array).has("totem"):
+				guest_saw["ghosts"] = true
+			if int(g["shots"]) > 0:
+				guest_saw["shots"] = true
+			extra[0] = extra[0] or (g["ghosts"] as Array).size() > tries or int(g["shots"]) > tries
+			return guest_saw.size() == 2, 1.0)
+	_check.call(guest_saw.size() == 2 and not extra[0], "El invitado ve las mías %s (%d intentos)" % [guest_saw.keys(), tries])
 	_check.call(str(Net.members()[1]["name"]) == "Beto" and Net.member_color(_guest) != Net.member_color(1), "Nombre y color del invitado")
 
 

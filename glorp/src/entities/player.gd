@@ -47,6 +47,11 @@ var _death_timer: float = 0.0
 var _echo_timer: float = 0.0
 var _recoil: Vector2 = Vector2.ZERO
 var _shown_anim: String = "idle"
+var _seated: bool = false
+var _eating: bool = false
+var _seat_left: bool = false
+var _seat_from: Vector2 = Vector2.ZERO
+var _seat_time: float = 0.0
 var _shown_frame: int = 0
 var _attack_anim: String = "attack"
 var _trail: HeroTrail = null
@@ -459,6 +464,9 @@ func _physics_process(delta: float) -> void:
 		_tick_whirlwind(delta)
 
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(delta * 14.0, 0.0, 1.0))
+	if _seated and _forced_time <= 0.0:
+		_tick_seated(delta)
+		return
 
 	var tint: Color = Color.WHITE
 	if _flash_timer > 0.0:
@@ -741,6 +749,7 @@ func net_pose() -> PackedFloat32Array:
 		[_whirlwind_timer > 0.0, RemotePlayer.F_WHIRL], [_warcry_timer > 0.0, RemotePlayer.F_WARCRY],
 		[GameState.current_shield > 0.0, RemotePlayer.F_SHIELD], [_dash_timer > 0.0 or _forced_time > 0.0, RemotePlayer.F_DASH],
 		[_whirlwind_pull, RemotePlayer.F_PULL], [_main_hand_sprite.z_index == 0, RemotePlayer.F_MAIN_BEHIND],
+		[_seated, RemotePlayer.F_SEATED],
 	]:
 		if bool(f[0]):
 			flags |= int(f[1])
@@ -1298,6 +1307,66 @@ func _jump_height() -> float:
 	if _forced_time <= 0.0:
 		return 0.0
 	return sin((_forced_time / _forced_duration) * PI) * _forced_arc
+
+
+# --- Mesa de Moraga ---------------------------------------------------------------
+
+## Salta al taburete y se queda sentado, sin armas en la mano, hasta stand_up().
+func sit_down(at: Vector2, face_left: bool) -> void:
+	if _seated:
+		return
+	_seated = true
+	_seat_left = face_left
+	_seat_from = global_position
+	_whirlwind_timer = 0.0
+	_stow_weapons(true)
+	force_move(at, 0.26, 12.0, Callable())
+
+
+func set_eating(on: bool) -> void:
+	_eating = on and _seated
+	_seat_time = 0.0
+
+
+func is_seated() -> bool:
+	return _seated
+
+
+## Vuelve de un salto a donde estaba antes de sentarse.
+func stand_up() -> void:
+	if not _seated:
+		return
+	leave_seat()
+	force_move(_seat_from, 0.22, 9.0, Callable())
+
+
+## Deja el asiento sin moverse: al cambiar de zona ya no hay a dónde volver.
+func leave_seat() -> void:
+	if not _seated:
+		return
+	_seated = false
+	_eating = false
+	_cancel_force_move()
+	_stow_weapons(false)
+
+
+func _stow_weapons(stowed: bool) -> void:
+	_main_hand_sprite.visible = _has_main_tex and not stowed
+	_off_hand_sprite.visible = _has_off_tex and not stowed
+
+
+func _tick_seated(delta: float) -> void:
+	velocity = Vector2.ZERO
+	_lmb_held = false
+	_seat_time += delta
+	_facing_left = _seat_left
+	_sprite.flip_h = _seat_left
+	_sprite.modulate = Color.WHITE
+	_sprite.scale = _squash_scale
+	_sprite.position = Vector2.ZERO
+	_sprite.rotation = 0.0
+	var anim: String = "eat" if _eating else "sit"
+	_show_frame(anim, HeroMotion.loop_frame(anim, _seat_time))
 
 
 ## Último punto transitable en línea recta hacia target.

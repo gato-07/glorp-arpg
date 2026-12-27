@@ -28,8 +28,15 @@ func _init(p_npc_id: String = "merchant") -> void:
 	add_child(_label)
 
 
+const ACCENTS: Dictionary = {
+	NpcDialogue.MERCHANT: Color("#c99bff"),
+	NpcDialogue.TRAINER: Color("#7fe0b0"),
+	NpcDialogue.COOK: Color("#d8caa0"),
+}
+
+
 static func accent(p_npc_id: String) -> Color:
-	return Color("#7fe0b0") if p_npc_id == "trainer" else Color("#c99bff")
+	return ACCENTS.get(p_npc_id, ACCENTS[NpcDialogue.MERCHANT]) as Color
 
 
 func say(text: String) -> void:

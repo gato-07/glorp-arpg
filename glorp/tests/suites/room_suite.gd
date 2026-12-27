@@ -150,9 +150,7 @@ func _test_room_art() -> void:
 
 
 func _test_interactable_and_world(tree: SceneTree) -> void:
-	# Kind.ROOM debe ir al final del enum
-	var vals: Array = WorldInteractable.Kind.values()
-	_check.call(WorldInteractable.Kind.ROOM == int(vals.max()), "WorldInteractable: Kind.ROOM está al final del enum")
+	_check.call(WorldInteractable.Kind.ROOM == 8, "WorldInteractable: Kind.ROOM conserva su valor")
 
 	var gs: Node = tree.root.get_node("GameState")
 	gs.call("start_new_run", 777)
