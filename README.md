@@ -8,11 +8,19 @@ Action RPG en pixel art con vista cenital 3/4: exploración, botín, jefes y mag
 
 ## Descargar y jugar
 
-1. Descarga `GLORP-windows.zip` desde la **[última versión](https://github.com/gato-07/glorp-arpg/releases/latest)**.
-2. Descomprime la carpeta entera: `GLORP.exe` y `GLORP.pck` deben estar juntos.
-3. Abre `GLORP.exe`. No hay que instalar nada.
+Descarga la **[última versión](https://github.com/gato-07/glorp-arpg/releases/latest)** para tu sistema (64 bits). No hay que instalar nada, pero los archivos de la carpeta deben seguir juntos.
 
-Necesitas Windows de 64 bits. El ejecutable no está firmado, así que Windows puede mostrar un aviso la primera vez: **Más información > Ejecutar de todas formas**.
+**Windows:** `GLORP-windows.zip`
+
+1. Descomprime la carpeta entera y abre `GLORP.exe`.
+2. El ejecutable no está firmado, así que Windows puede mostrar un aviso la primera vez: **Más información > Ejecutar de todas formas**.
+
+**Linux:** `GLORP-linux.tar.gz`
+
+```bash
+tar -xzf GLORP-linux.tar.gz
+./GLORP/GLORP.x86_64
+```
 
 Es un prototipo en desarrollo: puede haber errores y cambios de equilibrio entre versiones.
 

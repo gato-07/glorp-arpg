@@ -174,7 +174,7 @@ powershell -ExecutionPolicy Bypass -File E:\T3\arpg\glorp-arpg\glorp\tests\run_p
 
 ## Publicar una versión
 
-Subir una etiqueta `v*` lanza `.github/workflows/release.yml`, que exporta el juego para Windows con el ajuste `Windows` de `glorp/export_presets.cfg` (sin `tests/`) y crea la Release con `GLORP-windows.zip`. Las notas son el mensaje de la etiqueta.
+Subir una etiqueta `v*` lanza `.github/workflows/release.yml`, que exporta el juego para Windows y Linux con los ajustes de `glorp/export_presets.cfg` (sin `tests/`), prueba el resultado en Linux (`tests/tools/smoke_tour.gd` y arranque con ventana) y, si todo va bien, crea la Release con `GLORP-windows.zip` y `GLORP-linux.tar.gz`. Las notas son el mensaje de la etiqueta. Para ensayarlo sin publicar, sube una rama `ensayo/<nombre>`.
 
 ```powershell
 git tag -a v0.2.0 -m "Notas de la versión"

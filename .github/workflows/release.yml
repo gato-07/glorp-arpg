@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    # Ensayo: exporta y prueba, pero no publica.
+    branches: ["ensayo/**"]
 
 permissions:
   contents: write
@@ -14,7 +16,7 @@ env:
   TEMPLATES_SHA256: b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78
 
 jobs:
-  windows:
+  export:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,26 +34,49 @@ jobs:
           mv "Godot_v${GODOT}_linux.x86_64" godot
           dest="$HOME/.local/share/godot/export_templates/$GODOT_TEMPLATES"
           mkdir -p "$dest"
-          unzip -qj templates.tpz templates/windows_release_x86_64.exe templates/version.txt -d "$dest"
+          unzip -qj templates.tpz templates/windows_release_x86_64.exe templates/linux_release.x86_64 templates/version.txt -d "$dest"
 
       - name: Exportar
         run: |
-          mkdir -p build/GLORP
+          mkdir -p build/windows/GLORP build/linux/GLORP
           "$RUNNER_TEMP/godot" --headless --path glorp --import
-          "$RUNNER_TEMP/godot" --headless --path glorp --export-release Windows "$PWD/build/GLORP/GLORP.exe" 2>&1 | tee export.log
+          "$RUNNER_TEMP/godot" --headless --path glorp --export-release Windows "$PWD/build/windows/GLORP/GLORP.exe" 2>&1 | tee export.log
+          "$RUNNER_TEMP/godot" --headless --path glorp --export-release Linux "$PWD/build/linux/GLORP/GLORP.x86_64" 2>&1 | tee -a export.log
           if grep -E "SCRIPT ERROR|Parse Error" export.log; then exit 1; fi
-          test -s build/GLORP/GLORP.exe
-          test -s build/GLORP/GLORP.pck
+          test -s build/windows/GLORP/GLORP.exe
+          test -s build/windows/GLORP/GLORP.pck
+          test -s build/linux/GLORP/GLORP.pck
+          chmod +x build/linux/GLORP/GLORP.x86_64
           # Licencias que exige distribuir el motor.
           for f in LICENSE COPYRIGHT; do
-            curl -fsSL --retry 3 -o "build/GLORP/GODOT_$f.txt" "https://raw.githubusercontent.com/godotengine/godot/$GODOT/$f.txt"
+            curl -fsSL --retry 3 -o "build/windows/GLORP/GODOT_$f.txt" "https://raw.githubusercontent.com/godotengine/godot/$GODOT/$f.txt"
+            cp "build/windows/GLORP/GODOT_$f.txt" build/linux/GLORP/
           done
-          (cd build && zip -qr ../GLORP-windows.zip GLORP)
+          (cd build/windows && zip -qr ../../GLORP-windows.zip GLORP)
+          tar -C build/linux -czf GLORP-linux.tar.gz GLORP
+
+      - name: Probar lo exportado
+        timeout-minutes: 6
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq xvfb mesa-vulkan-drivers libgl1-mesa-dri libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0 imagemagick > /dev/null
+          export XDG_DATA_HOME="$RUNNER_TEMP/datos"
+          mkdir prueba && tar -xzf GLORP-linux.tar.gz -C prueba
+          cd prueba/GLORP
+          "$RUNNER_TEMP/godot" --headless --main-pack GLORP.pck --script "$GITHUB_WORKSPACE/glorp/tests/tools/smoke_tour.gd" 2>&1 | tee ../tour.log
+          grep -q "=== Recorrido: OK ===" ../tour.log
+          # El ejecutable de verdad, dibujando la pantalla de título.
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 120 ./GLORP.x86_64 --audio-driver Dummy --write-movie "$PWD/../m.png" --fixed-fps 10 --quit-after 40 2>&1 | tee ../run.log
+          if grep -E "SCRIPT ERROR|Parse Error" ../tour.log ../run.log; then exit 1; fi
+          colores=$(identify -format %k ../m00000038.png)
+          echo "::notice::Título dibujado con $colores colores. $(grep -m1 "Using Device" ../run.log)"
+          test "$colores" -gt 200
 
       - name: Publicar
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.md
-          gh release create "$GITHUB_REF_NAME" GLORP-windows.zip --verify-tag --title "GLORP $GITHUB_REF_NAME" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" GLORP-windows.zip GLORP-linux.tar.gz --verify-tag --title "GLORP $GITHUB_REF_NAME" --notes-file notes.md
