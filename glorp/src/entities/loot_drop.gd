@@ -6,6 +6,7 @@ const BOUNCE_DURATION: float = 0.62
 const HOPS: Array = [[0.0, 0.58, 24.0], [0.58, 0.85, 8.0], [0.85, 1.0, 2.5]]
 const AUTO_PICKUP_DIST: float = 16.0
 const LABEL_DIST: float = 52.0
+const VERDICT_REFRESH: float = 0.3
 
 static var _last_drop_sfx_ms: int = 0
 static var _last_rare_sfx_ms: int = 0
@@ -23,6 +24,11 @@ var _squash: float = 0.0
 var _sprite: Sprite2D = null
 var _label_panel: PanelContainer = null
 var _label: Label = null
+# «Mejora», «Peor»… bajo el nombre, y la ficha entera al pasar el ratón
+var _verdict_label: Label = null
+var _verdict_wait: float = 0.0
+var _tip_layer: CanvasLayer = null
+var _tip: ItemTooltip = null
 var _collision: CollisionShape2D = null
 
 var _origin: Vector2 = Vector2.ZERO
@@ -73,6 +79,8 @@ func setup_shards(amount: int, origin: Vector2) -> void:
 ## Para objetos tirados por el jugador; cae siempre sobre suelo pisable.
 func wait_for_player_to_leave(zone: ZoneData) -> void:
 	_wait_leave = true
+	if item != null:
+		item.set_meta(&"thrown", true) # GameState.auto_equip_slot
 	for i: int in range(12):
 		_land_offset = Vector2.from_angle(randf_range(0.0, TAU)) * randf_range(18.0, 26.0)
 		if zone == null:
@@ -142,7 +150,17 @@ func _ensure_nodes() -> void:
 		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_label_panel.add_child(_label)
+		var lines := VBoxContainer.new()
+		lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lines.add_theme_constant_override("separation", -1)
+		_label_panel.add_child(lines)
+		lines.add_child(_label)
+		_verdict_label = _label.duplicate() as Label
+		_verdict_label.add_theme_font_size_override("font_size", 7)
+		_verdict_label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04, 0.9))
+		_verdict_label.add_theme_constant_override("outline_size", 1)
+		_verdict_label.visible = false
+		lines.add_child(_verdict_label)
 
 
 func _apply_visuals() -> void:
@@ -170,8 +188,6 @@ func _apply_visuals() -> void:
 		if item.is_quest(): # lo que se ha venido a buscar no queda debajo de otro cartel
 			border_color = Color("#FFD94A")
 			_label_panel.z_index = 26
-		elif item.level_block(GameState.level) != "":
-			display_txt += " (Nv. %d)" % item.required_level()
 
 	_glow_color = border_color
 	_has_texture = tex != null
@@ -310,10 +326,43 @@ func _process(delta: float) -> void:
 
 	if _label_panel != null:
 		_label_panel.visible = show_label
+		_verdict_wait -= delta
+		if show_label and _verdict_wait <= 0.0:
+			_verdict_wait = VERDICT_REFRESH
+			_refresh_verdict()
+		_show_tip(_hovered or _label_hovered)
 		if show_label:
 			var panel_size: Vector2 = _label_panel.get_minimum_size()
 			var y_off: float = _visual_root.position.y if _visual_root != null else 0.0
 			_label_panel.position = Vector2(-panel_size.x * 0.5, -panel_size.y - 14.0 + y_off)
+
+
+func _refresh_verdict() -> void:
+	var v: ItemVerdict = ItemVerdict.of(item)
+	_verdict_label.visible = v.kind != ItemVerdict.Kind.NONE
+	if _verdict_label.visible:
+		_verdict_label.text = ("▲ " if v.kind == ItemVerdict.Kind.BETTER else "") + v.word()
+		_verdict_label.add_theme_color_override("font_color", v.color())
+	_label_panel.reset_size()
+
+
+# La ficha vive en una capa propia: el mundo se mueve y la cámara acerca, la ficha no.
+func _show_tip(on: bool) -> void:
+	if not on or item == null:
+		if _tip != null:
+			_tip.hide_tooltip()
+		return
+	if _tip == null:
+		_tip_layer = CanvasLayer.new()
+		_tip_layer.layer = 11 # sobre el HUD y el rótulo de zona
+		add_child(_tip_layer)
+		_tip = ItemTooltip.new()
+		_tip_layer.add_child(_tip)
+	var mouse: Vector2 = get_viewport().get_mouse_position()
+	if _tip.visible:
+		_tip.update_position(mouse)
+	else:
+		_tip.show_item(item, mouse)
 
 
 func _is_auto_pickup() -> bool:
@@ -341,7 +390,7 @@ func try_pickup() -> bool:
 		return true
 
 	if item != null:
-		var added: bool = GameState.add_item_to_inventory(item)
+		var added: bool = GameState.auto_equip(item) or GameState.add_item_to_inventory(item)
 		if added:
 			_picked_up = true
 			SoundManager.play_sfx("loot_pickup", 0.08, -8.5)

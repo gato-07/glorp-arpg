@@ -10,6 +10,7 @@ var ghost_of: int = 0
 
 func _ready() -> void:
 	EventBus.zone_changed.connect(_on_zone_changed)
+	LightSources.light_skill(self)
 	if ghost_of != 0:
 		return
 	EventBus.player_died.connect(_on_zone_changed.bind("", ""))

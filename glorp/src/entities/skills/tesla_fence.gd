@@ -12,6 +12,12 @@ var half: Vector2 = Vector2(0.0, 46.0)
 var damage: float = 12.0
 var mirror: bool = false
 
+## Alimentada por una Batería de Campo: más larga, más daño y arcos a los cercanos.
+var powered: bool = false
+
+var _base: Vector2 = Vector2.ZERO
+var _full: Vector2 = Vector2.ZERO
+var _arc_cd: float = 0.0
 var _next_hit: Dictionary = {}
 var _zap_sfx: float = 0.0
 var _flare: float = 0.0
@@ -20,6 +26,15 @@ var _flare_at: Vector2 = Vector2.ZERO
 
 func _start() -> void:
 	add_to_group("tesla_fences")
+	_base = half
+	# Lo que puede crecer sin meterse en un muro
+	var player: Player = player_node()
+	var long: float = half.length() * FieldBattery.FENCE_STRETCH
+	for s: float in [-1.0, 1.0]:
+		var tip: Vector2 = global_position + half.normalized() * long * s
+		if player != null:
+			long = maxf(half.length(), minf(long, player.last_walkable_between(global_position, tip).distance_to(global_position)))
+	_full = half.normalized() * long
 
 
 func end_a() -> Vector2:
@@ -37,6 +52,13 @@ func _ghost_step(delta: float) -> void:
 func _step(delta: float) -> void:
 	_zap_sfx = maxf(0.0, _zap_sfx - delta)
 	_flare = maxf(0.0, _flare - delta)
+	powered = FieldBattery.is_fed(get_tree(), global_position)
+	half = half.move_toward(_full if powered else _base, delta * 90.0)
+	if powered:
+		_arc_cd -= delta
+		if _arc_cd <= 0.0:
+			_arc_cd = FieldBattery.FENCE_ARC_EVERY
+			_arcs()
 	var normal: Vector2 = half.orthogonal().normalized()
 	for enemy: Node2D in enemies_around(global_position, half.length() + TOUCH):
 		var boss: bool = enemy.is_in_group("boss")
@@ -48,7 +70,7 @@ func _step(delta: float) -> void:
 			_next_hit[id] = elapsed + REHIT
 			VfxForge.play("spark", enemy.global_position + Vector2(0.0, -8.0), {"ramp": "tesla", "radius": 11.0, "amount": 7, "life": 0.24})
 			_flash(c)
-			strike(enemy, damage, GameEnums.DamageType.BIZARRE_TECH)
+			strike(enemy, damage * (FieldBattery.FENCE_BOOST if powered else 1.0), GameEnums.DamageType.BIZARRE_TECH)
 			if _zap_sfx <= 0.0:
 				_zap_sfx = 0.2
 				SoundManager.play_sfx("tesla_zap", 0.15, -10.0)
@@ -71,6 +93,22 @@ func _step(delta: float) -> void:
 			if mirror:
 				_send_back(proj.global_position)
 			proj.queue_free()
+
+
+## Con batería: descargas a los enemigos cercanos que no la tocan.
+func _arcs() -> void:
+	var left: int = FieldBattery.FENCE_ARCS
+	for enemy: Node2D in enemies_around(global_position, half.length() + FieldBattery.FENCE_ARC_RANGE):
+		var c: Vector2 = Geometry2D.get_closest_point_to_segment(enemy.global_position, end_a(), end_b())
+		if left <= 0:
+			break
+		if c.distance_to(enemy.global_position) > FieldBattery.FENCE_ARC_RANGE:
+			continue
+		left -= 1
+		EngineerSkills.arc_fx([c + Vector2(0.0, -20.0), enemy.global_position + Vector2(0.0, -8.0)], mirror)
+		strike(enemy, damage * 0.35, GameEnums.DamageType.BIZARRE_TECH)
+	if left < FieldBattery.FENCE_ARCS:
+		SoundManager.play_sfx("tesla_zap", 0.15, -10.0)
 
 
 func _flash(at: Vector2) -> void:
@@ -132,6 +170,8 @@ func _draw() -> void:
 		for row: int in range(3):
 			var h := Vector2(0.0, -6.0 - 7.0 * float(row))
 			VfxForge.bolt(self, a + h, b + h, VfxForge.RAMPS["tesla"], (frame / 2) * 7 + row * 5, 3.0 if row == 1 else 2.0, fade)
+		if powered:
+			VfxForge.bolt(self, a + Vector2(0.0, -27.0), b + Vector2(0.0, -27.0), VfxForge.RAMPS["gold"], frame * 5, 3.0, fade)
 		if mirror:
 			# Rombos dorados: la malla que devuelve los disparos
 			for i: int in range(5):

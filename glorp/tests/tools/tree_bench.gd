@@ -25,14 +25,14 @@ const GROUP_AT: Array[Vector2] = [Vector2.ZERO, Vector2(16.0, 12.0), Vector2(16.
 const BUILDS: Dictionary = {
 	"cleric": {"attrs": ["white_magic", "white_magic"], "weapon": "solar_mace_1h", "flat": "flat_white_damage",
 		"points": ["cleric_aegis", "cleric_hammer", "cleric_hammer", "cleric_judgment", "cleric_hammer", "cleric_judgment",
-			"cleric_judgment", "cleric_vow", "cleric_sanctuary", "cleric_sanctuary", "cleric_consecration",
+			"cleric_judgment", "cleric_vow", "cleric_sanctuary", "cleric_choir", "cleric_consecration",
 			"cleric_consecration", "cleric_chains", "cleric_chains", "cleric_sanctuary", "cleric_chains"],
-		"cast": ["cleric_chains", "cleric_judgment", "cleric_hammer", "cleric_sanctuary", "cleric_aegis"]},
+		"cast": ["cleric_choir", "cleric_chains", "cleric_judgment", "cleric_hammer", "cleric_sanctuary", "cleric_aegis"]},
 	"mage": {"attrs": ["intelligence", "intelligence"], "weapon": "arcane_staff_2h", "flat": "flat_white_damage",
 		"points": ["mage_bolt", "mage_bolt", "mage_bolt", "mage_nova", "mage_mind", "mage_blizzard",
-			"mage_meteor", "mage_meteor", "mage_meteor", "mage_echo", "mage_blizzard",
+			"mage_meteor", "mage_meteor", "mage_meteor", "mage_echo", "mage_twin",
 			"mage_brittle", "mage_brittle", "mage_brittle", "mage_singularity", "mage_blizzard"],
-		"cast": ["mage_singularity", "mage_meteor", "mage_blizzard", "mage_nova", "mage_bolt"]},
+		"cast": ["mage_twin", "mage_singularity", "mage_meteor", "mage_blizzard", "mage_nova", "mage_bolt"]},
 	"warlock": {"attrs": ["dark_magic", "dark_magic"], "weapon": "void_wand_1h", "flat": "flat_dark_damage",
 		"points": ["warlock_lance", "warlock_lance", "warlock_lance", "warlock_entropy", "warlock_agony", "warlock_pact",
 			"warlock_agony", "warlock_agony", "warlock_tentacle", "warlock_tentacle", "warlock_harvest",
@@ -40,20 +40,26 @@ const BUILDS: Dictionary = {
 		"cast": ["warlock_avatar", "warlock_tentacle", "warlock_agony", "warlock_entropy", "warlock_lance"]},
 	"engineer": {"attrs": ["bizarre_tech", "bizarre_tech"], "weapon": "tesla_baton_1h", "flat": "flat_tech_damage",
 		"points": ["eng_tesla", "eng_tesla", "eng_tesla", "eng_turret", "eng_mines", "eng_coil",
-			"eng_turret", "eng_turret", "eng_drone", "eng_swarm", "eng_mines",
+			"eng_turret", "eng_turret", "eng_drone", "eng_swarm", "eng_battery",
 			"eng_hive", "eng_hive", "eng_hive", "eng_fence", "eng_drone"],
-		"cast": ["eng_turret", "eng_drone", "eng_fence", "eng_mines", "eng_tesla"]},
+		"cast": ["eng_battery", "eng_turret", "eng_drone", "eng_fence", "eng_mines", "eng_tesla"]},
 	"ninja": {"attrs": ["dexterity", "strength"], "weapon": "katana_shadow_1h", "flat": "flat_physical_damage",
 		"points": ["ninja_clones", "ninja_shuriken", "ninja_shuriken", "ninja_shuriken", "ninja_agility", "ninja_venom",
-			"ninja_venom", "ninja_venom", "ninja_ambush", "ninja_ambush", "ninja_clones",
+			"ninja_venom", "ninja_venom", "ninja_ambush", "ninja_ambush", "ninja_step",
 			"ninja_smoke", "ninja_rush", "ninja_rush", "ninja_rush", "ninja_thousand"],
-		"cast": ["ninja_clones", "ninja_thousand", "ninja_smoke", "ninja_rush", "ninja_shuriken"]},
+		"cast": ["ninja_step", "ninja_clones", "ninja_thousand", "ninja_smoke", "ninja_rush", "ninja_shuriken"]},
 	"orc": {"attrs": ["strength", "strength"], "weapon": "war_axe_orc_2h", "flat": "flat_physical_damage",
 		"points": ["orc_whirlwind", "orc_whirlwind", "orc_whirlwind", "orc_warcry", "orc_fissure", "orc_leap",
 			"orc_fissure", "orc_fissure", "orc_thick_skin", "orc_bleed", "orc_bleed",
 			"orc_bleed", "orc_totem", "orc_totem", "orc_totem", "orc_leap"],
 		"cast": ["orc_totem", "orc_warcry", "orc_leap", "orc_fissure", "orc_whirlwind"]},
 }
+## Las dos culminantes de cada árbol, la de siempre y la nueva, para compararlas en la misma ranura.
+const CAPSTONES: Dictionary = {
+	"cleric": ["cleric_chains", "cleric_bell"], "mage": ["mage_singularity", "mage_prism"], "warlock": ["warlock_avatar", "warlock_maw"],
+	"engineer": ["eng_fence", "eng_express"], "ninja": ["ninja_thousand", "ninja_onecut"], "orc": ["orc_undying", "orc_boulder"],
+}
+const BUFFS: Dictionary = {"cleric": "cleric_choir", "mage": "mage_twin", "engineer": "eng_battery", "ninja": "ninja_step"}
 ## Mezclas que encadenan multiplicadores: [árbol del equipo, puntos, lanzamientos]. Nivel 15.
 const MIXES: Dictionary = {
 	"Orco + Miseria + cicuta": ["orc", {"orc_whirlwind": 3, "orc_warcry": 1, "orc_thick_skin": 1, "orc_bleed": 3, "ninja_clones": 1, "ninja_agility": 1, "ninja_venom": 3, "orc_fissure": 3}, ["orc_warcry", "orc_fissure", "orc_whirlwind", "ninja_clones"]],
@@ -83,6 +89,12 @@ func setup(tree: SceneTree) -> void:
 		await tree.physics_frame
 	_player = tree.get_first_node_in_group("player") as Node2D
 	_base = _open_spot()
+	if not OS.get_cmdline_user_args().has("draw"):
+		# Ni el HUD ni el dibujo cambian el daño, y son casi todo lo que cuesta medir
+		(_world as Node2D).visible = false
+		var hud: CanvasLayer = _world.get("_hud")
+		hud.visible = false
+		hud.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 func _open_spot() -> Vector2:
@@ -107,7 +119,7 @@ func _open_spot() -> Vector2:
 ## Personaje de nivel L con los puntos dados.
 func _dress(tree_id: String, level: int, ranks: Dictionary) -> void:
 	var b: Dictionary = BUILDS[tree_id]
-	for g: String in ["enemies", "skill_mines", "umbral_tentacles", "hornet_drones", "war_totems", "turrets", "tesla_fences", "void_avatars", "shadow_clones"]:
+	for g: String in ["enemies", "skill_mines", "umbral_tentacles", "hornet_drones", "war_totems", "turrets", "tesla_fences", "void_avatars", "shadow_clones", FieldBattery.GROUP, SpellTwin.GROUP, DawnChoir.GROUP, EndlessStep.GROUP]:
 		for n: Node in _tree.get_nodes_in_group(g):
 			n.queue_free()
 	EventBus.zone_changed.emit("bench", "bench") # retira las entidades de habilidad que queden
@@ -249,7 +261,7 @@ func _act() -> void:
 				_player._try_cast_active_slot(i)
 				if _player._forced_time > 0.0:
 					return
-		if GameState.get_tag_rank("shadow_ambush") > 0 and _player._cooldowns[1] <= 0.0:
+		if (GameState.get_tag_rank("shadow_ambush") > 0 or _tree.get_node_count_in_group(EndlessStep.GROUP) > 0) and _player._cooldowns[1] <= 0.0:
 			_player._try_cast_dash()
 			return
 	_player._try_cast_primary()
@@ -267,9 +279,9 @@ static func ranks_at(tree_id: String, level: int) -> Dictionary:
 
 
 ## {árbol: [objetivo único, grupo]}. Con `weapon_only`, solo arma y pasivas.
-func table(level: int, seeds: int = 1, weapon_only: bool = false) -> Dictionary:
+func table(level: int, seeds: int = 1, weapon_only: bool = false, only: Array = []) -> Dictionary:
 	var out: Dictionary = {}
-	for id: String in BUILDS:
+	for id: String in (BUILDS.keys() if only.is_empty() else only):
 		var row: Array[float] = [0.0, 0.0]
 		var casts: Array = [] if weapon_only else BUILDS[id]["cast"]
 		for s: int in range(seeds):
@@ -296,6 +308,29 @@ func skills_table(only: Array = []) -> void:
 				var one: float = await fight(id, 10, {node.id: r}, [node.id], true)
 				var many: float = await fight(id, 10, {node.id: r}, [node.id], false)
 				print("%-24s %d   %+5.0f%%  %+5.0f%%" % [node.id, r, (one / plain[0] - 1.0) * 100.0, (many / plain[1] - 1.0) * 100.0])
+
+
+## A nivel 15: el árbol sin culminante, con cada una a rango 2 y a rango 3, y sin su bufo.
+func capstone_table(only: Array = [], seeds: int = 2, at_ranks: Array = [2, 3]) -> void:
+	print("árbol      rango  sin   vieja  nueva  nueva/vieja (1 obj., grupo, 60/40)   lo que suma el bufo")
+	for id: String in (CAPSTONES.keys() if only.is_empty() else only):
+		var pair: Array = CAPSTONES[id]
+		var casts: Array = (BUILDS[id]["cast"] as Array).filter(func(s: String) -> bool: return not pair.has(s))
+		for r: int in at_ranks:
+			var rows: Array = []
+			for pick: String in ["", pair[0], pair[1], "buff"]:
+				var ranks: Dictionary = ranks_at(id, 15)
+				ranks.erase(pair[0])
+				if pick != "" and pick != "buff":
+					ranks[pick] = r
+				if pick == "buff":
+					ranks.erase(BUFFS.get(id, ""))
+				var row: Array = [0.0, 0.0]
+				for s: int in range(seeds):
+					row[0] += await fight(id, 15, ranks, [pick] + casts, true, 7 + s) / float(seeds)
+					row[1] += await fight(id, 15, ranks, [pick] + casts, false, 7 + s) / float(seeds)
+				rows.append(row)
+			print("%-10s %d   %6.0f %6.0f %6.0f   %+4.0f%% %+4.0f%% %+4.0f%%   %+4.0f%%" % [id, r, rows[0][0], rows[1][0], rows[2][0], (rows[2][0] / rows[1][0] - 1.0) * 100.0, (rows[2][1] / rows[1][1] - 1.0) * 100.0, (weighted(rows[2], rows[1]) - 1.0) * 100.0, (weighted(rows[0], rows[3]) - 1.0) * 100.0])
 
 
 func mix_table(mean: Array) -> void:

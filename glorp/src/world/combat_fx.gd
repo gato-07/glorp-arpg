@@ -25,6 +25,11 @@ static func _rnd(seed_i: int, k: int) -> float:
 	return fposmod(sin(float(seed_i * 37 + k * 101) * 12.9898) * 43758.5453, 1.0)
 
 
+# De blanco a apagado pasando por el color del golpe.
+static func _ramp(color: Color) -> Array:
+	return [color.lerp(Color.WHITE, 0.75), color.lerp(Color.WHITE, 0.25), color, color.darkened(0.45)]
+
+
 static func _can_spawn(layer: Node2D, is_impact: bool = false) -> bool:
 	if layer == null or not layer.is_inside_tree():
 		return false
@@ -442,7 +447,7 @@ class _FxNode:
 			CombatFx._line(self, -d2 * sl * 0.4, d2 * sl * 0.8, 1.0, Color(rim, fade))
 
 		# Esquirlas direccionales en cono en la dirección del golpe
-		var shard_n: int = int(round(lerpf(5.0, 11.0, w))) + (4 if is_crit else 0)
+		var shard_n: int = int(round(lerpf(3.0, 6.0, w))) + (2 if is_crit else 0)
 		var ease_q: float = 1.0 - pow(1.0 - q, 2.1)
 		for i: int in range(shard_n):
 			var spread_ang: float = (CombatFx._rnd(salt, i) - 0.5) * (1.25 if i < shard_n - 2 else 2.6)
@@ -482,6 +487,9 @@ static func chain_lightning(layer: Node2D, points: Array[Vector2]) -> void:
 		local_pts.append(p - origin)
 	fx.points = local_pts
 	layer.add_child(fx)
+	for i: int in range(1, mini(points.size(), 6)):
+		LightField.flash(layer, points[i], 62.0, Color("#48e8f0"), 0.24)
+		FxParticles.burst("spark", points[i], 3, FxParticles.TESLA, 70.0)
 
 
 static func slash_arc(layer: Node2D, origin: Vector2, dir: Vector2, radius: float, color: Color) -> void:
@@ -498,6 +506,7 @@ static func slash_arc(layer: Node2D, origin: Vector2, dir: Vector2, radius: floa
 	fx.radius = maxf(10.0, radius)
 	fx.color = color
 	layer.add_child(fx)
+	LightField.flash(layer, fx.global_position + fx.dir * radius * 0.6, radius * 1.5, Color(color, 0.42), 0.16)
 
 
 static func thrust(layer: Node2D, from_pos: Vector2, to_pos: Vector2, color: Color) -> void:
@@ -512,6 +521,7 @@ static func thrust(layer: Node2D, from_pos: Vector2, to_pos: Vector2, color: Col
 	fx.to_local = to_pos - from_pos
 	fx.color = color
 	layer.add_child(fx)
+	LightField.flash(layer, to_pos, 46.0, Color(color, 0.42), 0.14)
 
 
 static func slam(layer: Node2D, world_pos: Vector2, color: Color, radius: float) -> void:
@@ -526,6 +536,9 @@ static func slam(layer: Node2D, world_pos: Vector2, color: Color, radius: float)
 	fx.radius = maxf(16.0, radius)
 	fx.color = color
 	layer.add_child(fx)
+	LightField.flash(layer, world_pos, radius * 1.9, Color(color, 0.85), 0.38)
+	FxParticles.burst("ember", world_pos, 7, _ramp(color), radius * 1.6)
+	FxParticles.burst("dust", world_pos, 5, FxParticles.DUST, radius * 1.8)
 
 
 static func burst(layer: Node2D, world_pos: Vector2, color: Color, radius: float) -> void:
@@ -543,6 +556,8 @@ static func burst(layer: Node2D, world_pos: Vector2, color: Color, radius: float
 	fx.radius = maxf(6.0, radius)
 	fx.color = color
 	layer.add_child(fx)
+	LightField.flash(layer, world_pos, radius * 2.0 + 14.0, Color(color, 0.7), 0.24)
+	FxParticles.burst("mote", world_pos, 4, _ramp(color), radius * 2.4)
 
 
 static func beam(layer: Node2D, from_pos: Vector2, to_pos: Vector2, color: Color) -> void:
@@ -560,6 +575,10 @@ static func beam(layer: Node2D, from_pos: Vector2, to_pos: Vector2, color: Color
 	fx.to_local = to_pos - from_pos
 	fx.color = color
 	layer.add_child(fx)
+	# El haz alumbra todo su recorrido, no solo las puntas
+	for i: int in range(4):
+		LightField.flash(layer, from_pos.lerp(to_pos, float(i) / 3.0), 72.0, Color(color, 0.75), 0.24)
+	FxParticles.burst("spark", to_pos, 6, _ramp(color), 90.0, from_pos - to_pos)
 
 
 ## Impacto local de golpe directo (no se anuncia por red): estrella, esquirlas direccionales y onda corta.
@@ -577,3 +596,5 @@ static func impact(layer: Node2D, pos: Vector2, dir: Vector2, weight: float, col
 	fx.color = color
 	fx.is_crit = is_crit
 	layer.add_child(fx)
+	LightField.flash(layer, pos, lerpf(26.0, 48.0, fx.weight), Color(color, 0.40 if not is_crit else 0.65), 0.12)
+	FxParticles.burst("spark", pos, 3 + int(fx.weight * 4.0) + (3 if is_crit else 0), _ramp(Color("#FFD94A") if is_crit else color), lerpf(70.0, 130.0, fx.weight), fx.dir)

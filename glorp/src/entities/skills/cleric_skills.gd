@@ -14,6 +14,8 @@ static func handlers() -> Dictionary:
 		"cleric_sanctuary": sanctuary,
 		"cleric_guard": guard,
 		"cleric_chains": chains,
+		"cleric_bell": bell,
+		"cleric_choir": choir,
 	}
 
 
@@ -173,4 +175,35 @@ static func chains(ctx: SkillContext) -> bool:
 	ctx.deploy(c, ctx.player.global_position, true)
 	ctx.sfx("holy_smite", 0.05, -6.0)
 	ctx.shake(2.0)
+	return true
+
+
+static func bell(ctx: SkillContext) -> bool:
+	var mastered: bool = _open(ctx, "raise", 0.95, Vector2(0.88, 1.18))
+	var at: Vector2 = ctx.target_point()
+	var b := DawnBell.new()
+	b.damage = (26.0 + ctx.stats.white_damage * 2.2) * ctx.scale
+	b.mastered = mastered
+	b.tolls = 4 if mastered else 3
+	ctx.deploy(b, at)
+	# Mira al cielo con la caída y se queda en la campana mientras tañe
+	ctx.camera([
+		{"zoom": 1.0, "at": at + Vector2(0.0, -70.0), "lead": 0.5, "time": 0.40},
+		{"zoom": 1.25, "at": at, "lead": 0.6, "time": 0.15, "hold": 0.55, "shake": 7.0, "slow": [90, 0.30]},
+	])
+	ctx.sfx("cleric_heal", 0.03, -7.0)
+	return true
+
+
+static func choir(ctx: SkillContext) -> bool:
+	for old: Node in ctx.player.get_tree().get_nodes_in_group(DawnChoir.GROUP):
+		old.queue_free()
+	var c := DawnChoir.new()
+	c.life = 8.0
+	c.radius = ctx.node.range_px
+	c.damage = (12.0 + ctx.stats.white_damage * 0.9) * ctx.scale
+	c.ratio = ctx.by_rank([0.03, 0.04, 0.05])
+	c.mastered = _open(ctx, "cast", 0.40, Vector2(0.90, 1.16))
+	ctx.deploy(c, ctx.player.global_position)
+	ctx.sfx("choir", 0.02, -6.0)
 	return true

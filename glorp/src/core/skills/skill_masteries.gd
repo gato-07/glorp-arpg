@@ -16,6 +16,8 @@ const CLERIC: Dictionary = {
 	"cleric_guard": "Tras bloquear, tu próximo golpe en 4s es crítico y hace un 50% más de daño.",
 	"cleric_chalice": "El escudo que ya no cabe cae como luz sobre el enemigo más cercano y le hace ese mismo daño.",
 	"cleric_chains": "Si muere un encadenado, su cadena se engancha a otro enemigo cercano. Hasta 4 veces.",
+	"cleric_bell": "Un cuarto tañido, casi el doble de fuerte que los demás.",
+	"cleric_choir": "Cada onda resta 0.6s a la espera de todas tus habilidades.",
 }
 
 # --- Mago ---
@@ -31,6 +33,8 @@ const MAGE: Dictionary = {
 	"mage_blink": "Durante 2.5s puedes lanzarla otra vez, gratis, para volver al lugar del reflejo.",
 	"mage_brittle": "Los enemigos que mueren helados estallan: dañan y ralentizan un 30% a los que tienen cerca.",
 	"mage_singularity": "Se traga los proyectiles enemigos: cada uno suma un 10% a la implosión, hasta un 50%.",
+	"mage_prism": "Al tocar al primer enemigo, el rayo se parte en otros 2 con el 40% del daño.",
+	"mage_twin": "La última repetición sale con toda su fuerza.",
 }
 
 # --- Brujo ---
@@ -46,6 +50,7 @@ const WARLOCK: Dictionary = {
 	"warlock_debt": "Si el marcado muere, el pagaré pasa a otro con la mitad de lo acumulado. Hasta 2 veces.",
 	"warlock_misery": "Cada golpe tuyo alarga 1s todos los males del enemigo, hasta 12s restantes.",
 	"warlock_avatar": "Transformado, tu Impulso desgarra a quienes atraviesas y te cura un 2% de Vida por cada uno.",
+	"warlock_maw": "Cada enemigo devorado le da un mordisco más, hasta 3.",
 }
 
 # --- Ingeniero ---
@@ -61,6 +66,8 @@ const ENGINEER: Dictionary = {
 	"eng_drone": "Cada 2s derriba un proyectil enemigo que pase a menos de 64 px de ti.",
 	"eng_hook": "El arpón ensarta hasta 3 enemigos en fila y los trae a todos.",
 	"eng_fence": "Los proyectiles que detiene salen rebotados contra el enemigo más cercano.",
+	"eng_express": "Tras reventar vuelve marcha atrás y arrolla otra vez con la mitad de daño.",
+	"eng_battery": "Los cables electrocutan a los enemigos que los cruzan.",
 }
 
 # --- Ninja ---
@@ -76,6 +83,8 @@ const NINJA: Dictionary = {
 	"ninja_first_cut": "El primer golpe a cada enemigo casi intacto lo aturde 0.4s y te acelera hasta un 15% durante 2s.",
 	"ninja_swap": "Durante 3s puedes usarla otra vez, sin coste, para volver a tu punto de partida.",
 	"ninja_thousand": "Cada muerte durante la Danza añade 2 tajos (máximo +6).",
+	"ninja_onecut": "El corte queda abierto 2s y hiere a quien lo cruza.",
+	"ninja_step": "Las marcas salpican el 40% de su daño a 40 px.",
 }
 
 # --- Orco ---
@@ -90,6 +99,7 @@ const ORC: Dictionary = {
 	"orc_totem": "El tótem pisotea el suelo cada 2.5s: daña a todos en su área y los ralentiza 30%.",
 	"orc_fissure": "La grieta se abre al final en dos ramas de 70 px.",
 	"orc_undying": "Vuelve a usarla, sin coste, para rugir antes de tiempo.",
+	"orc_boulder": "En el último golpe revienta: 80% del daño a 60 px y aturde 0.8s.",
 	"orc_grudge": "Al llegar a 5 cargas empujas a los cercanos y ganas un 10% de tu Vida como escudo (cada 12s).",
 }
 

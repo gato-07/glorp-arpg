@@ -480,8 +480,8 @@ func _test_window() -> void:
 	_check.call(panel._fresh.has(0) and panel._fresh_shards and panel._warn.text.contains("nivel 9") and (panel._sides[1]["cells"][0]["tag"] as Label).text == "Nv9", "Lo nuevo se resalta y avisa del nivel (%s)" % panel._warn.text)
 	_check.call(panel._accept.disabled, "Tras un cambio, «Aceptar» espera")
 	panel._show_tip(Vector2i(TradePanel.Zone.THEIRS, 0))
-	var texts: Array = tip._lines_box.get_children().map(func(n: Node) -> String: return (n as Label).text if n is Label else "")
-	_check.call(texts[0] == "Requiere nivel 9 (tienes 1)" and tip._compare_box.visible, "La ficha dice el nivel y compara con lo puesto")
+	var told: Array = tip._card.find_children("*", "Label", true, false).map(func(n: Node) -> String: return (n as Label).text)
+	_check.call(told.has("No te sirve") and told.any(func(l: String) -> bool: return l.begins_with("Nivel 9 (tienes 1)")) and told.any(func(l: String) -> bool: return l.begins_with("En lugar de")), "La ficha dice el nivel y compara con lo puesto (%s)" % str(told))
 	party.tick(1.6)
 	await _tree.process_frame
 	_check.call(not panel._accept.disabled, "Pasada la espera se puede aceptar")

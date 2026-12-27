@@ -14,11 +14,14 @@ static func handlers() -> Dictionary:
 		"ninja_rush": rush,
 		"ninja_swap": swap,
 		"ninja_thousand": thousand,
+		"ninja_onecut": onecut,
+		"ninja_step": step,
 	}
 
 
 static func pose(ctx: SkillContext, anim: String, time: float, squash: Vector2, swing: bool = false) -> void:
-	ctx.player.play_skill_pose.call_deferred(anim, time, squash, swing, ctx.aim)
+	if not ctx.echo:
+		ctx.player.play_skill_pose.call_deferred(anim, time, squash, swing, ctx.aim)
 
 
 ## Silueta del jugador que se queda atrás y se deshace.
@@ -217,4 +220,36 @@ static func thousand(ctx: SkillContext) -> bool:
 	VfxForge.play("charge", ctx.player.global_position, {"ramp": "violet", "radius": 26.0, "amount": 12, "life": 0.2})
 	VfxForge.play("smoke", ctx.origin, {"ramp": "violet", "radius": 18.0, "amount": 9, "life": 0.45})
 	ctx.sfx("ninja_clone", 0.05, -5.0)
+	return true
+
+
+static func onecut(ctx: SkillContext) -> bool:
+	pose(ctx, "iai", 1.2, Vector2(1.18, 0.84))
+	var c := SingleCut.new()
+	c.damage = (40.0 + ctx.phys() * 3.4 + ctx.attr("dexterity") * 5.0) * ctx.scale
+	c.mastered = GameState.is_mastered("ninja_onecut")
+	ctx.deploy(c, ctx.player.global_position, true)
+	VfxForge.play("charge", ctx.player.global_position, {"follow": ctx.player, "aim": -ctx.aim, "radius": 26.0, "amount": 12, "life": 0.40, "ramp": "jade"})
+	# Se cierra en silencio sobre el ninja y salta atrás con el tajo
+	ctx.camera([
+		{"zoom": 1.5, "at": ctx.origin + ctx.aim * 60.0, "lead": 0.35, "time": 0.40},
+		{"zoom": 1.0, "at": ctx.origin + ctx.aim * 90.0, "lead": 0.6, "time": 0.10, "hold": 0.15, "shake": 6.0, "slow": [150, 0.12]},
+	])
+	ctx.sfx("coat_open", 0.03, -6.0)
+	return true
+
+
+static func step(ctx: SkillContext) -> bool:
+	for old: Node in ctx.player.get_tree().get_nodes_in_group(EndlessStep.GROUP):
+		old.queue_free()
+	pose(ctx, "attack_up", 0.30, Vector2(0.84, 1.20))
+	var s := EndlessStep.new()
+	s.life = 5.0
+	s.charges = int(ctx.by_rank([4, 5, 6]))
+	s.damage = (8.0 + ctx.phys() * 0.6 + ctx.attr("dexterity") * 1.0) * ctx.scale
+	s.mastered = GameState.is_mastered("ninja_step")
+	ctx.deploy(s, ctx.player.global_position)
+	ctx.player.reset_dash()
+	VfxForge.play("sigil", ctx.player.global_position, {"ramp": "jade", "radius": 30.0, "life": 0.4, "ground": true})
+	ctx.sfx("ninja_clone", 0.10, -6.0)
 	return true

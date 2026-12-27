@@ -26,6 +26,7 @@ var _sprite: Sprite2D = null
 var _collision: CollisionShape2D = null
 var _configured: bool = false
 var _has_texture: bool = false
+var _lit: bool = false
 var world_zone: RefCounted = null
 var hit_source: int = PlayerPassives.SRC_DIRECT
 ## Número de disparo en la sala (0 = sin anunciar).
@@ -157,6 +158,9 @@ func _ensure_nodes() -> void:
 
 
 func _apply_setup() -> void:
+	if not _lit:
+		_lit = true
+		LightSources.light_shot(self, _sprite_id, _damage_type)
 	collision_layer = 0
 	if _from_player:
 		collision_mask = 1 | 4

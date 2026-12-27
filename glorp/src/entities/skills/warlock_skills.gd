@@ -14,6 +14,7 @@ static func handlers() -> Dictionary:
 		"warlock_tentacle": tentacle,
 		"warlock_debt": debt,
 		"warlock_avatar": avatar,
+		"warlock_maw": maw,
 	}
 
 
@@ -127,4 +128,20 @@ static func avatar(ctx: SkillContext) -> bool:
 	VfxArcane.play(ctx.player, "avatar_in", ctx.player.global_position, {"radius": 46.0, "follow": ctx.player, "mastered": a.mastered})
 	ctx.shake(3.5)
 	ctx.sfx("void_summon", 0.03, -4.0)
+	return true
+
+
+static func maw(ctx: SkillContext) -> bool:
+	var at: Vector2 = ctx.target_point()
+	var m := AbyssMaw.new()
+	m.damage = (20.0 + ctx.stats.dark_damage * 1.6 + ctx.attr("intelligence") * 0.6) * ctx.scale
+	m.hunger = ctx.by_rank([0.60, 0.80, 1.00])
+	m.mastered = _open(ctx, "rend", 0.95, Vector2(1.16, 0.88))
+	ctx.deploy(m, at)
+	# La vista se hunde hacia la boca y da un tirón con el primer mordisco
+	ctx.camera([
+		{"zoom": 1.25, "at": at, "lead": 0.65, "time": 0.55},
+		{"zoom": 1.25, "at": at, "lead": 0.65, "time": 0.15, "hold": 0.25, "shake": 6.0, "slow": [110, 0.30]},
+	])
+	ctx.sfx("void_summon", 0.04, -4.0)
 	return true

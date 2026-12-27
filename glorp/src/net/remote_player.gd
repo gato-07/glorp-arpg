@@ -25,6 +25,9 @@ const F_DASH: int = 64
 const F_PULL: int = 128
 const F_MAIN_BEHIND: int = 256
 const F_SEATED: int = 512
+const F_OFF_FRONT: int = 1024 ## ataca con el arma 2
+const F_MAIN_GONE: int = 2048 ## la ha lanzado y aún no vuelve
+const F_OFF_GONE: int = 4096
 ## Lejos de cualquier mapa: una posición así es basura.
 const FAR: float = 20000.0
 
@@ -36,7 +39,6 @@ var _off: Sprite2D = null
 var _trail: HeroTrail = null
 var _label: Label = null
 var _anims: Dictionary = {}
-var _anim_names: Array = []
 var _look: Dictionary = {}
 var _pose := PackedFloat32Array()
 var _before := PackedFloat32Array()
@@ -93,13 +95,27 @@ func dress(member: Dictionary, color: Color) -> void:
 			_anims[anim] = PixelArtFactory.get_hero_frames(appearance, anim)
 		for anim: String in HeroMotion.ACTIONS:
 			_anims[anim + "_run"] = PixelArtFactory.get_hero_frames(appearance, anim + "_run")
-		_anim_names = _anims.keys()
 		_echo_color = HeroArt.option_swatch("eyes", int(appearance.get("eyes", 0)))
 	if _look.get("items") != member["items"]:
 		var items: Array = member["items"]
 		_wield(_main, items[0] as Dictionary, true)
 		_wield(_off, items[1] as Dictionary, false)
 	_look = {"appearance": appearance.duplicate(), "items": (member["items"] as Array).duplicate(true)}
+
+
+# Los gestos de cada tipo de arma se dibujan al ver a alguien con ella.
+func _frames_of(anim: String) -> Array:
+	if not _anims.has(anim):
+		_anims[anim] = PixelArtFactory.get_hero_frames(appearance(), anim)
+	return _anims[anim]
+
+
+func _warm_gestures(item: ItemInstance, off_hand: bool) -> void:
+	if not ItemScaling.is_attack_weapon(item.base_data):
+		return
+	for anim: String in WeaponFamily.gestures(WeaponFamily.of(item.base_data), off_hand):
+		_frames_of(anim)
+		_frames_of(anim + "_run")
 
 
 func _wield(spr: Sprite2D, look: Dictionary, main: bool) -> void:
@@ -112,6 +128,8 @@ func _wield(spr: Sprite2D, look: Dictionary, main: bool) -> void:
 	if main:
 		s = Player.main_hand_scale(item.base_data.handedness == GameEnums.WeaponHandedness.TWO_HAND)
 	spr.scale = Vector2(s, s)
+	if not _anims.is_empty():
+		_warm_gestures(item, not main)
 
 
 func apply_pose(data: PackedFloat32Array) -> void:
@@ -132,7 +150,8 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	global_position = _glide.step(delta)
-	var frames: Array = _anims[_anim_names[clampi(int(_pose[ANIM]), 0, _anim_names.size() - 1)]]
+	var names: Array[String] = HeroMotion.names()
+	var frames: Array = _frames_of(names[clampi(int(_pose[ANIM]), 0, names.size() - 1)])
 	if frames.is_empty():
 		return
 	var tex: Texture2D = frames[clampi(int(_pose[FRAME]), 0, frames.size() - 1)] as Texture2D
@@ -147,6 +166,9 @@ func _process(delta: float) -> void:
 	_place_weapon(_main, MAIN, tint)
 	_place_weapon(_off, OFF, tint)
 	_main.z_index = 0 if _flag(F_MAIN_BEHIND) else 1
+	_off.z_index = 1 if _flag(F_OFF_FRONT) else 0
+	_main.self_modulate.a = 0.0 if _flag(F_MAIN_GONE) else 1.0
+	_off.self_modulate.a = 0.0 if _flag(F_OFF_GONE) else 1.0
 	_label.modulate.a = 0.45 if _flag(F_HIDDEN) else 1.0
 	if _flag(F_DASH):
 		_echo_left -= delta

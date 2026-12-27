@@ -538,20 +538,20 @@ func _build_modals() -> void:
 	var entries: Array[Array] = [
 		["WASD / Flechas", "Moverse"],
 		["I", "Inventario"],
-		["Clic izq. / J", "Atacar"],
+		["Clic izq. / J", "Arma 1"],
 		["C", "Estadísticas"],
 		["Mayús / Espacio", "Impulso"],
 		["T", "Habilidades"],
-		["Clic der. / K", "Habilidad 1"],
+		["Clic der. / K", "Arma 2 o habilidad 1"],
 		["Tab", "Mapa"],
-		["Q", "Habilidad 2"],
+		["X / Q / R", "Habilidades 1 a 3"],
 		["Alt", "Ver botín"],
-		["R", "Habilidad 3"],
-		["1 – 4", "Cinturón"],
 		["F / G / V", "Habilidades 4 a 6"],
+		["1 – 4", "Cinturón"],
 		["E", "Interactuar"],
 		["Esc", "Cerrar / Pausa"],
 		["M", "Silenciar"],
+		["B", "Portal al Bastión"],
 	]
 	for pair: Array in entries:
 		for i: int in range(2):

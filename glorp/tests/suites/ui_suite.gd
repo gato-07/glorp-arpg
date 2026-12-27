@@ -15,6 +15,8 @@ func run(tree: SceneTree, check: Callable) -> void:
 	await _test_title(tree)
 	await _test_settings(tree, sound)
 	await _test_hud(tree)
+	await _test_skill_tree_still(tree)
+	await _test_shop_still(tree)
 
 	for bus: String in before:
 		sound.call("set_bus_volume", bus, before[bus])
@@ -114,6 +116,17 @@ func _test_settings(tree: SceneTree, sound: Node) -> void:
 		sound.call("set_bus_volume", bus, 0.6)
 		sp.refresh()
 		_check.call(is_equal_approx(sl.value, 60.0), "Ajustes: %s refleja el volumen guardado" % bus)
+	var light: int = LightField.quality()
+	for q: int in [LightField.OFF, LightField.LOW, LightField.HIGH]:
+		(sp.light_buttons[q] as Button).pressed.emit()
+		var cfg := ConfigFile.new()
+		cfg.load(LightField.SETTINGS_PATH)
+		_check.call(LightField.quality() == q and int(cfg.get_value("video", "light", -1)) == q, "Ajustes: efectos de luz «%s» se aplica y se guarda" % LightField.NAMES[q])
+	sound.call("save_settings")
+	var kept := ConfigFile.new()
+	kept.load(LightField.SETTINGS_PATH)
+	_check.call(int(kept.get_value("video", "light", -1)) == LightField.HIGH, "Ajustes: guardar el volumen no borra los efectos de luz")
+	LightField.set_quality(light)
 	var closed_hits: Array[int] = [0]
 	sp.closed.connect(func() -> void: closed_hits[0] += 1)
 	sp.close_panel()
@@ -257,3 +270,123 @@ func _test_hud(tree: SceneTree) -> void:
 	_check.call(story_screen.encloses(hud.character_panel.get_global_rect()) and hud.character_panel.size.y <= 300.0, "Personaje: una historia larga no estira la hoja (%s)" % hud.character_panel.size)
 	hud.free()
 	tree.paused = false
+
+
+# El panel de habilidades no se mueve ni un píxel al pasar de un nodo a otro, diga lo que diga.
+func _test_skill_tree_still(tree: SceneTree) -> void:
+	var gs: Node = tree.root.get_node("GameState")
+	gs.call("start_new_run", 77)
+	var hud := HUD.new()
+	tree.root.add_child(hud)
+	await tree.process_frame
+	hud.toggle_skill_tree()
+	var p: SkillTreePanel = hud.skill_tree_panel
+	await tree.process_frame
+	await tree.process_frame
+	var parts: Array[Control] = [p, p._graph_canvas, p._tabs_row, p._detail_icon_frame, p._detail_name, p._detail_rank_label, p._detail_scroll, p._detail_req_label, p._invest_btn, p._slot_hint, p._respec_btn]
+	parts.append_array(p._slot_cells)
+	var rects := func() -> Array: return parts.map(func(c: Control) -> Rect2: return c.get_global_rect())
+	var home: Array = rects.call()
+	var state: SkillTreeState = gs.get("skill_tree")
+	var moved: String = ""
+	var graph_out: String = ""
+	var look := func(node: SkillNodeDefinition, what: String) -> void:
+		p._select(node.id)
+		for i: int in range(2):
+			await tree.process_frame
+		var now: Array = rects.call()
+		for i: int in range(parts.size()):
+			if now[i] != home[i]:
+				moved = "%s (%s) pieza %d: %s -> %s" % [node.id, what, i, home[i], now[i]]
+	for def: SkillTreeDefinition in SkillTreeDatabase.get_all_trees():
+		p._selected_tree_id = def.id
+		p._selected_node_id = def.nodes[0].id
+		p.refresh()
+		for node: SkillNodeDefinition in def.nodes:
+			for rank: int in range(node.max_rank + 1):
+				state.ranks[node.id] = rank
+				await look.call(node, "rango %d" % rank)
+			state.ranks.erase(node.id)
+			var cell: Rect2 = (p._node_widgets[node.id] as Control).get_global_rect()
+			if not p._graph_canvas.get_global_rect().encloses(cell):
+				graph_out = node.id
+	# Lo peor de cada casa: sin texto, y con todo larguísimo.
+	var odd: SkillNodeDefinition = SkillTreeDatabase.get_tree(p._selected_tree_id).nodes[0]
+	var keep: Array = [odd.display_name, odd.description, odd.mastery_text, odd.required_tree_points]
+	for text: String in ["", "Palabra larguísima que no acaba nunca. ".repeat(20)]:
+		odd.display_name = text.left(90)
+		odd.description = text
+		odd.mastery_text = text
+		odd.required_tree_points = 99
+		for rank: int in [0, odd.max_rank]:
+			state.ranks[odd.id] = rank
+			await look.call(odd, "texto de %d letras" % text.length())
+	odd.display_name = keep[0]
+	odd.description = keep[1]
+	odd.mastery_text = keep[2]
+	odd.required_tree_points = keep[3]
+	_check.call(moved == "", "Habilidades: nada se mueve al cambiar de nodo (%s)" % moved)
+	_check.call(graph_out == "" and home.all(func(r: Rect2) -> bool: return Rect2(0.0, 0.0, 640.0, 360.0).encloses(r)), "Habilidades: todo dentro de la ventana (%s)" % graph_out)
+	hud.free()
+
+	# Cualquier conexión entre celdas, con la rejilla llena, rodea a los nodos que no une.
+	var taken: Dictionary = {}
+	for tier: int in range(SkillTreePanel.TIERS):
+		for col: int in range(SkillTreePanel.COLS):
+			taken[Vector2i(tier, col)] = true
+	var crossed: String = ""
+	for from: Vector2i in taken:
+		for to: Vector2i in taken:
+			if to.x < from.x or to == from:
+				continue
+			var path: PackedVector2Array = SkillTreePanel.route(from, to, taken)
+			for i: int in range(path.size() - 1):
+				var bit := Rect2(path[i], Vector2.ZERO).expand(path[i + 1]).grow(0.5)
+				for cell: Vector2i in taken:
+					if cell != from and cell != to and bit.intersects(Rect2(SkillTreePanel.cell_pos(cell.x, cell.y), Vector2.ONE * SkillTreePanel.NODE_SIZE)):
+						crossed = "%s -> %s pisa %s" % [from, to, cell]
+	_check.call(crossed == "", "Habilidades: las conexiones no pisan otros nodos (%s)" % crossed)
+
+
+# La tienda tampoco se mueve, con la ficha corta ni con la larga (Alt).
+func _test_shop_still(tree: SceneTree) -> void:
+	var gs: Node = tree.root.get_node("GameState")
+	gs.call("start_new_run", 78)
+	(gs.get("defeated_bosses") as Dictionary)["prueba"] = true
+	var inv: Inventory = gs.get("inventory")
+	var n: int = 4
+	for d: ItemData in ItemDatabase.get_equippable_pool():
+		if n < Inventory.CAPACITY and d.id.length() % 3 == 0:
+			inv.set_item(n, LootGenerator.create_instance(d.id, GameEnums.ItemRarity.UNIQUE, 5))
+			n += 1
+	var hud := HUD.new()
+	tree.root.add_child(hud)
+	await tree.process_frame
+	hud.call("_open_panel", hud.shop_panel)
+	var shop: ShopPanel = hud.shop_panel
+	await tree.process_frame
+	await tree.process_frame
+	var home: Array[Rect2] = [shop.get_global_rect(), shop._action_btn.get_global_rect()]
+	var moved: String = ""
+	for tab: int in range(3):
+		shop.set_tab(tab)
+		for step: int in range(n if tab == 1 else 18):
+			match tab:
+				0:
+					shop._buy_cursor = step
+				1:
+					shop._sell_slot = step
+				2:
+					shop._bizarre_idx = step % 5
+			for detail: bool in [false, true]:
+				if detail:
+					Input.action_press(ItemCard.DETAIL_ACTION)
+				shop.refresh()
+				await tree.process_frame
+				await tree.process_frame
+				Input.action_release(ItemCard.DETAIL_ACTION)
+				if shop.get_global_rect() != home[0] or shop._action_btn.get_global_rect() != home[1]:
+					moved = "pestaña %d, pieza %d, detalle %s: %s %s" % [tab, step, detail, shop.get_global_rect(), shop._action_btn.get_global_rect()]
+	_check.call(moved == "", "Tienda: ni la ventana ni el botón se mueven (%s)" % moved)
+	hud.free()
+	(gs.get("defeated_bosses") as Dictionary).erase("prueba")

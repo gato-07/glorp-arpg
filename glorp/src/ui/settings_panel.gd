@@ -10,6 +10,10 @@ const CHANNELS: Array[Dictionary] = [
 ]
 
 var sliders: Dictionary = {}
+## LightField.OFF / LOW / HIGH -> su botón
+var light_buttons: Dictionary = {}
+## «Movimiento de cámara» (CameraDirector)
+var camera_button: Button
 var _value_labels: Dictionary = {}
 var _mute_btn: Button
 
@@ -69,6 +73,45 @@ func _ready() -> void:
 		row.add_child(val)
 		_value_labels[bus] = val
 
+	box.add_child(UiTheme.make_divider())
+	var light_row := HBoxContainer.new()
+	light_row.add_theme_constant_override("separation", 4)
+	box.add_child(light_row)
+	var light_lbl := Label.new()
+	light_lbl.text = "Efectos de luz"
+	light_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	light_lbl.add_theme_font_size_override("font_size", 10)
+	light_lbl.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
+	light_row.add_child(light_lbl)
+	for q: int in [LightField.HIGH, LightField.LOW, LightField.OFF]:
+		var btn := Button.new()
+		btn.text = LightField.NAMES[q]
+		btn.custom_minimum_size = Vector2(50.0, 20.0)
+		btn.add_theme_font_size_override("font_size", 9)
+		btn.pressed.connect(func() -> void:
+			LightField.set_quality(q)
+			SoundManager.play_sfx("ui_click")
+			refresh())
+		light_row.add_child(btn)
+		light_buttons[q] = btn
+
+	var cam_row := HBoxContainer.new()
+	box.add_child(cam_row)
+	var cam_lbl := Label.new()
+	cam_lbl.text = "Movimiento de cámara"
+	cam_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cam_lbl.add_theme_font_size_override("font_size", 10)
+	cam_lbl.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
+	cam_row.add_child(cam_lbl)
+	camera_button = Button.new()
+	camera_button.custom_minimum_size = Vector2(50.0, 20.0)
+	camera_button.add_theme_font_size_override("font_size", 9)
+	camera_button.pressed.connect(func() -> void:
+		CameraDirector.set_enabled(not CameraDirector.is_enabled())
+		SoundManager.play_sfx("ui_click")
+		refresh())
+	cam_row.add_child(camera_button)
+
 	_mute_btn = Button.new()
 	_mute_btn.custom_minimum_size = Vector2(0.0, 22.0)
 	_mute_btn.add_theme_font_size_override("font_size", 10)
@@ -100,6 +143,12 @@ func refresh() -> void:
 		var v: float = roundf(float(SoundManager.get_bus_volume(bus)) * 100.0)
 		(sliders[bus] as HSlider).set_value_no_signal(v)
 		(_value_labels[bus] as Label).text = "%d%%" % int(v)
+	for q: int in light_buttons:
+		var on: bool = q == LightField.quality()
+		UiTheme.style_button(light_buttons[q] as Button, UiTheme.BRASS_BRIGHT if on else UiTheme.BRASS_BORDER, on, 4, 2)
+	var moves: bool = CameraDirector.is_enabled()
+	camera_button.text = "Sí" if moves else "No"
+	UiTheme.style_button(camera_button, UiTheme.BRASS_BRIGHT if moves else UiTheme.BRASS_BORDER, moves, 4, 2)
 	var muted: bool = SoundManager.muted
 	_mute_btn.text = "Activar sonido" if muted else "Silenciar todo"
 	UiTheme.style_button(_mute_btn, UiTheme.CRIMSON_BLOOD if muted else UiTheme.BRASS_BORDER, false, 6, 2)

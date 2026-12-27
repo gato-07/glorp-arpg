@@ -336,9 +336,10 @@ func _tooltip() -> void:
 	var before: ComputedStats = _gs.get("computed_stats")
 	_gs.call("recompute_stats")
 	before = _gs.get("computed_stats")
-	var rows: Array[Array] = ItemTooltip.real_change(big, worn)
+	ItemVerdict.sync()
+	var told: ItemVerdict = ItemVerdict.of(big)
 	eq.slots[GameEnums.EquipSlot.MAIN_HAND] = big
 	_gs.call("recompute_stats")
 	var after: ComputedStats = _gs.get("computed_stats")
-	var want: float = (after.min_damage + after.max_damage) * 0.5 * after.attack_speed - (before.min_damage + before.max_damage) * 0.5 * before.attack_speed
-	_ok(rows.size() == 2 and absf(float(rows[0][1]) - want) <= 1.0, "la comparación dice el DPS que se gana de verdad (%.0f)" % want)
+	var want: float = ItemVerdict.dps(after) - ItemVerdict.dps(before)
+	_ok(told.rivals == worn and absf(told.delta - want) <= 1.0, "la comparación dice el DPS que se gana de verdad (%.0f)" % want)

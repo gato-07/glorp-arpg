@@ -9,6 +9,12 @@ const PANEL_HEIGHT: float = 268.0
 const NODE_SIZE: float = 30.0
 const GRAPH_WIDTH: float = 342.0
 const GRAPH_HEIGHT: float = 168.0
+## Rejilla fija: añadir o quitar nodos nunca mueve a los demás.
+const TIERS: int = 5
+const COLS: int = 3
+const GRAPH_PAD := Vector2(18.0, 10.0)
+## La ficha tiene sitio fijo para cada parte; solo se adapta el texto de dentro.
+const DETAIL_TEXT_WIDTH: float = 214.0
 const SLOT_LABELS: Array[String] = SkillTreeState.SLOT_LABELS
 const EQUIP_SLOT_SIZE: float = 28.0
 
@@ -31,6 +37,7 @@ var _detail_kind_label: Label
 var _detail_dmg_label: Label
 var _detail_rank_label: Label
 var _detail_pips_row: HBoxContainer
+var _detail_scroll: ScrollContainer
 var _detail_desc: Label
 var _detail_mastery: Label
 var _detail_stats_box: VBoxContainer
@@ -73,27 +80,32 @@ class _SkillGraphCanvas:
 		var pulse: float = 0.5 + 0.5 * sin(anim_time * 3.8)
 		var half := Vector2(node_half, node_half)
 
+		var taken: Dictionary = {}
+		for node: SkillNodeDefinition in tree_def.nodes:
+			if node != null:
+				taken[Vector2i(node.tier, node.col)] = true
+
 		# Conexiones en codo; las apagadas primero para que no tapen a las encendidas.
 		for lit: int in range(3):
 			for node: SkillNodeDefinition in tree_def.nodes:
 				if node == null or not node_positions.has(node.id):
 					continue
 				for req_id: String in node.required_nodes:
-					if not node_positions.has(req_id):
+					var req: SkillNodeDefinition = SkillTreeDatabase.get_node(req_id)
+					if req == null or not node_positions.has(req_id):
 						continue
 					var level: int = 0
 					if st.get_rank(req_id) > 0:
 						level = 2 if st.get_rank(node.id) > 0 else 1
 					if level != lit:
 						continue
-					var src: Vector2 = (node_positions[req_id] as Vector2) + half + Vector2(node_half, 0.0)
-					var dst: Vector2 = (node_positions[node.id] as Vector2) + half - Vector2(node_half, 0.0)
-					var mid: float = roundf((src.x + dst.x) * 0.5)
-					var pts: PackedVector2Array = [src, Vector2(mid, src.y), Vector2(mid, dst.y), dst]
+					var pts: PackedVector2Array = SkillTreePanel.route(Vector2i(req.tier, req.col), Vector2i(node.tier, node.col), taken)
 					var col: Color = [Color(0.27, 0.30, 0.39), Color(0.27, 0.30, 0.39).lerp(tree_def.theme_color, 0.5), tree_def.theme_color][level]
 					draw_polyline(pts, Color(0.0, 0.0, 0.0, 0.55), 4.0)
 					draw_polyline(pts, col, 2.0)
-					draw_colored_polygon(PackedVector2Array([dst + Vector2(-5.0, -3.0), dst, dst + Vector2(-5.0, 3.0)]), col)
+					var tip: Vector2 = pts[-1]
+					var ahead: Vector2 = (tip - pts[-2]).normalized()
+					draw_colored_polygon(PackedVector2Array([tip - ahead * 5.0 + ahead.orthogonal() * 3.0, tip, tip - ahead * 5.0 - ahead.orthogonal() * 3.0]), col)
 
 		# Halo pulsante en lo que se puede mejorar ahora mismo.
 		for node: SkillNodeDefinition in tree_def.nodes:
@@ -107,6 +119,50 @@ class _SkillGraphCanvas:
 				draw_rect(Rect2(pos - Vector2(3.0, 3.0), half * 2.0 + Vector2(6.0, 6.0)), halo, false, 1.0)
 			else:
 				draw_arc(pos + half, node_half + 3.0, 0.0, TAU, 28, halo, 1.0)
+
+
+## Esquina superior izquierda de una celda (tier = columna en pantalla, col = fila).
+static func cell_pos(tier: int, col: int) -> Vector2:
+	var room := Vector2(GRAPH_WIDTH, GRAPH_HEIGHT) - GRAPH_PAD * 2.0 - Vector2(NODE_SIZE, NODE_SIZE)
+	return (GRAPH_PAD + room * Vector2(float(tier) / float(TIERS - 1), float(col) / float(COLS - 1))).round()
+
+
+## Camino de la conexión entre dos celdas (x = tier, y = col) sin pasar por encima de otros nodos.
+static func route(from: Vector2i, to: Vector2i, taken: Dictionary) -> PackedVector2Array:
+	var half := Vector2(NODE_SIZE, NODE_SIZE) * 0.5
+	var a: Vector2 = cell_pos(from.x, from.y) + half
+	var b: Vector2 = cell_pos(to.x, to.y) + half
+	var lane: float = float(from.y - 1) * 5.0 # cada fila baja por su carril: no se confunden
+	var gutter: float = (cell_pos(1, 0).x - cell_pos(0, 0).x) * 0.5
+	if from.x == to.x:
+		var down: float = signf(b.y - a.y)
+		if absi(from.y - to.y) <= 1 or not taken.has(Vector2i(from.x, 1)):
+			# Por debajo de un nodo están los puntos de rango: la línea empieza o acaba tras ellos.
+			var below: float = half.y + 8.0
+			return [a + Vector2(0.0, below if down > 0.0 else -half.y), b - Vector2(0.0, half.y if down > 0.0 else -below)]
+		var aside: float = -1.0 if from.x == TIERS - 1 else 1.0
+		var x: float = roundf(a.x + aside * (half.x + 9.0))
+		return [a + Vector2(aside * half.x, 0.0), Vector2(x, a.y), Vector2(x, b.y), b + Vector2(aside * half.x, 0.0)]
+	var dir: float = signf(b.x - a.x)
+	var out: Vector2 = a + Vector2(dir * half.x, 0.0)
+	var enter: Vector2 = b - Vector2(dir * half.x, 0.0)
+	var first: float = roundf(a.x + dir * gutter + lane)
+	var last: float = roundf(b.x - dir * gutter + lane)
+	var row_free := func(row: int) -> bool:
+		for t: int in range(mini(from.x, to.x) + 1, maxi(from.x, to.x)):
+			if taken.has(Vector2i(t, row)):
+				return false
+		return true
+	if bool(row_free.call(from.y)):
+		return [out, enter] if from.y == to.y else [out, Vector2(last, a.y), Vector2(last, b.y), enter]
+	if bool(row_free.call(to.y)):
+		return [out, Vector2(first, a.y), Vector2(first, b.y), enter]
+	# Los nodos de en medio tapan las dos filas: se va por el pasillo que hay entre ellas.
+	var side: float = signf(b.y - a.y) if from.y != to.y else (-1.0 if from.y == COLS - 1 else 1.0)
+	var hall: float = roundf(a.y + side * (cell_pos(0, 1).y - cell_pos(0, 0).y) * 0.5)
+	# Encima quedan los puntos de rango del nodo de arriba
+	hall += 3.0
+	return [out, Vector2(first, a.y), Vector2(first, hall), Vector2(last, hall), Vector2(last, b.y), enter]
 
 
 func _ready() -> void:
@@ -293,6 +349,8 @@ func _build_ui() -> void:
 	_detail_name.add_theme_font_size_override("font_size", 10)
 	_detail_name.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT)
 	_detail_name.clip_text = true
+	_detail_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_detail_name.custom_minimum_size = Vector2(0.0, 15.0)
 	dtitle_col.add_child(_detail_name)
 
 	var tag_row := HBoxContainer.new()
@@ -313,6 +371,7 @@ func _build_ui() -> void:
 	# Rank row with pips
 	var rank_row := HBoxContainer.new()
 	rank_row.add_theme_constant_override("separation", 5)
+	rank_row.custom_minimum_size = Vector2(0.0, 12.0)
 	dvbox.add_child(rank_row)
 
 	_detail_rank_label = Label.new()
@@ -328,28 +387,29 @@ func _build_ui() -> void:
 
 	dvbox.add_child(UiTheme.make_divider(Color(0.62, 0.50, 0.28, 0.36)))
 
-	_detail_desc = Label.new()
-	_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail_desc.custom_minimum_size = Vector2(160.0, 0.0)
-	_detail_desc.add_theme_font_size_override("font_size", 8)
-	_detail_desc.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
-	dvbox.add_child(_detail_desc)
-	_detail_mastery = Label.new()
-	_detail_mastery.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail_mastery.custom_minimum_size = Vector2(160.0, 0.0)
-	_detail_mastery.add_theme_font_size_override("font_size", 8)
-	dvbox.add_child(_detail_mastery)
+	_detail_scroll = ScrollContainer.new()
+	_detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dvbox.add_child(_detail_scroll)
+	_detail_scroll.resized.connect(_fit_detail_text)
+	var text_box := VBoxContainer.new()
+	text_box.custom_minimum_size = Vector2(DETAIL_TEXT_WIDTH, 0.0)
+	text_box.add_theme_constant_override("separation", 4)
+	_detail_scroll.add_child(text_box)
+
+	_detail_desc = _wrapped_label(UiTheme.TEXT_PARCHMENT)
+	text_box.add_child(_detail_desc)
+	_detail_mastery = _wrapped_label(UiTheme.AETHER_GOLD)
+	text_box.add_child(_detail_mastery)
 
 	_detail_stats_box = VBoxContainer.new()
 	_detail_stats_box.add_theme_constant_override("separation", 1)
-	dvbox.add_child(_detail_stats_box)
-
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	dvbox.add_child(spacer)
+	text_box.add_child(_detail_stats_box)
 
 	_detail_req_label = Label.new()
-	_detail_req_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_req_label.custom_minimum_size = Vector2(0.0, 11.0)
+	_detail_req_label.clip_text = true
+	_detail_req_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_detail_req_label.add_theme_font_size_override("font_size", 7)
 	_detail_req_label.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
 	dvbox.add_child(_detail_req_label)
@@ -375,6 +435,9 @@ func _build_equip_bar(root: VBoxContainer) -> void:
 	_points_badge_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(_points_badge_panel)
 	_points_label = Label.new()
+	_points_label.custom_minimum_size = Vector2(54.0, 0.0)
+	_points_label.clip_text = true
+	_points_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_points_label.add_theme_font_size_override("font_size", 9)
 	_points_badge_panel.add_child(_points_label)
 
@@ -433,6 +496,7 @@ func _build_equip_bar(root: VBoxContainer) -> void:
 	_respec_btn.name = "RespecSkillsButton"
 	_respec_btn.text = "Reiniciar"
 	_respec_btn.custom_minimum_size = Vector2(124.0, 18.0)
+	_respec_btn.clip_text = true
 	_respec_btn.add_theme_font_size_override("font_size", 8)
 	UiTheme.style_button(_respec_btn, UiTheme.TESLA_CYAN, false, 6, 1)
 	_respec_btn.pressed.connect(_on_respec_pressed)
@@ -520,6 +584,15 @@ func _build_respec_confirm() -> void:
 		_hide_respec_confirm()
 	)
 	btns.add_child(_confirm_no_btn)
+
+
+static func _wrapped_label(color: Color) -> Label:
+	var lbl := Label.new()
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.custom_minimum_size = Vector2(DETAIL_TEXT_WIDTH, 0.0)
+	lbl.add_theme_font_size_override("font_size", 8)
+	lbl.add_theme_color_override("font_color", color)
+	return lbl
 
 
 static func _make_icon() -> TextureRect:
@@ -829,18 +902,6 @@ func _rebuild_graph() -> void:
 		_graph_canvas.queue_redraw()
 		return
 
-	var max_tier: int = 2
-	var max_col: int = 2
-	for n in tree.nodes:
-		if n != null:
-			max_tier = maxi(max_tier, n.tier)
-			max_col = maxi(max_col, n.col)
-
-	var pad_x: float = 18.0
-	var pad_y: float = 10.0
-	var usable_w: float = maxf(NODE_SIZE, GRAPH_WIDTH - pad_x * 2.0 - NODE_SIZE)
-	var usable_h: float = maxf(NODE_SIZE, GRAPH_HEIGHT - pad_y * 2.0 - NODE_SIZE)
-
 	var st: SkillTreeState = GameState.skill_tree
 	var selected_in_tree: bool = false
 	for n in tree.nodes:
@@ -854,11 +915,7 @@ func _rebuild_graph() -> void:
 		if node == null:
 			continue
 
-		var col_t: float = 0.5 if max_col <= 0 else float(node.col) / float(max_col)
-		var tier_t: float = 0.5 if max_tier <= 0 else float(node.tier) / float(max_tier)
-		var nx: float = roundf(pad_x + usable_w * tier_t)
-		var ny: float = roundf(pad_y + usable_h * col_t)
-		var npos := Vector2(nx, ny)
+		var npos: Vector2 = cell_pos(node.tier, node.col)
 		_graph_canvas.node_positions[node.id] = npos
 
 		var cur_rank: int = st.get_rank(node.id) if st != null else 0
@@ -924,8 +981,12 @@ func _rebuild_graph() -> void:
 		# La selección no reconstruye el árbol: el nodo pulsado puede ser el origen de un arrastre.
 		cell.gui_input.connect(func(ev: InputEvent) -> void:
 			var mb: InputEventMouseButton = ev as InputEventMouseButton
-			if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb == null or not mb.pressed:
+				return
+			if mb.button_index == MOUSE_BUTTON_LEFT:
 				_select(nid)
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN or mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_detail_scroll.scroll_vertical += 12 if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN else -12
 		)
 		cell.mouse_entered.connect(_set_hover.bind(nid))
 		cell.mouse_exited.connect(_set_hover.bind(""))
@@ -964,6 +1025,24 @@ func _style_node(id: String) -> void:
 	(_node_widgets[id] as Panel).add_theme_stylebox_override("panel", _flat_box(border, bg, width, 2 if node.is_active else int(NODE_SIZE * 0.5)))
 
 
+## Letra 8 y, si no cabe, 7. Lo que aún sobre se lee con la rueda.
+func _fit_detail_text() -> void:
+	_detail_scroll.scroll_vertical = 0
+	var labels: Array[Node] = [_detail_desc, _detail_mastery]
+	labels.append_array(_detail_stats_box.get_children())
+	for font_size: int in [8, 7]:
+		var need: float = -4.0
+		for lbl: Label in labels:
+			if not lbl.visible or lbl.text == "":
+				continue
+			lbl.add_theme_font_size_override("font_size", font_size)
+			need += lbl.get_theme_font("font").get_multiline_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, DETAIL_TEXT_WIDTH, font_size).y + 4.0
+		if need <= _detail_scroll.size.y:
+			break
+	var wide: float = _detail_name.get_theme_font("font").get_string_size(_detail_name.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10).x
+	_detail_name.add_theme_font_size_override("font_size", 10 if wide <= _detail_name.size.x else 8)
+
+
 func _refresh_detail_card() -> void:
 	for child in _detail_pips_row.get_children():
 		_detail_pips_row.remove_child(child)
@@ -984,6 +1063,7 @@ func _refresh_detail_card() -> void:
 		_detail_mastery.visible = false
 		_detail_req_label.text = ""
 		_invest_btn.disabled = true
+		_fit_detail_text()
 		return
 
 	var tree: SkillTreeDefinition = SkillTreeDatabase.get_tree(node.tree_id)
@@ -1047,6 +1127,7 @@ func _refresh_detail_card() -> void:
 
 	_invest_btn.disabled = not can_inv
 	_invest_btn.text = "RANGO MÁXIMO" if cur_rank >= node.max_rank else "MEJORAR"
+	_fit_detail_text()
 
 
 func _on_invest_pressed() -> void:

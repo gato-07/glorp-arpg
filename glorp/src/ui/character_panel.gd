@@ -15,6 +15,7 @@ const ATTRS: Array[Dictionary] = [
 	{"key": "bizarre_tech", "label": "Tech Bizarra", "color": Color("#42F5E6")},
 ]
 const OFFENSE: Array[Dictionary] = [
+	{"key": "dps", "label": "Daño/s"},
 	{"key": "dmg_phys", "label": "Daño físico"},
 	{"key": "dmg_white", "label": "Daño blanco"},
 	{"key": "dmg_dark", "label": "Daño oscuro"},
@@ -42,6 +43,7 @@ var _note_label: Label
 var _story_label: Label
 var _story_button: Button
 var _values: Dictionary = {}
+var _names: Dictionary = {}
 
 
 func _ready() -> void:
@@ -137,6 +139,7 @@ func _add_column(parent: HBoxContainer, title: String, entries: Array[Dictionary
 		var value := _label("-", 9, UiTheme.TEXT_PARCHMENT)
 		row.add_child(value)
 		_values[entry["key"]] = value
+		_names[entry["key"]] = name_lbl
 
 
 func _on_level_changed(_level: int, _xp: int, _xp_to_next: int, _unspent: int) -> void:
@@ -166,6 +169,11 @@ func refresh() -> void:
 	for def: Dictionary in ATTRS:
 		_set_value(str(def["key"]), str(s.attributes.get_attr(str(def["key"]))))
 	_set_value("dmg_phys", "%d-%d" % [roundi(s.min_damage), roundi(s.max_damage)])
+	# El mismo número que enseñan las fichas; con dos armas, el de cada botón del ratón.
+	var eq: Equipment = GameState.equipment
+	var both: bool = eq.is_dual_wielding()
+	(_names["dps"] as Label).text = "Daño/s izq. / der." if both else "Daño/s"
+	_set_value("dps", "%d / %d" % [roundi(ItemVerdict.dps(GameState.hand_stats(GameEnums.EquipSlot.MAIN_HAND))), roundi(ItemVerdict.dps(GameState.hand_stats(GameEnums.EquipSlot.OFF_HAND)))] if both else str(roundi(ItemVerdict.dps(s))))
 	_set_value("dmg_white", str(roundi(s.white_damage)))
 	_set_value("dmg_dark", str(roundi(s.dark_damage)))
 	_set_value("dmg_tech", str(roundi(s.tech_damage)))

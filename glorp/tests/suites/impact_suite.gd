@@ -11,7 +11,9 @@ func run(tree: SceneTree, check: Callable) -> void:
 
 func _test_strike_timing(check: Callable) -> void:
 	check.call(is_equal_approx(HeroMotion.STRIKE_AT, 0.35), "HeroMotion.STRIKE_AT es 0.35")
-	for act: String in HeroMotion.ACTIONS:
+	for act: String in HeroMotion.names():
+		if act.ends_with("_run") or (HeroMotion.ANIMS.has(act) and not HeroMotion.ACTIONS.has(act)):
+			continue
 		var list: Array[HeroPose] = HeroMotion.poses(act)
 		var sf: int = HeroMotion.strike_frame(act)
 		var total: float = HeroMotion.duration(act)
@@ -71,6 +73,8 @@ func _test_world_impacts(tree: SceneTree, check: Callable) -> void:
 	var pl: Player = world.get_player()
 	pl.set("_invuln_timer", 1e9)
 	var base: Vector2 = pl.global_position
+
+	await _light(tree, check, world, base)
 
 	# 1. Topes de CombatFx y limpieza automática y al cambiar de zona
 	for i: int in range(60):
@@ -201,3 +205,41 @@ func _test_world_impacts(tree: SceneTree, check: Callable) -> void:
 	await tree.process_frame
 	check.call(is_equal_approx(Engine.time_scale, 1.0), "Al salir del árbol Engine.time_scale siempre vuelve a 1.0")
 	gs.call("start_new_run", 777)
+
+
+# Capa de luz y partículas: topes, luces que se van con su dueño y ajuste guardado.
+func _light(tree: SceneTree, check: Callable, world: WorldRoot, base: Vector2) -> void:
+	var light: LightField = world.get_node("LightField") as LightField
+	var bits: FxParticles = world.get_node("FxParticles") as FxParticles
+	var before: int = LightField.quality()
+	LightField.set_quality(LightField.HIGH, false)
+	await _frames(tree, 2)
+	check.call(light.visible and light.light_count() >= 1, "La luz se enciende y ve al héroe (%d)" % light.light_count())
+	for i: int in range(200):
+		LightField.flash(world, base + Vector2(float(i % 20), 0.0), 60.0, Color.ORANGE, 0.2)
+		FxParticles.burst("spark", base, 12, FxParticles.HOT)
+	await _frames(tree, 1)
+	check.call(light.light_count() <= LightField.MAX_LIGHTS and (light.get("_flashes") as Array).size() <= LightField.MAX_FLASHES, "Tope de luces (%d)" % light.light_count())
+	check.call(bits.alive() > 20 and bits.alive() <= FxParticles.MAX_ALIVE, "Tope de partículas (%d)" % bits.alive())
+	LightField.flash(null, base, 60.0, Color.WHITE, 1.0)
+	var lamp := Node2D.new()
+	world.add_child(lamp)
+	var glows: int = (light.get("_glows") as Array).size()
+	LightField.glow(lamp, 40.0, Color.CYAN)
+	check.call((light.get("_glows") as Array).size() == glows + 1, "Una luz se puede pegar a un nodo")
+	lamp.free()
+	await _frames(tree, 2)
+	check.call((light.get("_glows") as Array).size() <= glows, "y se va con él")
+	LightField.set_quality(LightField.OFF, false)
+	check.call(not light.visible, "Apagados: al aire libre no se dibuja nada")
+	world.load_zone("overworld_cave", "default")
+	check.call(light.visible and light.is_dark(), "Apagados: una caverna sigue a oscuras")
+	world.load_zone("overworld", "default")
+	world.set("_sleep_timer", 1e9)
+	for n: Node in tree.get_nodes_in_group("enemies"):
+		n.queue_free()
+	world.get_player().global_position = base
+	LightField.set_quality(before, false)
+	var deadline: int = Time.get_ticks_msec() + 4000
+	while bits.alive() > FxParticles.MAX_AMBIENT and Time.get_ticks_msec() < deadline:
+		await tree.process_frame

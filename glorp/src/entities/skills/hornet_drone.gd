@@ -60,7 +60,7 @@ func _step(delta: float) -> void:
 		if _guard_cd <= 0.0:
 			_guard_cd = GUARD_INTERVAL if _intercept(player) else 0.08
 
-	_fire_cd -= delta * PlayerPassives.overclock_rate()
+	_fire_cd -= delta * PlayerPassives.overclock_rate() * FieldBattery.rate_for(get_tree(), global_position)
 	if _fire_cd > 0.0:
 		return
 	var target: Node2D = SkillContext.nearest_enemy(get_tree(), global_position, FIRE_RANGE)

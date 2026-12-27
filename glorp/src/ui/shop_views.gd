@@ -7,6 +7,8 @@ const SELL_CELL := Vector2(40.0, 29.0)
 const BUYBACK_CARD := Vector2(165.0, 36.0)
 const BIZARRE_CARD := Vector2(334.0, 33.0)
 
+const DETAIL_WIDTH: float = 202.0
+
 const COL_LEVEL_RED := Color("#FF6B78")
 const COL_GOOD := Color("#8CE8C4")
 const COL_WARN := Color("#FFAD66")
@@ -26,6 +28,12 @@ static func make_outlined_badge(text: String, font_size: int, color: Color) -> L
 	lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04, 0.96))
 	lbl.add_theme_constant_override("outline_size", 2)
 	return lbl
+
+
+## Flechita verde si le mejora.
+static func add_mark(cell: Control, item: ItemInstance) -> void:
+	if ItemVerdict.of(item).kind == ItemVerdict.Kind.BETTER:
+		ItemVerdict.make_mark(cell).visible = true
 
 
 static func make_buy_cell(
@@ -73,6 +81,8 @@ static func make_buy_cell(
 		icon.modulate = Color(0.4, 0.4, 0.45, 0.45) if offer.sold else Color.WHITE
 		cell.add_child(icon)
 
+	if not offer.sold:
+		add_mark(cell, item)
 	if offer.bargain and not offer.sold:
 		var tag := make_outlined_badge("-35%", 7, UiTheme.AETHER_GOLD)
 		tag.position = Vector2(2.0, 0.0)
@@ -163,6 +173,7 @@ static func make_sell_cell(
 			req.size = Vector2(21.0, 10.0)
 			cell.add_child(req)
 
+		add_mark(cell, item)
 		var pcol: Color = UiTheme.AETHER_GOLD if price > 0 else UiTheme.TEXT_MUTED
 		var plbl := make_label("◆%d" % price if price > 0 else "—", 8, pcol)
 		plbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -206,6 +217,7 @@ static func make_buyback_card(
 		icon.size = Vector2(16.0, 16.0)
 		card.add_child(icon)
 
+		add_mark(card, item)
 		var title_txt: String = item.display_name + (" ×%d" % item.quantity if item.quantity > 1 else "")
 		var name_lbl := make_label(title_txt, 8, rcol)
 		name_lbl.clip_text = true
@@ -263,6 +275,8 @@ static func make_bizarre_card(
 	icon.modulate = Color(0.42, 0.42, 0.48, 0.5) if offer.sold else Color.WHITE
 	card.add_child(icon)
 
+	if not offer.sold:
+		add_mark(card, offer.item)
 	var name_col: Color = UiTheme.TEXT_MUTED if offer.sold else (
 		GameEnums.rarity_color(offer.item.rarity) if offer.item != null else accent)
 	var name_lbl := make_label(offer.title, 9, name_col)
@@ -334,12 +348,20 @@ static func _bizarre_cost_color(offer: BizarreMarket.Offer) -> Color:
 	return UiTheme.TESLA_CYAN if GameState.shards >= offer.price else COL_LEVEL_RED
 
 
-static func append_item_lines(box: VBoxContainer, item: ItemInstance, include_qty: bool = false) -> void:
+## Ficha resumida, sin el nombre (ya está encima); con Alt, entera y con la comparación.
+static func append_item_card(box: VBoxContainer, item: ItemInstance) -> void:
 	if item == null or item.base_data == null:
 		return
+	var card := ItemCard.new()
+	card.show_name = false
+	card.width = DETAIL_WIDTH
+	box.add_child(card)
+	card.show_item(item)
+
+
+## Todas las cifras de la pieza: la reforja necesita ver lo que se pierde.
+static func append_item_lines(box: VBoxContainer, item: ItemInstance) -> void:
 	for line: String in item.get_tooltip_lines():
-		if not include_qty and line.begins_with("Cantidad"):
-			continue
 		var col: Color = UiTheme.TEXT_PARCHMENT
 		if line.begins_with("+"):
 			col = COL_GOOD
@@ -350,36 +372,6 @@ static func append_item_lines(box: VBoxContainer, item: ItemInstance, include_qt
 		elif line == item.base_data.description:
 			col = UiTheme.TEXT_MUTED
 		var lbl := make_label(line, 8, col)
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.add_child(lbl)
-
-
-static func append_comparison(box: VBoxContainer, item: ItemInstance) -> void:
-	if item == null or not item.is_equippable():
-		return
-	var rivals: Array[ItemInstance] = ItemTooltip.rivals_of(item)
-	var sep := UiTheme.make_divider(Color(0.72, 0.57, 0.27, 0.35))
-	box.add_child(sep)
-	if rivals.is_empty():
-		var slot: int = GameState.equipment.get_default_slot_for(item)
-		var lbl := make_label("%s: ranura libre" % GameEnums.slot_name(slot), 8, UiTheme.ARCANE_BLUE)
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.add_child(lbl)
-		return
-	var worn_names: PackedStringArray = []
-	for r: ItemInstance in rivals:
-		worn_names.append(r.display_name)
-	var head := make_label("Llevas: %s" % ", ".join(worn_names), 8, UiTheme.ARCANE_BLUE)
-	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_child(head)
-	var rows: Array[Array] = ItemTooltip.real_change(item, rivals) + ItemTooltip.compare(item, rivals)
-	if rows.is_empty():
-		box.add_child(make_label("Sin diferencias de estadísticas", 8, UiTheme.TEXT_MUTED))
-		return
-	for row: Array in rows:
-		var lbl := make_label(str(row[0]), 8, Color("#7CE88C") if float(row[1]) > 0.0 else COL_LEVEL_RED)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		box.add_child(lbl)

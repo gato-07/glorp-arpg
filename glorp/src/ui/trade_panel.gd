@@ -232,7 +232,7 @@ func _build_cell(parent: Control, zone: int, idx: int, cols: int) -> Dictionary:
 	panel.gui_input.connect(_cell_input.bind(Vector2i(zone, idx), panel))
 	panel.mouse_entered.connect(_show_tip.bind(Vector2i(zone, idx)))
 	panel.mouse_exited.connect(_hide_tip)
-	return {"panel": panel, "icon": icon, "count": count, "tag": InventoryPanel.make_level_tag(panel)}
+	return {"panel": panel, "icon": icon, "count": count, "tag": InventoryPanel.make_level_tag(panel), "mark": ItemVerdict.make_mark(panel)}
 
 
 # --- Abrir y cerrar -----------------------------------------------------------------
@@ -332,6 +332,7 @@ func _paint_cell(c: Dictionary, item: ItemInstance, qty: int, check_level: bool 
 	var icon: TextureRect = c["icon"]
 	icon.texture = PixelArtFactory.get_instance_icon(item) if item != null else null
 	InventoryPanel.mark_level(icon, c["tag"], item if check_level else null)
+	(c["mark"] as TextureRect).visible = check_level and ItemVerdict.of(item).kind == ItemVerdict.Kind.BETTER
 	(c["count"] as Label).text = str(qty) if item != null and item.is_stackable() and qty > 1 else ""
 	var border := Color(0.28, 0.29, 0.36, 0.78)
 	var bg := Color(0.042, 0.050, 0.078, 0.95)

@@ -227,6 +227,8 @@ func _extend_devices() -> void:
 
 
 func on_dash() -> void:
+	for step: Node in _player.get_tree().get_nodes_in_group(EndlessStep.GROUP):
+		(step as EndlessStep).note_dash(_player)
 	if GameState.is_mastered("ninja_agility"):
 		_player.cut_skill_cooldowns(0.6)
 
@@ -309,6 +311,9 @@ func after_hit(enemy: Node2D, dealt: float, dmg_type: int, is_crit: bool, source
 
 ## Se llama por cada golpe directo, mate o no.
 func on_hit_landed(is_crit: bool, source: int) -> void:
+	if source == SRC_DIRECT:
+		for choir: Node in _player.get_tree().get_nodes_in_group(DawnChoir.GROUP):
+			(choir as DawnChoir).note_hit()
 	if source != SRC_DIRECT or not is_crit or (clearcast and not arcane.can_bank_clearcast()):
 		return
 	var cr: int = GameState.get_tag_rank("clearcast")

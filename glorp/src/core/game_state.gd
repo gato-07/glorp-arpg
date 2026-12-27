@@ -32,6 +32,8 @@ var equipment: Equipment = Equipment.new():
 		equipment = v
 		equipment.wearer_level = level
 var computed_stats: ComputedStats = ComputedStats.new()
+## Con dos armas, la ficha de cada mano por separado: ranura -> ComputedStats.
+var _hand_stats: Dictionary = {}
 var current_hp: float = 100.0
 var current_mana: float = 50.0
 var current_shield: float = 0.0
@@ -329,19 +331,23 @@ func _get_shield_cap_ratio() -> float:
 	return 0.65
 
 
+## Daño y ritmo del arma de esa mano. Con una sola arma es la ficha de siempre.
+func hand_stats(slot: int) -> ComputedStats:
+	return _hand_stats.get(slot, computed_stats)
+
+
 func recompute_stats(preserve_ratio: bool = true) -> void:
 	var old_max_hp: float = computed_stats.max_hp if computed_stats != null else 0.0
 	var old_max_mana: float = computed_stats.max_mana if computed_stats != null else 0.0
 	var skill_bonuses: StatBlock = skill_tree.get_total_passive_bonuses() if skill_tree != null else StatBlock.new()
 
 	skill_bonuses.add_inplace(buffs.get_total())
-	computed_stats = StatCalculator.compute(
-		level,
-		allocated_attrs,
-		skill_bonuses,
-		equipment.get_total_stat_bonuses(),
-		equipment.get_weapon_summary()
-	)
+	var gear: StatBlock = equipment.get_total_stat_bonuses()
+	computed_stats = StatCalculator.compute(level, allocated_attrs, skill_bonuses, gear, equipment.get_weapon_summary())
+	_hand_stats.clear()
+	if equipment.is_dual_wielding():
+		for slot: int in [GameEnums.EquipSlot.MAIN_HAND, GameEnums.EquipSlot.OFF_HAND]:
+			_hand_stats[slot] = StatCalculator.compute(level, allocated_attrs, skill_bonuses, gear, equipment.get_hand_summary(slot))
 
 	if preserve_ratio and old_max_hp > 0.0:
 		var hp_ratio: float = clampf(current_hp / old_max_hp, 0.0, 1.0)
@@ -581,7 +587,7 @@ func _cleanup_after_skill_respec() -> void:
 			)
 			if is_skill_obj and int(child.get("ghost_of")) == 0:
 				child.queue_free()
-	for g: String in ["turrets", "shadow_clones", "hornet_drones", "skill_mines", "tesla_fences", "umbral_tentacles", "void_avatars", "war_totems"]:
+	for g: String in ["turrets", "shadow_clones", "hornet_drones", "skill_mines", "tesla_fences", "umbral_tentacles", "void_avatars", "war_totems", FieldBattery.GROUP, SpellTwin.GROUP, DawnChoir.GROUP, EndlessStep.GROUP]:
 		for n: Node in tree.get_nodes_in_group(g):
 			if not n.is_queued_for_deletion() and int(n.get("ghost_of")) == 0:
 				n.queue_free()
@@ -774,6 +780,38 @@ func add_item_to_inventory(item: ItemInstance) -> bool:
 	if ok and is_inside_tree():
 		EventBus.inventory_changed.emit()
 	return ok
+
+
+## Ranura donde se pondría sola una pieza del suelo, o -1. Nunca quita nada, ni estrena la segunda
+## mano con otra arma, ni vuelve a poner lo que el jugador tiró.
+func auto_equip_slot(item: ItemInstance) -> int:
+	if item == null or not item.is_equippable() or item.is_quest() or item.has_meta(&"thrown") or item.level_block(level) != "":
+		return -1
+	var slot: int = equipment.get_default_slot_for(item)
+	if not equipment.slots.has(slot) or equipment.get_item(slot) != null:
+		return -1
+	if item.base_data.category == GameEnums.ItemCategory.WEAPON:
+		var off_only: bool = item.base_data.handedness == GameEnums.WeaponHandedness.OFFHAND_ONLY
+		var off: ItemInstance = equipment.get_item(GameEnums.EquipSlot.OFF_HAND)
+		if off_only and equipment.is_offhand_blocked_by_two_hand():
+			return -1
+		if not off_only and (slot != GameEnums.EquipSlot.MAIN_HAND or off != null and (item.base_data.handedness == GameEnums.WeaponHandedness.TWO_HAND or ItemScaling.is_attack_weapon(off.base_data))):
+			return -1
+	return slot
+
+
+## Se pone la pieza recogida si su ranura está libre; no pasa por la bolsa.
+func auto_equip(item: ItemInstance) -> bool:
+	var slot: int = auto_equip_slot(item)
+	if slot < 0:
+		return false
+	equipment.slots[slot] = item
+	recompute_stats(true)
+	if is_inside_tree():
+		SoundManager.play_sfx("equip")
+		EventBus.equipment_changed.emit()
+		EventBus.toast_message.emit("Te pones: %s" % item.display_name, GameEnums.rarity_color(item.rarity))
+	return true
 
 
 ## Cuántas unidades de esa pieza están ofrecidas en un trato: no se tocan hasta que acabe.

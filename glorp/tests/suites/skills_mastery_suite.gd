@@ -130,8 +130,8 @@ func _test_mastery_warlock_engineer() -> void:
 		proj.setup(_base + Vector2(95.0, -6.0), Vector2.LEFT, 156.0, 5.0, PHYS, false, "proj_tech", 3.0, false)
 		await _secs(0.5)
 		_ok(not is_instance_valid(proj), "la Valla detiene proyectiles enemigos")
-		await _secs(4.0)
-		_ok(_tree.get_nodes_in_group("tesla_fences").is_empty(), "la Valla dura 7s")
+		await _secs(5.0)
+		_ok(_tree.get_nodes_in_group("tesla_fences").is_empty(), "la Valla dura 8s")
 
 	# Arpón a un muro: arrastra al jugador y siempre acaba en suelo.
 	var zone: Variant = _world.get_current_zone()
@@ -326,7 +326,7 @@ func _test_six_slots() -> void:
 	_ok(st.get_equipped_slot_for("mage_nova") == -1, "la séptima habilidad no expulsa a ninguna")
 	# Cada tecla lanza su ranura.
 	_dummy(Vector2(40.0, 0.0))
-	var actions: Array[String] = ["attack_secondary", "skill_special", "skill_slot_3", "skill_slot_4", "skill_slot_5", "skill_slot_6"]
+	var actions: Array[String] = ["skill_slot_1", "skill_special", "skill_slot_3", "skill_slot_4", "skill_slot_5", "skill_slot_6"]
 	for i: int in range(6):
 		_gs.current_mana = 60.0
 		_player._cooldowns[2 + i] = 0.0
@@ -377,7 +377,7 @@ func _test_panel() -> void:
 		for a: Control in cells:
 			for b: Control in cells:
 				clash += 1 if a != b and Rect2(a.position, a.size).grow(5.0).intersects(Rect2(b.position, b.size)) else 0
-		_ok(cells.size() == 11 and clash == 0, "los nodos de %s no se pisan" % t.id)
+		_ok(cells.size() == TREE_SIZES[t.id] and clash == 0, "los nodos de %s no se pisan" % t.id)
 	# Arrastrar del árbol a una ranura, reordenar y quitar.
 	var cell := Control.new()
 	var root: Control = panel

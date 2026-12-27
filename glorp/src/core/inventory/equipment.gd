@@ -270,9 +270,41 @@ func get_weapon_summary() -> Dictionary:
 			"affinity_tree": m_data.affinity_tree,
 		}
 
-	var active_weapon: ItemInstance = main_weapon if main_weapon != null else off_weapon
-	var a_data: ItemData = active_weapon.base_data
-	var one_hit: Vector2 = active_weapon.damage_range()
+	return _one_hand_summary(main_weapon if main_weapon != null else off_weapon, total_armor)
+
+
+## Lo mismo para el arma de una sola mano, como si fuera la única. Vacío si esa mano no ataca.
+func get_hand_summary(slot: int) -> Dictionary:
+	if not is_dual_wielding():
+		return get_weapon_summary() if attack_slot(slot) == slot else {}
+	if slot != GameEnums.EquipSlot.MAIN_HAND and slot != GameEnums.EquipSlot.OFF_HAND:
+		return {}
+	return _one_hand_summary(get_item(slot), float(get_weapon_summary()["armor"]))
+
+
+## Dos armas de una mano que atacan, cada una con su botón.
+func is_dual_wielding() -> bool:
+	return (
+		_is_attack_weapon(get_item(GameEnums.EquipSlot.MAIN_HAND))
+		and _is_attack_weapon(get_item(GameEnums.EquipSlot.OFF_HAND))
+		and not is_offhand_blocked_by_two_hand()
+	)
+
+
+## Mano que ataca al pulsar el botón de `slot`, o -1 si ese botón no ataca. El de la principal sirve
+## siempre: con el arma de la otra mano si es la única, o con los puños.
+func attack_slot(slot: int) -> int:
+	var off_armed: bool = _is_attack_weapon(get_item(GameEnums.EquipSlot.OFF_HAND)) and not is_offhand_blocked_by_two_hand()
+	if slot == GameEnums.EquipSlot.OFF_HAND:
+		return slot if off_armed else -1
+	if slot != GameEnums.EquipSlot.MAIN_HAND:
+		return -1
+	return GameEnums.EquipSlot.OFF_HAND if off_armed and not _is_attack_weapon(get_item(slot)) else slot
+
+
+func _one_hand_summary(weapon: ItemInstance, total_armor: float) -> Dictionary:
+	var a_data: ItemData = weapon.base_data
+	var one_hit: Vector2 = weapon.damage_range()
 	return {
 		"min_damage": one_hit.x,
 		"max_damage": one_hit.y,

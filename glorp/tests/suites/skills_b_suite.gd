@@ -50,7 +50,7 @@ func _test_texts() -> void:
 			_ok(txt.length() >= 30 and txt.length() <= 120, "%s tiene texto de maestría (%d)" % [n.id, txt.length()])
 			_ok(not seen.has(txt), "%s: maestría única" % n.id)
 			seen[txt] = true
-	_ok(seen.size() == 33, "33 maestrías (%d)" % seen.size())
+	_ok(seen.size() == 38, "38 maestrías (%d)" % seen.size())
 
 
 # --- Ingeniero --------------------------------------------------------------------

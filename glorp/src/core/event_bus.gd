@@ -54,6 +54,7 @@ func _setup_input_map() -> void:
 	_ensure_mouse_action("attack_secondary", MOUSE_BUTTON_RIGHT)
 
 	_ensure_key_action("dash", [KEY_SHIFT, KEY_SPACE])
+	_ensure_key_action("skill_slot_1", [KEY_X])
 	_ensure_key_action("skill_special", [KEY_Q])
 	_ensure_key_action("skill_slot_3", [KEY_R])
 	_ensure_key_action("skill_slot_4", [KEY_F])

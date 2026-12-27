@@ -71,7 +71,7 @@ func _test_texts() -> void:
 			seen[text] = true
 			if n.is_active:
 				_ok(ArcaneInk.GLYPHS.has(n.id), "%s tiene runa" % n.id)
-	_ok(seen.size() == 33, "33 maestrías distintas (%d)" % seen.size())
+	_ok(seen.size() == 38, "38 maestrías distintas (%d)" % seen.size())
 
 
 # --- Clérigo --------------------------------------------------------------------
@@ -573,7 +573,7 @@ func _test_no_leftovers() -> void:
 		for n: Variant in _db.get_tree(tid).nodes:
 			if n.is_active:
 				ids.append(n.id)
-	_ok(ids.size() == 18, "18 activas (%d)" % ids.size())
+	_ok(ids.size() == 23, "23 activas (%d)" % ids.size())
 	for id: String in ids:
 		for dies: bool in [false, true]:
 			await _reset({id: 3, "mage_orbs": 3, "warlock_harvest": 2})

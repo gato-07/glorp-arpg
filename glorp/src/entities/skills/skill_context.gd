@@ -19,6 +19,8 @@ var aim: Vector2 = Vector2.RIGHT
 var cursor: Vector2 = Vector2.ZERO
 ## El handler puede ponerlo a true para que la espera baje a SkillTuning.REFRESH_WAIT.
 var refresh_cooldown: bool = false
+## Repetición de Doble Astral: no mueve al héroe ni se vuelve a copiar.
+var echo: bool = false
 ## Segundos que el handler resta a la espera de este lanzamiento.
 var cooldown_cut: float = 0.0
 ## Gesto del héroe (acción de HeroMotion), su duración y el aplastado inicial. "" = lo pone el handler.
@@ -79,6 +81,12 @@ func burst(pos: Vector2, color: Color, radius: float) -> void:
 func shake(strength: float) -> void:
 	if world != null and world.has_method("add_shake"):
 		world.call("add_shake", strength)
+
+
+## Movimiento de cámara de quien lanza (pasos de CameraDirector).
+func camera(steps: Array[Dictionary]) -> void:
+	if world != null and world.has_method("play_camera"):
+		world.call("play_camera", steps)
 
 
 func sfx(id: String, jitter: float = 0.06, volume_db: float = -6.0) -> void:

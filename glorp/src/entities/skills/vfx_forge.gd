@@ -49,6 +49,23 @@ const SPRITES: Dictionary = {
 	"cap": ["..oo..", ".ollo.", "olmmmo", "ommmdo", "oddddo", ".oooo."],
 }
 
+## Lo que alumbra y suelta cada efecto: [radio, parte del radio propio, segundos, fuerza, partículas...].
+## Cada partícula: tipo, cuántas y empuje. Humo, polvo y metal frío no dan luz.
+const SHINE: Dictionary = {
+	"charge": [30.0, 1.4, 0.30, 0.55], "spark": [24.0, 1.4, 0.18, 0.60, ["spark", 4, 90.0]],
+	"gears": [0.0, 0.0, 0.0, 0.0, ["spark", 3, 80.0]],
+	"blast": [30.0, 2.3, 0.45, 1.0, ["spark", 9, 170.0], ["ember", 10, 95.0], ["smoke", 4, 60.0]],
+	"scorch": [16.0, 1.3, 0.9, 0.45, ["ember", 4, 24.0]],
+	"dust": [0.0, 0.0, 0.0, 0.0, ["dust", 4, 90.0]],
+	"shock": [20.0, 1.5, 0.30, 0.70, ["mote", 5, 120.0]],
+	"rocks": [0.0, 0.0, 0.0, 0.0, ["dust", 5, 110.0]],
+	"crater": [24.0, 1.7, 0.50, 0.85, ["ember", 8, 70.0], ["dust", 5, 130.0]],
+	"slash": [20.0, 1.3, 0.16, 0.45], "cut": [40.0, 0.4, 0.14, 0.45, ["spark", 3, 100.0]],
+	"cross": [30.0, 1.2, 0.18, 0.55, ["spark", 5, 110.0]], "fan": [30.0, 1.4, 0.14, 0.75, ["spark", 5, 130.0]],
+	"sigil": [24.0, 1.3, 0.40, 0.45], "roar": [20.0, 1.2, 0.35, 0.50, ["dust", 5, 120.0]],
+}
+const UNLIT: Array[String] = ["steel", "smoke", "dust", "rock", "paper"]
+
 static var _tex: Dictionary = {}
 
 var kind: String = ""
@@ -70,6 +87,8 @@ var refs: Array = []
 
 var _step: int = -1
 var _trail: Array = []
+var _shone: bool = false
+var _ramp_id: String = "tesla"
 ## Lo manda un compañero: el remate de la estela ya llega por su lado.
 var _remote: bool = false
 
@@ -85,7 +104,8 @@ static func play(p_kind: String, at: Vector2, opts: Dictionary = {}) -> VfxForge
 		return null
 	var fx := VfxForge.new()
 	fx.kind = p_kind
-	fx.ramp = RAMPS[str(opts.get("ramp", "tesla"))]
+	fx._ramp_id = str(opts.get("ramp", "tesla"))
+	fx.ramp = RAMPS[fx._ramp_id]
 	for key: String in ["life", "radius", "amount", "aim", "to", "tex", "flip", "follow", "gold", "delay", "refs"]:
 		if opts.has(key):
 			fx.set(key, opts[key])
@@ -120,6 +140,9 @@ func _physics_process(delta: float) -> void:
 		delay -= delta
 		visible = delay <= 0.0
 		return
+	if not _shone:
+		_shone = true
+		_shine()
 	age += delta
 	if follow != null:
 		if not is_instance_valid(follow):
@@ -135,6 +158,30 @@ func _physics_process(delta: float) -> void:
 	if s != _step:
 		_step = s
 		queue_redraw()
+
+
+func _shine() -> void:
+	var glow: Color = ramp[1] as Color
+	var lit: bool = not UNLIT.has(_ramp_id)
+	if kind == "bolt":
+		for i: int in range(mini(points.size(), 7)):
+			LightField.flash(self, points[i], 68.0, Color(glow, 0.85), maxf(0.2, life * 0.7))
+			if i > 0:
+				FxParticles.burst("spark", points[i], 4, [Color.WHITE, ramp[2], ramp[1], ramp[0]], 90.0)
+		return
+	if not SHINE.has(kind):
+		return
+	var s: Array = SHINE[kind]
+	if lit and float(s[2]) > 0.0:
+		LightField.flash(self, global_position, float(s[0]) + radius * float(s[1]), Color(glow, float(s[3])), float(s[2]))
+	for i: int in range(4, s.size()):
+		var bits: Array = s[i]
+		var colors: Array = [Color.WHITE, ramp[2], ramp[1], ramp[0]]
+		if bits[0] == "smoke":
+			colors = FxParticles.SMOKE
+		elif bits[0] == "dust":
+			colors = FxParticles.DUST
+		FxParticles.burst(bits[0], global_position, bits[1], colors, bits[2], aim if kind == "fan" else Vector2.ZERO)
 
 
 # --- Primitivas (sirven a cualquier CanvasItem) -----------------------------------

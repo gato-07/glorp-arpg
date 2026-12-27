@@ -12,9 +12,14 @@ const NEW_IDS: Array[String] = [
 	"cleric_guard", "cleric_chains", "cleric_chalice", "mage_blink", "mage_singularity", "mage_brittle",
 	"warlock_debt", "warlock_avatar", "warlock_misery", "eng_hook", "eng_fence", "eng_hive",
 	"ninja_swap", "ninja_thousand", "ninja_first_cut", "orc_fissure", "orc_undying", "orc_grudge",
+	"cleric_bell", "cleric_choir", "mage_prism", "mage_twin", "warlock_maw",
+	"eng_express", "eng_battery", "ninja_onecut", "ninja_step", "orc_boulder",
 ]
 ## No dañan por sí solas en los 3 s de la prueba general (se prueban aparte).
-const NO_PLAIN_DAMAGE: Array[String] = ["orc_totem", "ninja_smoke", "cleric_guard", "warlock_debt", "orc_undying", "eng_fence"]
+const NO_PLAIN_DAMAGE: Array[String] = ["orc_totem", "ninja_smoke", "cleric_guard", "warlock_debt", "orc_undying", "eng_fence",
+	"cleric_choir", "mage_twin", "eng_battery", "ninja_step"]
+## Nodos por árbol.
+const TREE_SIZES: Dictionary = {"cleric": 13, "mage": 13, "warlock": 12, "engineer": 13, "ninja": 13, "orc": 12}
 
 var _tree: SceneTree
 var _check: Callable
@@ -107,7 +112,7 @@ func _open_spot() -> Vector2:
 
 ## Escenario limpio con las habilidades indicadas {id: rango}.
 func _reset(ranks: Dictionary = {}) -> void:
-	for g: String in ["enemies", "skill_mines", "umbral_tentacles", "hornet_drones", "war_totems", "turrets", "tesla_fences", "void_avatars", "shadow_clones"]:
+	for g: String in ["enemies", "skill_mines", "umbral_tentacles", "hornet_drones", "war_totems", "turrets", "tesla_fences", "void_avatars", "shadow_clones", FieldBattery.GROUP, SpellTwin.GROUP, DawnChoir.GROUP, EndlessStep.GROUP]:
 		for n: Node in _tree.get_nodes_in_group(g):
 			n.queue_free()
 	_bus.zone_changed.emit("test", "test")
@@ -127,6 +132,7 @@ func _reset(ranks: Dictionary = {}) -> void:
 	_player.passives = (load("res://src/entities/skills/player_passives.gd") as GDScript).new(_player)
 	for i: int in range(8):
 		_player._cooldowns[i] = 0.0
+	_player._off_wait = 0.0
 	_player._invuln_timer = 0.0
 	_player._stealth_timer = 0.0
 	_player._warcry_timer = 0.0
@@ -166,7 +172,7 @@ func _test_data() -> void:
 	var art: GDScript = load("res://src/render/skill_icon_art.gd") as GDScript
 	var icons: Dictionary = {}
 	for t: Variant in _db.get_all_trees():
-		_ok(t.nodes.size() == 11, "%s tiene 11 nodos" % t.id)
+		_ok(t.nodes.size() == TREE_SIZES[t.id], "%s tiene %d nodos" % [t.id, TREE_SIZES[t.id]])
 		var cells: Dictionary = {}
 		for n: Variant in t.nodes:
 			var cell := Vector2i(n.tier, n.col)

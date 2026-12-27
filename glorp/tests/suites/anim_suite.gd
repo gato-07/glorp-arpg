@@ -44,9 +44,12 @@ func _hero_options(check: Callable) -> void:
 
 func _hero_frames(check: Callable) -> void:
 	var def: Dictionary = HeroArt.default_appearance()
-	var anims: Array[String] = HeroMotion.ANIMS.duplicate()
-	for act: String in HeroMotion.ACTIONS:
-		anims.append(act + "_run")
+	var anims: Array[String] = HeroMotion.names()
+	check.call(anims.slice(0, HeroMotion.ANIMS.size()) == HeroMotion.ANIMS, "Las animaciones de siempre van primero")
+	for family: String in WeaponFamily.SPECS:
+		for off_hand: bool in [false, true]:
+			for act: String in WeaponFamily.gestures(family, off_hand and not family in ["heavy", "lance", "slam", "rifle", "blast", "staff"]):
+				check.call(anims.has(act) and anims.has(act + "_run"), "%s tiene su gesto %s, parado y andando" % [family, act])
 	for anim: String in anims:
 		var frames: Array[Image] = HeroArt.build_frames(def, anim)
 		var ok: bool = frames.size() == HeroMotion.poses(anim).size() and frames.size() >= 3

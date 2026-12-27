@@ -62,6 +62,14 @@ static func attack_rate(base: float, extra: float = 0.0, temporary: float = 1.0)
 	return rate if rate <= SOFT_RATE else SOFT_RATE + soft_cap(rate - SOFT_RATE, MAX_RATE - SOFT_RATE)
 
 
+## Con dos armas, segundos que espera la otra mano tras un golpe. Cada golpe hace el daño entero de su
+## arma; lo que se reparte es el ritmo, para que alternarlas rinda `total` (daño por segundo de la
+## ficha) y nunca menos que usar solo la mejor. `hit` y `other` son [daño medio, intervalo].
+static func dual_gap(hit: Vector2, other: Vector2, total: float) -> float:
+	var goal: float = maxf(total, maxf(hit.x / hit.y, other.x / other.y))
+	return (hit.x + other.x) / goal * hit.y / (hit.y + other.y)
+
+
 ## Píxeles por segundo con `extra` sumado a la base. Sin contar Impulso ni saltos.
 static func move_rate(extra: float, temporary: float = 1.0) -> float:
 	var raw: float = extra + (BASE_MOVE + maxf(0.0, extra)) * (temporary - 1.0)

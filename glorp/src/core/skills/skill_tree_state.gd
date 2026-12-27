@@ -2,7 +2,7 @@ class_name SkillTreeState
 extends RefCounted
 
 const ACTIVE_SLOT_COUNT: int = 6
-const SLOT_LABELS: Array[String] = ["Der.", "Q", "R", "F", "G", "V"]
+const SLOT_LABELS: Array[String] = ["X", "Q", "R", "F", "G", "V"]
 
 var ranks: Dictionary = {}
 var unspent_skill_points: int = 2

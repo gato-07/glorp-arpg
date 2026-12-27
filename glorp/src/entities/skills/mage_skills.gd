@@ -14,6 +14,8 @@ static func handlers() -> Dictionary:
 		"mage_blizzard": blizzard,
 		"mage_blink": blink,
 		"mage_singularity": singularity,
+		"mage_prism": prism,
+		"mage_twin": twin,
 	}
 
 
@@ -162,4 +164,37 @@ static func singularity(ctx: SkillContext) -> bool:
 	ctx.deploy(s, ctx.target_point())
 	ctx.sfx("void_summon", 0.03, -7.0)
 	ctx.sfx("mage_cast", 0.03, -8.0)
+	return true
+
+
+static func prism(ctx: SkillContext) -> bool:
+	var mastered: bool = _open(ctx, "channel", 0.95, Vector2(1.14, 0.90))
+	var ray := PrismRay.new()
+	ray.life = 2.4
+	ray.reach = ctx.node.range_px
+	ray.damage = (6.0 + ctx.attr("intelligence") * 0.75 + ctx.stats.white_damage * 0.22) * ctx.scale
+	ray.mastered = mastered
+	ray._angle = ctx.aim.angle()
+	ctx.deploy(ray, ctx.player.global_position, true)
+	# Se adelanta hacia donde apunta: se ve más de lo que hay al final del rayo
+	ctx.camera([
+		{"zoom": 1.25, "lead": 0.0, "time": 0.18},
+		{"zoom": 1.0, "at": ctx.player.global_position + ctx.aim * 150.0, "lead": 0.45, "time": 0.30, "hold": 1.3, "shake": 5.0},
+	])
+	LightField.flash(ctx.player, ctx.origin, 120.0, VfxArcane.ASTRAL[1], 0.3)
+	ctx.sfx("mage_cast", 0.02, -4.0)
+	return true
+
+
+static func twin(ctx: SkillContext) -> bool:
+	for old: Node in ctx.player.get_tree().get_nodes_in_group(SpellTwin.GROUP):
+		old.queue_free()
+	var t := SpellTwin.new()
+	t.life = 10.0
+	t.charges = int(ctx.by_rank([2, 3, 3]))
+	t.share = ctx.by_rank([0.45, 0.45, 0.60])
+	t.mastered = _open(ctx, "cast", 0.38, Vector2(0.80, 1.24))
+	ctx.deploy(t, ctx.player.global_position)
+	VfxArcane.play(ctx.player, "blink_in", ctx.player.global_position, {"mastered": t.mastered})
+	ctx.sfx("portal", 0.05, -8.0)
 	return true

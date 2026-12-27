@@ -76,6 +76,12 @@ const IDS: Array[String] = [
 	"mastery",
 	"gunshot",
 	"cannon",
+	"bell_toll",
+	"choir",
+	"prism_hum",
+	"maw_bite",
+	"train_horn",
+	"single_cut",
 ]
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -410,6 +416,43 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 			return _layer([
 				[_make_noise_burst(0.24, 0.55, 150.0, 45.0), 0.0, 0.8],
 				[_boom(0.34, 120.0, 38.0, 0.8), 0.0, 0.9],
+			])
+		"bell_toll":
+			return _layer([
+				[_boom(0.40, 150.0, 60.0, 0.8), 0.0, 0.8],
+				[_metal(1.50, [220.0, 440.0, 523.25, 660.0, 880.0, 1174.7], 0.50, 1.5), 0.0, 1.0],
+				[_metal(0.40, [1760.0, 2637.0], 0.25, 2.6), 0.0, 0.5],
+			])
+		"choir":
+			return _layer([
+				[_make_chord(0.70, [392.0, 493.88, 587.33, 783.99], 0.42, "sine"), 0.0, 0.9],
+				[_make_chord(0.60, [784.0, 987.8], 0.20, "triangle"), 0.10, 0.6],
+				[_noise(0.40, 0.14, 5200.0, 2600.0, 1.4), 0.0, 0.5],
+			])
+		"prism_hum":
+			return _layer([
+				[_make_chord(0.46, [329.63, 493.88, 659.25, 987.77], 0.30, "triangle"), 0.0, 0.9],
+				[_make_sweep(0.46, 1318.0, 1760.0, 0.12, 0.10, "sine"), 0.0, 0.8],
+			])
+		"maw_bite":
+			return _layer([
+				[_squelch(0.24, 240.0, 70.0, 0.8), 0.0, 0.9],
+				[_clack(420.0), 0.03, 1.0],
+				[_clack(640.0), 0.05, 0.8],
+				[_boom(0.26, 130.0, 36.0, 0.9), 0.02, 0.9],
+			])
+		"train_horn":
+			return _layer([
+				[_make_chord(0.62, [311.13, 369.99, 466.16], 0.46, "saw"), 0.0, 0.8],
+				[_make_chord(0.62, [155.56, 233.08], 0.30, "square"), 0.0, 0.5],
+				[_noise(0.55, 0.40, 3000.0, 900.0, 1.1), 0.05, 0.6],
+			])
+		"single_cut":
+			return _layer([
+				[_make_whoosh(0.14, 900.0, 2600.0, 0.6), 0.0, 0.9],
+				[_metal(0.90, [1864.7, 2793.8, 4186.0], 0.34, 1.8), 0.06, 0.9],
+				[_boom(0.36, 160.0, 34.0, 0.9), 0.06, 0.8],
+				[_noise(0.10, 0.6, 8000.0, 2200.0, 2.0), 0.05, 0.7],
 			])
 		_:
 			return PackedFloat32Array([0.0])

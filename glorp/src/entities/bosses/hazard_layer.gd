@@ -45,6 +45,7 @@ func _ready() -> void:
 	_air.z_as_relative = false
 	_air.z_index = 18
 	add_child(_air)
+	LightField.watch(self)
 
 
 func add(pos: Vector2, radius: float, duration: float, dmg: float, dmg_type: int, color: Color, extra: Dictionary = {}) -> Dictionary:
@@ -64,6 +65,11 @@ func add_ghost(tex: Texture2D, pos: Vector2, offset: Vector2, flip: bool, color:
 
 func add_wave(pos: Vector2, radius: float, color: Color) -> void:
 	_impacts.append({"pos": pos, "radius": radius, "shape": "wave", "color": color, "seed": randi() % 1000, "age": 0.0})
+
+
+## Estallidos recientes, para alumbrarlos.
+func impacts() -> Array[Dictionary]:
+	return _impacts
 
 
 func clear() -> void:

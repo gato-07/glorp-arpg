@@ -15,11 +15,13 @@ static func handlers() -> Dictionary:
 		"orc_totem": totem,
 		"orc_fissure": fissure,
 		"orc_undying": undying,
+		"orc_boulder": boulder,
 	}
 
 
 static func pose(ctx: SkillContext, anim: String, time: float, squash: Vector2, swing: bool = false) -> void:
-	ctx.player.play_skill_pose.call_deferred(anim, time, squash, swing, ctx.aim)
+	if not ctx.echo:
+		ctx.player.play_skill_pose.call_deferred(anim, time, squash, swing, ctx.aim)
 
 
 static func whirlwind(ctx: SkillContext) -> bool:
@@ -138,4 +140,26 @@ static func undying(ctx: SkillContext) -> bool:
 	VfxForge.play("roar", ctx.player.global_position + Vector2(0.0, -3.0), {"ramp": "blood", "radius": 44.0, "life": 0.4})
 	ctx.shake(3.0)
 	ctx.sfx("boss_roar", 0.10, -8.0)
+	return true
+
+
+static func boulder(ctx: SkillContext) -> bool:
+	pose(ctx, "heave", 1.2, Vector2(1.22, 0.80))
+	var here: Vector2 = ctx.player.global_position
+	var b := MountainBoulder.new()
+	b.target = ctx.target_point()
+	b.damage = (26.0 + ctx.phys() * 1.9 + ctx.attr("strength") * 2.4) * ctx.scale
+	b.bounces = int(ctx.by_rank([3, 4, 5]))
+	b.mastered = GameState.is_mastered("orc_boulder")
+	ctx.deploy(b, here)
+	VfxForge.play("crater", here, {"ramp": "ember", "radius": 26.0, "amount": 7, "life": 1.0, "ground": true})
+	VfxForge.play("rocks", here, {"radius": 24.0, "amount": 7, "life": 0.6})
+	VfxForge.play("reticle", b.target, {"ramp": "gold" if b.mastered else "ember", "radius": 36.0, "life": 0.78, "ground": true})
+	# Tiembla al arrancarla, sube con ella y cae con el golpe
+	ctx.camera([
+		{"zoom": 1.25, "at": here + Vector2(0.0, -30.0), "lead": 0.6, "time": 0.38, "shake": 3.0},
+		{"zoom": 1.0, "at": b.target, "lead": 0.55, "time": 0.36},
+		{"zoom": 1.25, "at": b.target, "lead": 0.55, "time": 0.10, "hold": 0.35, "slow": [120, 0.25]},
+	])
+	ctx.sfx("orc_warcry", 0.06, -5.0)
 	return true

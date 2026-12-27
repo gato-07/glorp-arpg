@@ -20,12 +20,16 @@ func _go() -> void:
 			levels.append(int(a))
 		elif a.begins_with("seeds="):
 			seeds = maxi(1, int(a.trim_prefix("seeds=")))
+	# Con nombres de árbol mide solo esos: así se reparte entre procesos.
+	var only: Array = Array(args).filter(func(a: String) -> bool: return a in script.get("BUILDS"))
 	if args.has("skills"):
-		await bench.call("skills_table", Array(args).filter(func(a: String) -> bool: return a in script.get("BUILDS")))
+		await bench.call("skills_table", only)
+	elif args.has("caps"):
+		await bench.call("capstone_table", only, seeds, levels if not levels.is_empty() else [2, 3])
 	else:
 		var mean: Array = []
 		for level: int in (levels if not levels.is_empty() else script.get("LEVELS")):
-			mean = script.call("print_table", level, await bench.call("table", level, seeds, args.has("weapon")))
+			mean = script.call("print_table", level, await bench.call("table", level, seeds, args.has("weapon"), only))
 		if args.has("mix"):
 			print("\nMezclas a nivel 15 (frente a la media del último nivel medido)")
 			await bench.call("mix_table", mean)

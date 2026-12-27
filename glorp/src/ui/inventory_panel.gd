@@ -14,6 +14,7 @@ const GROUND := Vector2i(-2, 0)
 
 const INV_COLS: int = Inventory.COLS
 const INV_COUNT: int = Inventory.CAPACITY
+const MARKS_BUDGET_USEC: int = 2000
 const CELL: float = 36.0
 const GAP: float = 2.0
 const DRAG_START: float = 3.0
@@ -58,6 +59,9 @@ var _inv_icons: Array[TextureRect] = []
 var _inv_counts: Array[Label] = []
 ## Casilla (Vector2i) -> etiqueta con el nivel que falta
 var _level_tags: Dictionary = {}
+## Flechita de «te mejora» de cada casilla de la rejilla
+var _marks: Array[TextureRect] = []
+var _marks_left: int = 0
 var _equip_panels: Dictionary = {}
 var _equip_icons: Dictionary = {}
 var _equip_labels: Dictionary = {}
@@ -243,6 +247,7 @@ func _ready() -> void:
 	EventBus.inventory_changed.connect(refresh)
 	EventBus.equipment_changed.connect(refresh)
 	EventBus.player_stats_changed.connect(_refresh_stats)
+	EventBus.skill_tree_changed.connect(_refresh_marks)
 	EventBus.shards_changed.connect(_on_shards_changed)
 	EventBus.player_level_changed.connect(_on_level_changed)
 	visibility_changed.connect(_on_visibility_changed)
@@ -371,6 +376,7 @@ func _build_inv_slot(grid: Control, idx: int) -> void:
 	panel.add_child(count)
 	count.position = Vector2(4.0, 22.0)
 	count.size = Vector2(29.0, 13.0)
+	_marks.append(ItemVerdict.make_mark(panel))
 	_inv_panels.append(panel)
 	_inv_icons.append(made[1])
 	_inv_counts.append(count)
@@ -459,6 +465,21 @@ func refresh() -> void:
 	_refresh_stats()
 
 
+# Tras cambiar de equipo hay que juzgar toda la bolsa: se reparte en varios fotogramas.
+func _refresh_marks() -> void:
+	_marks_left = INV_COUNT
+
+
+func _process(_delta: float) -> void:
+	if _marks_left <= 0 or not visible:
+		return
+	ItemVerdict.sync()
+	var until: int = Time.get_ticks_usec() + MARKS_BUDGET_USEC
+	while _marks_left > 0 and Time.get_ticks_usec() < until:
+		_marks_left -= 1
+		_marks[_marks_left].visible = ItemVerdict.of(GameState.inventory.get_item(_marks_left), true).kind == ItemVerdict.Kind.BETTER
+
+
 func _style_slot(panel: Panel, item: ItemInstance, border: Color, width: int) -> void:
 	var bg := Color(0.042, 0.050, 0.078, 0.95)
 	if item != null:
@@ -472,6 +493,7 @@ func _refresh_stats() -> void:
 	var s: ComputedStats = GameState.computed_stats
 	if s == null or not visible:
 		return
+	_refresh_marks()
 	var v: Dictionary = {
 		"hp": str(roundi(s.max_hp)), "mana": str(roundi(s.max_mana)),
 		"dmg": "%d-%d" % [roundi(s.min_damage), roundi(s.max_damage)], "armor": str(roundi(s.armor)),

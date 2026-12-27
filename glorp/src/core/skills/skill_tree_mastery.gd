@@ -51,7 +51,7 @@ static func register_all() -> void:
 		"Haces 2/3/4% más daño por cada aparato activo: torretas, drones, minas y vallas. Cuenta hasta 5.",
 		"eng_swarm", TECH, "hive")
 	_capstone("eng_fence", "engineer", "Valla Tesla",
-		"Levanta 7s una valla eléctrica cruzada ante ti: electrocuta (daño 100/125/150%) y rechaza a quien la toca, y detiene los proyectiles enemigos.",
+		"Levanta 8s una valla eléctrica cruzada ante ti: electrocuta (daño 100/125/150%) y rechaza a quien la toca, y detiene los proyectiles enemigos.",
 		"eng_drone", TECH, 78.0)
 
 	# NINJA

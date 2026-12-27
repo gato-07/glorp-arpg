@@ -151,14 +151,14 @@ func has_sfx(sfx_id: String) -> bool:
 	return SfxSynth.IDS.has(sfx_id)
 
 
-func play_sfx(sfx_id: String, pitch_jitter: float = 0.06, volume_db: float = -7.0) -> void:
+func play_sfx(sfx_id: String, pitch_jitter: float = 0.06, volume_db: float = -7.0, pitch: float = 1.0) -> void:
 	if muted or not is_inside_tree() or not has_sfx(sfx_id) or _is_throttled(sfx_id):
 		return
 	var voice: AudioStreamPlayer = _get_voice()
 	voice.stream = get_stream(sfx_id)
 	voice.volume_db = volume_db
 	var jitter: float = clampf(pitch_jitter, 0.0, 0.35)
-	voice.pitch_scale = 1.0 + _pitch_rng.randf_range(-jitter, jitter)
+	voice.pitch_scale = pitch * (1.0 + _pitch_rng.randf_range(-jitter, jitter))
 	voice.play()
 
 

@@ -7,6 +7,7 @@ const NEW_SFX: Array[String] = [
 	"mine_beep", "explosion", "smoke_bomb", "blade_flurry", "totem", "heavy_slam",
 	"voice_merchant", "voice_merchant2", "voice_trainer", "voice_trainer2", "dialog_pop", "coat_open", "emerald_chime",
 	"zone_warp", "codex_open", "codex_page", "die_volt_leech", "die_bone_sentinel", "boss_dive", "boss_tick", "boss_gear", "mastery",
+	"bell_toll", "choir", "prism_hum", "maw_bite", "train_horn", "single_cut",
 ]
 
 

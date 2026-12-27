@@ -83,10 +83,36 @@ var _active_props: Array[_AnimatedPropEntry] = []
 var _active_glows: Array[_PropGlow] = []
 var _view_timer: float = 0.0
 var _view_center: Vector2 = Vector2.INF
+## Luces fijas de la zona, para LightField y FxParticles.
+var _sources: Array[LightSources.Source] = []
+
+## Llama animada sobre el dibujo: [ancho, alto, fila de la base en el dibujo, colores].
+const FLAMES: Dictionary = {
+	"prop_brazier": [12, 17, 12, "fire"],
+	"prop_cave_torch": [8, 14, 13, "fire"],
+	"prop_skull_lantern": [6, 9, 4, "fire"],
+	"prop_frost_brazier": [12, 13, 13, "frost"],
+}
+
+
+class _Flame:
+	extends RefCounted
+
+	var sprite: Sprite2D = null
+	var frames: Array[Texture2D] = []
+	var phase: float = 0.0
+
+
+var _flames: Array[_Flame] = []
+var _active_flames: Array[_Flame] = []
+
+
+func light_sources() -> Array[LightSources.Source]:
+	return _sources
 
 
 func _process(delta: float) -> void:
-	if _animated_props.is_empty() and _glow_nodes.is_empty():
+	if _animated_props.is_empty() and _glow_nodes.is_empty() and _flames.is_empty():
 		return
 
 	_anim_time += delta
@@ -105,6 +131,10 @@ func _process(delta: float) -> void:
 		if idx != entry.current_idx:
 			entry.current_idx = idx
 			entry.sprite.texture = entry.frames[idx]
+
+	for flame: _Flame in _active_flames:
+		if is_instance_valid(flame.sprite):
+			flame.sprite.texture = flame.frames[FlameArt.frame(flame.phase, _anim_time)]
 
 	for glow: _PropGlow in _active_glows:
 		if glow == null or not is_instance_valid(glow):
@@ -140,10 +170,18 @@ func _update_view() -> void:
 	for entry: _AnimatedPropEntry in _animated_props:
 		if is_instance_valid(entry.sprite) and entry.sprite.visible:
 			_active_props.append(entry)
+	_active_flames.clear()
+	for flame: _Flame in _flames:
+		if is_instance_valid(flame.sprite) and flame.sprite.is_visible_in_tree():
+			_active_flames.append(flame)
+	# Los halos pintados solo quedan para quien apaga la capa de luz
 	_active_glows.clear()
+	var painted: bool = LightField.quality() == LightField.OFF
 	for glow: _PropGlow in _glow_nodes:
-		if is_instance_valid(glow) and (glow.get_parent() as Node2D).visible:
-			_active_glows.append(glow)
+		if is_instance_valid(glow):
+			glow.visible = painted
+			if painted and (glow.get_parent() as Node2D).visible:
+				_active_glows.append(glow)
 
 
 func build_zone(zone: ZoneData, props_container: Node2D) -> void:
@@ -171,6 +209,9 @@ func _clear() -> void:
 	_glow_nodes.clear()
 	_active_props.clear()
 	_active_glows.clear()
+	_flames.clear()
+	_active_flames.clear()
+	_sources = []
 	_view_timer = 0.0
 
 	if _floor_sprite != null and is_instance_valid(_floor_sprite):
@@ -402,9 +443,27 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 			_animated_props.append(anim_entry)
 
 		_attach_prop_glows(prop_sprite, prop_id, float(tex.get_height()), phase_seed)
+		var source: LightSources.Source = LightSources.of_prop(prop_id, prop_sprite.position, float(tex.get_height()), phase_seed)
+		if source != null:
+			_sources.append(source)
+		if FLAMES.has(prop_id):
+			_attach_flame(prop_sprite, FLAMES[prop_id] as Array, phase_seed)
 
 		props_container.add_child(prop_sprite)
 		_spawned_props.append(prop_sprite)
+
+
+func _attach_flame(prop: Sprite2D, data: Array, phase: float) -> void:
+	var flame := _Flame.new()
+	flame.frames = FlameArt.frames(int(data[0]), int(data[1]), str(data[3]))
+	flame.phase = phase
+	flame.sprite = Sprite2D.new()
+	flame.sprite.texture = flame.frames[0]
+	flame.sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var top: float = prop.offset.y - float(prop.texture.get_height()) * 0.5
+	flame.sprite.position = Vector2(0.0, roundf(top) + float(data[2]) - float(data[1]) * 0.5)
+	prop.add_child(flame.sprite)
+	_flames.append(flame)
 
 
 func _attach_prop_glows(

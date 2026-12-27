@@ -4,8 +4,10 @@ extends CanvasLayer
 const BELT_COUNT: int = 4
 const SKILL_COUNT: int = 8
 const MAX_TOASTS: int = 3
-const SKILL_SLOT_KEYS: Array[String] = ["Clic", "Shift", "Der.", "Q", "R", "F", "G", "V"]
-const SLOT_SIZE: float = 26.0
+## La última casilla es la del arma 2 y solo se ve si la hay (Player.OFF_WAIT_SLOT).
+const SKILL_SLOT_KEYS: Array[String] = ["Clic", "Shift", "X", "Q", "R", "F", "G", "V", "Clic"]
+const ARM_2: int = 8
+const SLOTS_X: float = 181.0
 const BELT_SIZE: float = 20.0
 const CONSOLE_POS: Vector2 = Vector2(75.0, 302.0)
 const PANEL_TOP: float = 30.0
@@ -71,8 +73,8 @@ var _skill_key_labels: Array[Label] = []
 var _skill_mana_labels: Array[Label] = []
 var _skill_cd_overlays: Array[ColorRect] = []
 var _skill_cd_labels: Array[Label] = []
-var _skill_cd_remaining: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-var _skill_cd_duration: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+var _skill_cd_remaining: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+var _skill_cd_duration: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 
 # Skill hover card
 var _skill_tip_panel: PanelContainer
@@ -308,7 +310,7 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	if not get_tree().paused:
-		for i: int in range(SKILL_COUNT):
+		for i: int in range(_skill_cd_remaining.size()):
 			if _skill_cd_remaining[i] > 0.0:
 				_skill_cd_remaining[i] = maxf(0.0, _skill_cd_remaining[i] - delta)
 				_refresh_skill_cooldown_visual(i)
@@ -688,10 +690,9 @@ func _build_bottom_bar() -> void:
 	for i: int in range(BELT_COUNT):
 		_build_belt_slot(console, i, Vector2(x, 22.0))
 		x += BELT_SIZE + 2.0
-	x += 6.0
-	for i: int in range(SKILL_COUNT):
-		_build_skill_slot(console, i, Vector2(x, 19.0))
-		x += SLOT_SIZE + 2.0
+	for i: int in range(SKILL_SLOT_KEYS.size()):
+		_build_skill_slot(console, i)
+	_place_skill_slots(false)
 
 
 func _make_slot(parent: Control, r: Rect2, inset: float) -> Array:
@@ -731,8 +732,8 @@ func _build_belt_slot(parent: Control, i: int, pos: Vector2) -> void:
 	_belt_counts.append(cnt)
 
 
-func _build_skill_slot(parent: Control, i: int, pos: Vector2) -> void:
-	var made: Array = _make_slot(parent, Rect2(pos, Vector2(SLOT_SIZE, SLOT_SIZE)), 3.0)
+func _build_skill_slot(parent: Control, i: int) -> void:
+	var made: Array = _make_slot(parent, Rect2(0.0, 19.0, 26.0, 26.0), 3.0)
 	var spanel: Panel = made[0]
 
 	var cd_overlay := ColorRect.new()
@@ -743,13 +744,15 @@ func _build_skill_slot(parent: Control, i: int, pos: Vector2) -> void:
 
 	var key_lbl: Label = _outlined(7, UiTheme.BRASS_BRIGHT, SKILL_SLOT_KEYS[i])
 	key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_place(key_lbl, spanel, Rect2(2.0, -1.0, SLOT_SIZE, 10.0))
-	var mana_lbl: Label = _outlined(7, UiTheme.ARCANE_BLUE)
+	_place(key_lbl, spanel, Rect2(2.0, -1.0, 24.0, 10.0))
+	# En las armas, en vez del maná va el resto del botón: «Clic» arriba, «izq.» abajo
+	var is_arm: bool = i == 0 or i == ARM_2
+	var mana_lbl: Label = _outlined(7, UiTheme.BRASS_BRIGHT if is_arm else UiTheme.ARCANE_BLUE)
 	mana_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_place(mana_lbl, spanel, Rect2(6.0, 17.0, 19.0, 10.0))
 	var cd_lbl: Label = _outlined(10, Color.WHITE)
 	cd_lbl.visible = false
-	_place(cd_lbl, spanel, Rect2(0.0, 1.0, SLOT_SIZE, SLOT_SIZE))
+	spanel.add_child(mana_lbl)
+	spanel.add_child(cd_lbl)
 
 	spanel.gui_input.connect(_on_skill_slot_input.bind(i))
 	spanel.mouse_entered.connect(_on_skill_hover.bind(i))
@@ -761,6 +764,27 @@ func _build_skill_slot(parent: Control, i: int, pos: Vector2) -> void:
 	_skill_mana_labels.append(mana_lbl)
 	_skill_cd_overlays.append(cd_overlay)
 	_skill_cd_labels.append(cd_lbl)
+
+
+## Con dos armas hay una casilla más: todas se estrechan un poco para caber en la misma placa.
+func _place_skill_slots(two_weapons: bool) -> void:
+	var side: float = 24.0 if two_weapons else 26.0
+	var order: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7]
+	if two_weapons:
+		order.insert(1, ARM_2)
+	_skill_panels[ARM_2].visible = two_weapons
+	for n: int in range(order.size()):
+		var i: int = order[n]
+		var icon: float = 16.0 if i == 0 or i == ARM_2 else 20.0
+		_skill_panels[i].position = Vector2(SLOTS_X + float(n) * (side + (1.0 if two_weapons else 2.0)), 19.0)
+		_skill_panels[i].size = Vector2(side, side)
+		_skill_icons[i].position = Vector2.ONE * (side - icon) * 0.5
+		_skill_icons[i].size = Vector2(icon, icon)
+		_skill_mana_labels[i].position = Vector2(side - 20.0, side - 9.0)
+		_skill_mana_labels[i].size = Vector2(19.0, 10.0)
+		_skill_cd_labels[i].position = Vector2(0.0, 1.0)
+		_skill_cd_labels[i].size = Vector2(side, side)
+		_refresh_skill_cooldown_visual(i)
 
 
 func _build_skill_tooltip() -> void:
@@ -1191,8 +1215,11 @@ func _on_toast_message(text: String, color: Color) -> void:
 
 
 func _on_skill_cooldown_updated(slot_index: int, remaining: float, duration: float) -> void:
-	if slot_index < 0 or slot_index >= SKILL_COUNT:
+	if slot_index < 0 or slot_index > ARM_2:
 		return
+	# La única arma va en la primera casilla aunque esté en la otra mano
+	if slot_index == ARM_2 and not _skill_panels[ARM_2].visible:
+		slot_index = 0
 	_skill_cd_remaining[slot_index] = maxf(0.0, remaining)
 	_skill_cd_duration[slot_index] = maxf(0.01, duration)
 	_refresh_skill_cooldown_visual(slot_index)
@@ -1205,9 +1232,10 @@ func _refresh_skill_cooldown_visual(idx: int) -> void:
 	var lbl: Label = _skill_cd_labels[idx]
 	if rem > 0.02:
 		var ratio: float = clampf(rem / dur, 0.0, 1.0)
-		var h: float = roundf((SLOT_SIZE - 2.0) * ratio)
-		ov.position = Vector2(1.0, SLOT_SIZE - 1.0 - h)
-		ov.size = Vector2(SLOT_SIZE - 2.0, h)
+		var side: float = _skill_panels[idx].size.x
+		var h: float = roundf((side - 2.0) * ratio)
+		ov.position = Vector2(1.0, side - 1.0 - h)
+		ov.size = Vector2(side - 2.0, h)
 		ov.visible = true
 		lbl.text = "%.1f" % rem if rem < 1.0 else "%d" % int(ceil(rem))
 		lbl.visible = true
@@ -1247,12 +1275,17 @@ func _set_skill_slot(i: int, border: Color, icon_id: String, mana: float) -> voi
 
 
 func _refresh_skills() -> void:
-	var w_col: Color = UiTheme.BRASS_BRIGHT
-	if GameState.equipment != null:
-		var w_item: ItemInstance = GameState.equipment.get_item(GameEnums.EquipSlot.MAIN_HAND)
-		if w_item != null and w_item.base_data != null:
-			w_col = GameEnums.damage_type_color(w_item.base_data.damage_type)
-	_set_skill_slot(0, w_col, "skill_weapon", 0.0)
+	var two_weapons: bool = GameState.equipment != null and GameState.equipment.is_dual_wielding()
+	if two_weapons != _skill_panels[ARM_2].visible:
+		_place_skill_slots(two_weapons)
+	for i: int in ([0, ARM_2] if two_weapons else [0]):
+		var weapon: ItemInstance = _weapon_of(i)
+		_set_skill_slot(i, UiTheme.BRASS_BRIGHT if weapon == null else GameEnums.damage_type_color(weapon.base_data.damage_type), "skill_weapon", 0.0)
+		if weapon != null:
+			_skill_icons[i].texture = PixelArtFactory.get_instance_icon(weapon)
+		_skill_mana_labels[i].text = "der." if i == ARM_2 else "izq."
+		# Un arma sola en la otra mano ataca con los dos botones
+		_skill_mana_labels[i].visible = two_weapons or not _both_buttons()
 	_set_skill_slot(1, UiTheme.BRASS_BRIGHT, "skill_dash", 0.0)
 	var st: SkillTreeState = GameState.skill_tree
 	for i: int in range(2, SKILL_COUNT):
@@ -1262,6 +1295,19 @@ func _refresh_skills() -> void:
 			_set_skill_slot(i, GameEnums.damage_type_color(node.damage_type), node.icon_id, node.mana_cost)
 		else:
 			_set_skill_slot(i, Color.BLACK, "", 0.0)
+
+
+## Arma que enseña esa casilla; null con los puños.
+func _weapon_of(idx: int) -> ItemInstance:
+	if GameState.equipment == null:
+		return null
+	var slot: int = GameState.equipment.attack_slot(GameEnums.EquipSlot.OFF_HAND if idx == ARM_2 else GameEnums.EquipSlot.MAIN_HAND)
+	var item: ItemInstance = GameState.equipment.get_item(slot)
+	return item if item != null and item.base_data != null else null
+
+
+func _both_buttons() -> bool:
+	return GameState.equipment != null and GameState.equipment.attack_slot(GameEnums.EquipSlot.MAIN_HAND) == GameEnums.EquipSlot.OFF_HAND
 
 
 func _on_belt_input(event: InputEvent, idx: int) -> void:
@@ -1280,7 +1326,7 @@ func _on_belt_input(event: InputEvent, idx: int) -> void:
 
 
 func _on_skill_slot_input(event: InputEvent, idx: int) -> void:
-	if idx < 2:
+	if idx < 2 or idx == ARM_2:
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -1308,38 +1354,24 @@ func _hide_item_tooltip() -> void:
 
 
 func _on_skill_hover(idx: int) -> void:
-	if idx < 0 or idx >= SKILL_COUNT:
-		return
-
-	if idx == 0:
-		var wname: String = "Arma equipada"
-		var dt_name: String = "Físico"
-		var dt_col: Color = UiTheme.BRASS_BRIGHT
-		var desc: String = "Ataque básico con el arma equipada. Sostén clic para atacar continuamente."
-		var ws: Dictionary = GameState.equipment.get_weapon_summary() if GameState.equipment != null else {}
-		var style_id: int = int(ws.get("attack_style", 0))
-		var w_item: ItemInstance = null
-		if GameState.equipment != null:
-			if GameState.equipment.slots.has(GameEnums.EquipSlot.MAIN_HAND):
-				w_item = GameState.equipment.slots[GameEnums.EquipSlot.MAIN_HAND] as ItemInstance
-			if w_item == null and GameState.equipment.slots.has(GameEnums.EquipSlot.OFF_HAND):
-				var off_item: ItemInstance = GameState.equipment.slots[GameEnums.EquipSlot.OFF_HAND] as ItemInstance
-				if off_item != null and off_item.base_data != null and off_item.base_data.category == GameEnums.ItemCategory.WEAPON and off_item.base_data.handedness != GameEnums.WeaponHandedness.OFFHAND_ONLY:
-					w_item = off_item
-		if w_item != null and w_item.base_data != null:
-			wname = w_item.display_name
-			dt_name = GameEnums.damage_type_name(w_item.base_data.damage_type)
-			dt_col = GameEnums.damage_type_color(w_item.base_data.damage_type)
-			if not ws.has("attack_style"):
-				style_id = w_item.base_data.attack_style
-		var style_name: String = GameEnums.attack_style_name(style_id)
-		_show_skill_tip(wname, dt_col, "%s · %s\n%s" % [dt_name, style_name, desc], idx)
+	if idx == 0 or idx == ARM_2:
+		var weapon: ItemInstance = _weapon_of(idx)
+		var button: String = "clic derecho (o K)" if idx == ARM_2 else ("cualquier clic" if _both_buttons() else "clic izquierdo (o J)")
+		var kind: int = GameEnums.DamageType.PHYSICAL if weapon == null else weapon.base_data.damage_type
+		var style: int = GameEnums.WeaponAttackStyle.SWING if weapon == null else weapon.base_data.attack_style
+		_show_skill_tip(
+			"Puños" if weapon == null else weapon.display_name,
+			UiTheme.BRASS_BRIGHT if weapon == null else GameEnums.damage_type_color(kind),
+			"%s · %s\nAtaca con %s. Mantén pulsado para no parar." % [GameEnums.damage_type_name(kind), GameEnums.attack_style_name(style), button],
+			idx
+		)
 	elif idx == 1:
 		_show_skill_tip("Impulso", UiTheme.TESLA_CYAN, "Esquiva veloz con breve invulnerabilidad.", idx)
 	else:
 		var st: SkillTreeState = GameState.skill_tree
 		var nid: String = st.get_equipped_skill_id(idx - 2) if st != null else ""
 		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(nid) if nid != "" else null
+		var free_button: bool = idx == 2 and GameState.equipment != null and GameState.equipment.attack_slot(GameEnums.EquipSlot.OFF_HAND) == -1
 		if node == null:
 			_show_skill_tip("Ranura vacía", UiTheme.TEXT_MUTED, "Asigna una habilidad desde Habilidades [T].", idx)
 		else:
@@ -1350,7 +1382,7 @@ func _on_skill_hover(idx: int) -> void:
 			_show_skill_tip(
 				"%s  %d/%d" % [node.display_name, rank, node.max_rank],
 				dt_col,
-				"%s · %.1f s · %s\n%s" % [dt_name, node.cooldown, cost_txt, node.description],
+				"%s · %.1f s · %s\n%s" % [dt_name, node.cooldown, cost_txt, node.description + ("\nTambién con clic derecho." if free_button else "")],
 				idx
 			)
 

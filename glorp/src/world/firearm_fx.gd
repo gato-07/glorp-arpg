@@ -63,6 +63,9 @@ static func muzzle(parent: Node, at: Vector2, p_dir: Vector2, sprite_id: String,
 		return
 	_last_ms = now
 	_last_at = at
+	LightField.flash(parent, at, 58.0 if sprite_id == "proj_bullet" else 82.0, _tint(damage_type)[1] as Color, 0.10)
+	FxParticles.burst("spark", at + p_dir * 8.0, 2 if sprite_id == "proj_bullet" else 5, FxParticles.HOT, 110.0, p_dir)
+	FxParticles.burst("smoke", at + p_dir * 9.0, 1 if sprite_id == "proj_bullet" else 3, FxParticles.SMOKE, 40.0, p_dir)
 	# El cañón dibujado va algo más alto que la trayectoria
 	_spawn(parent, "muzzle", at + Vector2(0.0, -4.0) + p_dir * 3.0, p_dir, sprite_id != "proj_bullet", damage_type)
 	if sprite_id != "proj_cannonball":
@@ -72,7 +75,11 @@ static func muzzle(parent: Node, at: Vector2, p_dir: Vector2, sprite_id: String,
 static func impact(parent: Node, at: Vector2, p_dir: Vector2, sprite_id: String, damage_type: int) -> void:
 	var ball: bool = sprite_id == "proj_cannonball"
 	_spawn(parent, "boom" if ball else "spark", at, p_dir, sprite_id == "proj_slug", damage_type)
+	LightField.flash(parent, at, 118.0 if ball else 30.0, Color(_tint(damage_type)[1] as Color, 1.0 if ball else 0.5), 0.34 if ball else 0.10)
 	if ball:
+		FxParticles.burst("ember", at, 9, FxParticles.HOT, 110.0)
+		FxParticles.burst("spark", at, 9, FxParticles.HOT, 150.0)
+		FxParticles.burst("smoke", at, 6, FxParticles.SMOKE, 70.0)
 		SoundManager.play_sfx("explosion", 0.10, -9.0)
 
 

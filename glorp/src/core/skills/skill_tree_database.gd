@@ -14,6 +14,7 @@ static func _ensure_initialized() -> void:
 	_register_default_trees()
 	SkillTreeExpansion.register_all()
 	SkillTreeMastery.register_all()
+	SkillTreeUltimate.register_all()
 	for id: String in _nodes:
 		(_nodes[id] as SkillNodeDefinition).mastery_text = SkillMasteries.text_for(id)
 

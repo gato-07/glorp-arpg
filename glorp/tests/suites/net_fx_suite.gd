@@ -33,7 +33,7 @@ func _sections() -> void:
 	await _scenes()
 	await _test_junk()
 	_ok(_seen_types.size() == SkillGhosts.TYPES.size(), "se han visto todas las entidades (faltan %s)" % [SkillGhosts.TYPES.keys().filter(func(t: String) -> bool: return not _seen_types.has(t))])
-	for kind: String in ["burst", "beam", "slash", "arcane", "forge", "shot"]:
+	for kind: String in ["burst", "beam", "weapon", "arcane", "forge", "shot"]:
 		_ok(_seen_fx.has(kind), "se han visto efectos de tipo %s" % kind)
 	NetFx.capture = Callable()
 	Net.ghosts.capture = Callable()
@@ -69,6 +69,17 @@ func _scenes() -> void:
 			_gs.equipment.slots[GameEnums.EquipSlot.MAIN_HAND] = LootGenerator.create_instance(styles[style], GameEnums.ItemRarity.COMMON, 1, 1)
 			_player._cooldowns[0] = 0.0
 			_player._try_cast_primary(), 1.2)
+	await _scene("arma 2", {}, func() -> void:
+		_gs.equipment.slots[GameEnums.EquipSlot.MAIN_HAND] = LootGenerator.create_instance("iron_blade_1h", GameEnums.ItemRarity.COMMON, 1, 1)
+		_gs.equipment.slots[GameEnums.EquipSlot.OFF_HAND] = LootGenerator.create_instance("void_dagger_1h", GameEnums.ItemRarity.COMMON, 1, 1)
+		_gs.recompute_stats(false)
+		_player._try_attack(GameEnums.EquipSlot.OFF_HAND)
+		_pose()
+		await _steps(3)
+		var shown: String = HeroMotion.names()[int(_player.net_pose()[RemotePlayer.ANIM])]
+		_ok(shown.trim_suffix("_run").ends_with("_off"), "los demás ven qué mano ataca (%s)" % shown), 1.2)
+	_gs.equipment.slots[GameEnums.EquipSlot.OFF_HAND] = null
+	_gs.recompute_stats(false)
 	_ok(styles.size() == 7, "los siete estilos de arma (%d)" % styles.size())
 
 

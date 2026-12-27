@@ -28,11 +28,14 @@ var pois: PoiDirector = null
 
 var _zone_renderer: ZoneRenderer = null
 var _y_sort_world: Node2D = null
-var _ambient_particles: _AmbientParticles = null
+var _ambient_particles: AmbientParticles = null
 var _effects_layer: Node2D = null
 var _death_fx: DeathFx = null
 var _player: Player = null
 var _camera: Camera2D = null
+var _director: CameraDirector = CameraDirector.new()
+## Dónde estaría la cámara sin el movimiento en curso.
+var _camera_rest: Vector2 = Vector2.ZERO
 var _hud: CanvasLayer = null
 
 var _dynamic_entities: Array[Node] = []
@@ -44,178 +47,14 @@ var _last_reveal_tile: Vector2i = Vector2i(-999, -999)
 var _transition_queued: bool = false
 var _transition: ZoneTransition = null
 var _hazards: ZoneHazards = null
-var _dark: CaveDark = null
+var _light: LightField = null
+var _fx_particles: FxParticles = null
 var _sleep_timer: float = 0.0
 var _spawn_point: Vector2 = Vector2.ZERO
 var _portal_cast: PortalCast = null
 var _portal_node: TownPortal = null
 ## Un cofre se está abriendo porque lo abrió un compañero: no hay que volver a avisar.
 var _chest_echo: bool = false
-
-
-class _AmbientParticles:
-	extends Node2D
-
-	var _particles: Array[Dictionary] = []
-	var _zone_kind: int = GameEnums.ZoneType.HUB
-	var _center_pos: Vector2 = Vector2.ZERO
-	var _bounds_size: Vector2 = Vector2(520.0, 320.0)
-	var _time: float = 0.0
-
-	func _ready() -> void:
-		z_index = 18
-
-	func set_view(center: Vector2, view_size: Vector2) -> void:
-		_center_pos = center
-		if view_size.x > 16.0 and view_size.y > 16.0:
-			_bounds_size = view_size + Vector2(64.0, 64.0)
-
-	func configure(zone_type: int, view_center: Vector2, view_size: Vector2) -> void:
-		_zone_kind = zone_type
-		set_view(view_center, view_size)
-		_particles.clear()
-		var count: int = 38 if zone_type == GameEnums.ZoneType.HUB else (46 if zone_type == GameEnums.ZoneType.OVERWORLD else (52 if zone_type == GameEnums.ZoneType.ASHEN_FOUNDRY or zone_type == GameEnums.ZoneType.CRYSTAL_GLACIER else 42))
-		var palette: Array[Color] = []
-		match zone_type:
-			GameEnums.ZoneType.HUB:
-				palette = [Color("#FFF3A8"), Color("#FFD966"), Color("#FFEAA0")]
-			GameEnums.ZoneType.OVERWORLD:
-				palette = [Color("#42F5E6"), Color("#7CFF9E"), Color("#FFB84D"), Color("#8EE8D8")]
-			GameEnums.ZoneType.ASHEN_FOUNDRY:
-				palette = [Color("#FF6B2E"), Color("#FFB347"), Color("#FF3D1F"), Color("#8A7C78")]
-			GameEnums.ZoneType.CRYSTAL_GLACIER:
-				palette = [Color("#A6F0FF"), Color("#E8FAFF"), Color("#63C5FF"), Color("#C4B5FD")]
-			GameEnums.ZoneType.VOLT_MARSH:
-				palette = [Color("#C8F046"), Color("#8FBF3A"), Color("#5FD0B0"), Color("#F6FFD0")]
-			GameEnums.ZoneType.BONE_CLOCKWORK:
-				palette = [Color("#E8D9B0"), Color("#C9B78C"), Color("#FFB347"), Color("#A8987A")]
-			GameEnums.ZoneType.ASHFROST_PASS:
-				palette = [Color("#CFE6F5"), Color("#8EA8BC"), Color("#FF8844"), Color("#B8C4CE")]
-			GameEnums.ZoneType.DROWNED_RAILS:
-				palette = [Color("#6FC2A8"), Color("#A8D8C8"), Color("#E8B85A"), Color("#4B7C78")]
-			_:
-				palette = [Color("#42F5E6"), Color("#AFFFF8"), Color("#B46BFF"), Color("#E28EFF")]
-
-		var half_w: float = _bounds_size.x * 0.5
-		var half_h: float = _bounds_size.y * 0.5
-		for i: int in range(count):
-			var col: Color = palette[i % palette.size()]
-			var vel: Vector2 = Vector2.ZERO
-			var sz: float = 1.2
-			var base_a: float = 0.55
-			var is_spark: bool = false
-			match zone_type:
-				GameEnums.ZoneType.HUB:
-					vel = Vector2(randf_range(-5.0, 5.0), randf_range(-14.0, -6.0))
-					sz = randf_range(1.0, 2.0)
-					base_a = randf_range(0.32, 0.68)
-				GameEnums.ZoneType.OVERWORLD:
-					vel = Vector2(randf_range(6.0, 15.0), randf_range(-8.0, 5.0))
-					sz = randf_range(1.1, 2.1)
-					base_a = randf_range(0.28, 0.62)
-				GameEnums.ZoneType.ASHEN_FOUNDRY:
-					is_spark = (i % 4) != 3
-					vel = Vector2(randf_range(-10.0, 14.0), randf_range(-42.0, -18.0) if is_spark else randf_range(-14.0, -5.0))
-					sz = randf_range(0.9, 1.5) if is_spark else randf_range(1.3, 2.2)
-					base_a = randf_range(0.45, 0.88) if is_spark else randf_range(0.24, 0.48)
-				GameEnums.ZoneType.CRYSTAL_GLACIER:
-					is_spark = (i % 5) == 0
-					vel = Vector2(randf_range(-12.0, -3.0), randf_range(8.0, 22.0))
-					sz = randf_range(1.0, 1.9) if not is_spark else randf_range(1.1, 1.6)
-					base_a = randf_range(0.36, 0.78)
-				GameEnums.ZoneType.VOLT_MARSH:
-					# Luciérnagas que vagan y alguna chispa
-					is_spark = (i % 7) == 0
-					vel = Vector2(randf_range(-9.0, 9.0), randf_range(-7.0, 5.0))
-					sz = randf_range(1.0, 1.4) if is_spark else randf_range(1.0, 1.9)
-					base_a = randf_range(0.34, 0.76)
-				GameEnums.ZoneType.BONE_CLOCKWORK:
-					# Polvo de hueso que cae y ascuas de latón que suben
-					is_spark = (i % 6) == 2
-					vel = Vector2(randf_range(-5.0, 5.0), randf_range(-26.0, -12.0) if is_spark else randf_range(5.0, 13.0))
-					sz = randf_range(0.8, 1.3) if is_spark else randf_range(0.9, 1.8)
-					base_a = randf_range(0.40, 0.75) if is_spark else randf_range(0.18, 0.42)
-				GameEnums.ZoneType.ASHFROST_PASS:
-					# Copos de ceniza helada que caen en diagonal y alguna brasa viva que sube
-					is_spark = (i % 5) == 2
-					vel = Vector2(randf_range(-16.0, -6.0), randf_range(-28.0, -14.0) if is_spark else randf_range(8.0, 18.0))
-					sz = randf_range(0.9, 1.4) if is_spark else randf_range(1.1, 2.0)
-					base_a = randf_range(0.45, 0.85) if is_spark else randf_range(0.26, 0.58)
-				GameEnums.ZoneType.DROWNED_RAILS:
-					# Niebla húmeda verdosa y destellos de semáforo sobre las vías
-					is_spark = (i % 6) == 3
-					vel = Vector2(randf_range(4.0, 12.0), randf_range(-6.0, 4.0))
-					sz = randf_range(0.9, 1.4) if is_spark else randf_range(1.2, 2.2)
-					base_a = randf_range(0.38, 0.78) if is_spark else randf_range(0.20, 0.44)
-				_:
-					is_spark = (i % 2) == 0
-					vel = Vector2(randf_range(-12.0, 12.0), randf_range(-34.0, -16.0) if is_spark else randf_range(-20.0, -9.0))
-					sz = randf_range(0.9, 1.5) if is_spark else randf_range(1.2, 2.2)
-					base_a = randf_range(0.42, 0.85)
-			_particles.append({
-				"pos": _center_pos + Vector2(randf_range(-half_w, half_w), randf_range(-half_h, half_h)),
-				"vel": vel,
-				"phase": randf_range(0.0, TAU),
-				"speed": randf_range(1.6, 3.8),
-				"size": sz,
-				"color": col,
-				"alpha": base_a,
-				"spark": is_spark,
-			})
-		queue_redraw()
-
-	func _process(delta: float) -> void:
-		if _particles.is_empty():
-			return
-		_time += delta
-		var min_x: float = _center_pos.x - _bounds_size.x * 0.5
-		var max_x: float = _center_pos.x + _bounds_size.x * 0.5
-		var min_y: float = _center_pos.y - _bounds_size.y * 0.5
-		var max_y: float = _center_pos.y + _bounds_size.y * 0.5
-		var span_x: float = maxf(1.0, max_x - min_x)
-		var span_y: float = maxf(1.0, max_y - min_y)
-
-		for i: int in range(_particles.size()):
-			var p: Dictionary = _particles[i]
-			var ppos: Vector2 = p["pos"] as Vector2
-			var pvel: Vector2 = p["vel"] as Vector2
-			var ph: float = float(p["phase"])
-			var sway_amp: float = 9.0 if _zone_kind == GameEnums.ZoneType.CRYSTAL_GLACIER else (8.0 if _zone_kind == GameEnums.ZoneType.OVERWORLD else 4.5)
-			var sway_x: float = sin(_time * 1.4 + ph) * sway_amp
-			ppos += Vector2(pvel.x + sway_x, pvel.y) * delta
-
-			if ppos.x < min_x:
-				ppos.x += span_x
-			elif ppos.x > max_x:
-				ppos.x -= span_x
-			if ppos.y < min_y:
-				ppos.y += span_y
-			elif ppos.y > max_y:
-				ppos.y -= span_y
-			p["pos"] = ppos
-			_particles[i] = p
-		queue_redraw()
-
-	func _draw() -> void:
-		for p: Dictionary in _particles:
-			var ppos: Vector2 = p["pos"] as Vector2
-			var col: Color = p["color"] as Color
-			var sz: float = float(p["size"])
-			var ph: float = float(p["phase"])
-			var sp: float = float(p["speed"])
-			var base_a: float = float(p["alpha"])
-			var is_spark: bool = bool(p["spark"])
-			var twinkle: float = 0.55 + 0.45 * sin(_time * sp + ph)
-			if is_spark:
-				twinkle = 0.28 if sin(_time * 14.0 + ph) < 0.0 else 1.0
-			var a: float = base_a * twinkle
-			if a <= 0.03:
-				continue
-			draw_circle(ppos, sz * 2.1, Color(col.r, col.g, col.b, a * 0.24))
-			if is_spark:
-				draw_rect(Rect2(ppos - Vector2(sz * 0.5, sz * 1.2), Vector2(sz, sz * 2.4)), Color(col.r, col.g, col.b, a))
-			else:
-				draw_circle(ppos, sz, Color(col.r, col.g, col.b, a))
 
 
 class _BlastVisual:
@@ -240,18 +79,14 @@ class _BlastVisual:
 		var cur_r: float = radius * lerpf(0.18, 1.0, ease_t)
 		var fade: float = 1.0 - t
 
-		draw_circle(Vector2.ZERO, cur_r, Color(color.r, color.g, color.b, 0.24 * fade))
-		draw_arc(Vector2.ZERO, cur_r, 0.0, TAU, 28, Color(color.r, color.g, color.b, 0.90 * fade), 2.2 * (0.5 + 0.5 * fade))
+		# En pixel art: disco tramado, borde de bloques y, si es arcana, radios
+		ArcaneInk.disc(self, Vector2.ZERO, cur_r, Color(color, 0.34 * fade))
+		CombatFx._ring(self, Vector2.ZERO, cur_r, 2.0, Color(color, 0.90 * fade))
 		if is_arcane:
-			var inner_r: float = cur_r * 0.66
-			draw_arc(Vector2.ZERO, inner_r, 0.0, TAU, 24, Color(0.92, 0.98, 1.0, 0.78 * fade), 1.4)
+			CombatFx._ring(self, Vector2.ZERO, cur_r * 0.66, 1.0, Color(0.92, 0.98, 1.0, 0.78 * fade))
 			for i: int in range(8):
-				var ang: float = (TAU / 8.0) * float(i) + t * 0.6
-				var p0: Vector2 = Vector2(cos(ang), sin(ang)) * (inner_r * 0.45)
-				var p1: Vector2 = Vector2(cos(ang), sin(ang)) * (cur_r * 1.05)
-				draw_line(p0, p1, Color(0.88, 0.96, 1.0, 0.65 * fade), 1.2)
-		else:
-			draw_circle(Vector2.ZERO, cur_r * 0.45, Color(1.0, 1.0, 1.0, 0.20 * fade))
+				var d := Vector2.from_angle(TAU / 8.0 * float(i) + t * 0.6)
+				CombatFx._line(self, d * cur_r * 0.40, d * cur_r, 1.0, Color(0.88, 0.96, 1.0, 0.60 * fade))
 
 
 func _ready() -> void:
@@ -271,13 +106,17 @@ func _ready() -> void:
 	_y_sort_world.y_sort_enabled = true
 	add_child(_y_sort_world)
 
-	_ambient_particles = _AmbientParticles.new()
+	_ambient_particles = AmbientParticles.new()
 	_ambient_particles.name = "AmbientParticles"
 	add_child(_ambient_particles)
 
-	_dark = CaveDark.new()
-	_dark.name = "CaveDark"
-	add_child(_dark)
+	_light = LightField.new()
+	_light.name = "LightField"
+	add_child(_light)
+
+	_fx_particles = FxParticles.new()
+	_fx_particles.name = "FxParticles"
+	add_child(_fx_particles)
 
 	_effects_layer = Node2D.new()
 	_effects_layer.name = "EffectsLayer"
@@ -298,6 +137,8 @@ func _ready() -> void:
 	_camera.enabled = true
 	_camera.position_smoothing_enabled = false
 	add_child(_camera)
+	_director.on_step = _on_camera_step
+	EventBus.player_died.connect(_director.cancel)
 
 	pois = PoiDirector.new(self)
 	pois.name = "PoiDirector"
@@ -408,14 +249,14 @@ func _update_enemy_sleep() -> void:
 			enemy.visible = not far
 
 
-func _compute_camera_target() -> Vector2:
+func _compute_camera_target(zoom: float = 1.0) -> Vector2:
 	if _player == null or not is_instance_valid(_player):
 		return Vector2.ZERO
 	var target: Vector2 = _player.global_position + Vector2(0.0, -6.0)
 	if current_zone != null:
 		var map_w: float = float(current_zone.width * ZoneData.TILE_SIZE)
 		var map_h: float = float(current_zone.height * ZoneData.TILE_SIZE)
-		var vp_size: Vector2 = get_viewport_rect().size
+		var vp_size: Vector2 = get_viewport_rect().size / zoom
 		if map_w <= vp_size.x:
 			target.x = map_w * 0.5
 		else:
@@ -431,9 +272,11 @@ func _update_camera(delta: float) -> void:
 	if _camera == null or _player == null or not is_instance_valid(_player):
 		return
 
-	var target: Vector2 = _compute_camera_target()
 	var weight: float = clampf(delta * 9.0, 0.0, 1.0)
-	_camera.global_position = _camera.global_position.lerp(target, weight)
+	if _director.is_active():
+		_direct_camera(delta, weight)
+	else:
+		_camera.global_position = _camera.global_position.lerp(_compute_camera_target(), weight)
 
 	if _shake_strength > 0.06 or _shake_kick.length_squared() > 0.02:
 		_shake_phase += delta * 58.0
@@ -455,6 +298,62 @@ func _update_camera(delta: float) -> void:
 		_shake_kick = Vector2.ZERO
 		_shake_dir = Vector2.ZERO
 		_camera.offset = Vector2.ZERO
+
+
+## Movimiento breve de la cámara local: ver los pasos en CameraDirector. Sustituye al que hubiera.
+func play_camera(steps: Array[Dictionary]) -> void:
+	if _camera == null or _player == null or _player.is_down() or steps.is_empty():
+		return
+	if not _director.is_active():
+		_camera_rest = _camera.global_position
+	_director.play(steps, _player.passives.fight_timer > 0.0)
+
+
+func stop_camera() -> void:
+	_director.cancel()
+
+
+func _on_camera_step(step: Dictionary) -> void:
+	if step.has("shake"):
+		add_shake(float(step["shake"]))
+	if step.has("slow"): # en una sala no hace nada: DeathFx lo impide
+		_death_fx.request_hit_stop(int(step["slow"][0]), float(step["slow"][1]), true)
+
+
+func _direct_camera(delta: float, weight: float) -> void:
+	if is_ui_blocking_attack():
+		_director.cancel()
+	var half: Vector2 = get_viewport_rect().size * 0.5
+	var texel: float = maxf(1.0, get_window().get_final_transform().get_scale().x)
+	_camera_rest = _camera_rest.lerp(_compute_camera_target(_director.zoom), weight)
+	# En cámara lenta el plano sigue a su ritmo.
+	_director.tick(delta / clampf(Engine.time_scale, 0.03, 1.0), _camera_rest, half, texel, _player.passives.fight_timer > 0.0)
+	var zoom: float = _director.zoom
+	var room: Vector2 = half / zoom
+	var at: Vector2 = _camera_rest + _director.shift
+	at = at.clamp(_player.global_position - room * 0.8, _player.global_position + room * 0.8)
+	if current_zone != null:
+		var map: Vector2 = Vector2(current_zone.width, current_zone.height) * ZoneData.TILE_SIZE
+		at.x = map.x * 0.5 if map.x <= room.x * 2.0 else clampf(at.x, room.x, map.x - room.x)
+		at.y = map.y * 0.5 if map.y <= room.y * 2.0 else clampf(at.y, room.y, map.y - room.y)
+	_camera.zoom = Vector2(zoom, zoom)
+	if _director.is_active():
+		at = (at * zoom * texel).round() / (zoom * texel) # a píxel físico: nada tiembla
+	_camera.global_position = at
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_drop_camera()
+
+
+## Vista normal al instante.
+func _drop_camera() -> void:
+	if not _director.is_active():
+		return
+	_director.reset()
+	_camera.zoom = Vector2.ONE
+	_camera.global_position = _compute_camera_target()
 
 
 func _on_zone_transition_requested(target_zone_id: String, spawn_tag: String) -> void:
@@ -529,6 +428,7 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 	if spawn_tag == Expedition.PORTAL_TAG and current_zone.id != "hub":
 		expedition.portal = {} # la vuelta lo gasta
 	if _camera != null:
+		_drop_camera()
 		_camera.global_position = _compute_camera_target()
 		_camera.offset = Vector2.ZERO
 	if _ambient_particles != null:
@@ -554,7 +454,8 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 	_spawn_boss_if_needed(current_zone, memory.level)
 	_restore_loot(memory)
 	_hazards.build(current_zone, memory.level)
-	_dark.build(current_zone)
+	_light.build(current_zone, _zone_renderer.light_sources())
+	_fx_particles.build(_zone_renderer.light_sources(), current_zone.underground)
 	_update_enemy_sleep()
 
 	_last_reveal_tile = current_zone.world_to_tile(spawn_world)

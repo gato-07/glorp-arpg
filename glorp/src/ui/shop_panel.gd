@@ -388,8 +388,7 @@ func _refresh_buy_detail(offers: Array[MerchantStock.Offer]) -> void:
 		b_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_detail_lines.add_child(b_lbl)
 
-	ShopViews.append_item_lines(_detail_lines, item, false)
-	ShopViews.append_comparison(_detail_lines, item)
+	ShopViews.append_item_card(_detail_lines, item)
 
 	_action_btn.disabled = offer.sold
 	_action_btn.text = "Vendido" if offer.sold else "Comprar  ◆ %d" % offer.price
@@ -566,8 +565,7 @@ func _refresh_sell_detail() -> void:
 		var belt_note := ShopViews.make_label("Cinturón [%d]: protegido de venta múltiple." % (_sell_slot + 1), 8, UiTheme.TESLA_CYAN)
 		_detail_lines.add_child(belt_note)
 
-	ShopViews.append_item_lines(_detail_lines, item, true)
-	ShopViews.append_comparison(_detail_lines, item)
+	ShopViews.append_item_card(_detail_lines, item)
 
 	if unit <= 0:
 		_action_btn.disabled = false
@@ -652,8 +650,7 @@ func _refresh_buyback_detail(bb_list: Array[MerchantStock.BuybackEntry]) -> void
 		_warning_label.text = block_msg
 		_warning_label.add_theme_color_override("font_color", ShopViews.COL_LEVEL_RED)
 		_warning_label.visible = true
-	ShopViews.append_item_lines(_detail_lines, item, true)
-	ShopViews.append_comparison(_detail_lines, item)
+	ShopViews.append_item_card(_detail_lines, item)
 	_action_btn.disabled = false
 	_action_btn.text = "Recomprar  ◆ %d" % entry.price
 
@@ -815,8 +812,7 @@ func _refresh_bizarre_detail(offers: Array[BizarreMarket.Offer]) -> void:
 
 	if offer.item != null:
 		_detail_lines.add_child(UiTheme.make_divider(Color(0.70, 0.42, 1.0, 0.32)))
-		ShopViews.append_item_lines(_detail_lines, offer.item, offer.item.is_stackable())
-		ShopViews.append_comparison(_detail_lines, offer.item)
+		ShopViews.append_item_card(_detail_lines, offer.item)
 	elif offer.kind == BizarreMarket.Kind.MYSTERY_BOX:
 		var base: ItemData = ItemDatabase.get_item_data(offer.box_base_id)
 		if base != null:
@@ -837,7 +833,7 @@ func _refresh_bizarre_detail(offers: Array[BizarreMarket.Offer]) -> void:
 			var h := ShopViews.make_label("Afijos actuales de %s:" % chosen.display_name, 8, GameEnums.rarity_color(chosen.rarity))
 			h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_detail_lines.add_child(h)
-			ShopViews.append_item_lines(_detail_lines, chosen, false)
+			ShopViews.append_item_lines(_detail_lines, chosen)
 
 	_action_btn.disabled = offer.sold or (needs_rare and rare_slots.is_empty())
 	if offer.sold:

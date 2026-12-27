@@ -10,6 +10,11 @@ const OLD_WAITS: Dictionary = {
 	"ninja_clones": 9.0, "ninja_shuriken": 1.35, "ninja_smoke": 14.0, "ninja_rush": 5.0, "ninja_swap": 7.0, "ninja_thousand": 16.0,
 	"orc_whirlwind": 3.8, "orc_warcry": 9.5, "orc_leap": 7.0, "orc_totem": 16.0, "orc_fissure": 6.0, "orc_undying": 24.0,
 }
+## Las que nacieron ya con los números de ahora: no tienen espera antigua.
+const BORN_TUNED: Array[String] = [
+	"cleric_bell", "cleric_choir", "mage_prism", "mage_twin", "warlock_maw",
+	"eng_express", "eng_battery", "ninja_onecut", "ninja_step", "orc_boulder",
+]
 ## Utilidad y defensa: la espera sube alrededor de x1,25 y el daño no es lo suyo.
 const UTILITY: Array[String] = [
 	"cleric_aegis", "cleric_sanctuary", "cleric_guard", "mage_blink", "warlock_avatar", "eng_hook",
@@ -33,6 +38,9 @@ func _sections() -> void:
 	await _test_cancel()
 	await _test_buffer_and_hold()
 	await _test_push()
+	await _test_two_hands_dps()
+	await _test_hand_buttons()
+	await _test_hand_cuts()
 	await _test_ammo()
 	await _test_bullet_hits()
 	await _test_ghost_bullets()
@@ -140,10 +148,13 @@ func _test_catalog() -> void:
 
 func _test_skill_table() -> void:
 	var actives: Array = _db.get_active_nodes()
-	_ok(actives.size() == 36 and SkillTuning.ACTIVES.size() == 36 and OLD_WAITS.size() == 36, "las 36 activas están en la tabla")
+	_ok(actives.size() == 46 and SkillTuning.ACTIVES.size() == 46 and OLD_WAITS.size() + BORN_TUNED.size() == 46, "las 46 activas están en la tabla")
 	for n: Variant in actives:
 		var row: Array = SkillTuning.ACTIVES.get(n.id, [0.0, 0.0, 0.0])
 		_ok(is_equal_approx(n.cooldown, row[0]) and is_equal_approx(n.mana_cost, row[1]) and is_equal_approx(n.damage_multiplier, float(row[2]) * float(SkillTuning.BALANCE.get(n.id, 1.0))), "%s usa los números de la tabla" % n.id)
+		if BORN_TUNED.has(n.id):
+			_ok(float(row[0]) >= 20.0, "%s: espera larga" % n.id)
+			continue
 		var slower: float = float(row[0]) / float(OLD_WAITS[n.id])
 		if UTILITY.has(n.id):
 			_ok(slower >= 1.2 and slower <= 1.35, "%s: la espera sube x%.2f" % [n.id, slower])
@@ -287,6 +298,188 @@ func _test_push() -> void:
 	await _secs(0.5)
 	step = x - _player.global_position.x
 	_ok(step > 4.0 and step < 24.0, "el cañón echa atrás (%.1f px)" % step)
+
+
+# --- Dos armas -------------------------------------------------------------------
+
+## Mantiene los botones `secs` segundos sin esperar al reloj. Devuelve las manos, en orden de golpe.
+func _hold(left: bool, right: bool, secs: float) -> Array[int]:
+	var hands: Array[int] = []
+	_player._lmb_held = left
+	_player._rmb_held = right
+	for i: int in range(int(secs * 60.0)):
+		_player._tick_cooldowns(STEP)
+		var ready: bool = _player._windup < 0.0
+		_player._tick_attack(STEP)
+		_player._tick_held()
+		if (ready or _player._windup >= _player._swing_duration * HeroMotion.STRIKE_AT - 0.0001) and _player._windup >= 0.0:
+			hands.append(_player._attack_slot)
+	_player._release_attack()
+	_player.cancel_attack()
+	_player._off_wait = 0.0
+	_player._cooldowns[0] = 0.0
+	_clear_shots()
+	return hands
+
+
+func _avg(s: ComputedStats) -> float:
+	return (s.min_damage + s.max_damage) * 0.5
+
+
+func _dps_of(hands: Array[int], secs: float) -> float:
+	var sum: float = 0.0
+	for h: int in hands:
+		sum += _avg(_gs.hand_stats(h))
+	return sum / secs
+
+
+func _test_two_hands_dps() -> void:
+	const SECS: float = 40.0
+	for row: Array in [
+		["dos rápidas", "claws_1h", "claws_1h"], ["dos lentas", "cleaver_1h", "solar_mace_1h"], ["mixta", "cleaver_1h", "claws_1h"],
+		["mixta al revés", "claws_1h", "cleaver_1h"], ["dos pistolas", "coil_revolver_1h", "flint_pistol_1h"], ["espada y bumerán", "iron_blade_1h", "saw_boomerang_1h"],
+	]:
+		await _reset()
+		# Cada una sola, como referencia
+		_arm(row[1])
+		var solo_1: float = _avg(_gs.computed_stats) / _player.attack_interval()
+		_arm(row[2])
+		var solo_2: float = _avg(_gs.computed_stats) / _player.attack_interval()
+		_arm(row[1], row[2])
+		var sheet: float = _avg(_gs.computed_stats) / _player._interval(_gs.computed_stats)
+		var first: float = _dps_of(_hold(true, false, SECS), SECS)
+		var second: float = _dps_of(_hold(false, true, SECS), SECS)
+		var hands: Array[int] = _hold(true, true, SECS)
+		var both: float = _dps_of(hands, SECS)
+		print("  dos armas · %s: ficha %.1f · juntas %.1f · izq. %.1f (sola %.1f) · der. %.1f (sola %.1f)" % [row[0], sheet, both, first, solo_1, second, solo_2])
+		_ok(absf(both / sheet - 1.0) <= 0.05, "%s: las dos a la vez rinden lo de la ficha (%.1f y %.1f)" % [row[0], both, sheet])
+		# Los atributos de la segunda arma también ayudan: la mano suelta rinde lo suyo, nunca menos
+		var hand_1: float = _avg(_gs.hand_stats(MAIN)) / _player.attack_interval(MAIN)
+		var hand_2: float = _avg(_gs.hand_stats(OFF)) / _player.attack_interval(OFF)
+		_ok(first >= solo_1 * 0.98 and absf(first / hand_1 - 1.0) <= 0.05, "%s: solo el clic izquierdo no rinde menos que llevar solo esa arma (%.1f y %.1f)" % [row[0], first, solo_1])
+		_ok(second >= solo_2 * 0.98 and absf(second / hand_2 - 1.0) <= 0.05, "%s: solo el clic derecho, igual (%.1f y %.1f)" % [row[0], second, solo_2])
+		var swapped: int = 0
+		for i: int in range(1, hands.size()):
+			swapped += int(hands[i] != hands[i - 1])
+		_ok(swapped == hands.size() - 1, "%s: manteniendo los dos se alternan (%d de %d)" % [row[0], swapped, hands.size() - 1])
+	for row: Array in [["arma y escudo", "iron_blade_1h", "tower_shield"], ["dos manos", "greatsword_2h", ""], ["puños", "", ""]]:
+		await _reset()
+		_arm(row[1], row[2])
+		var sheet: float = _avg(_gs.computed_stats) / _player.attack_interval()
+		var got: float = _dps_of(_hold(true, false, SECS), SECS)
+		print("  dos armas · %s: ficha %.1f · medido %.1f" % [row[0], sheet, got])
+		_ok(absf(got / sheet - 1.0) <= 0.05, "%s: rinde lo de la ficha (%.1f y %.1f)" % [row[0], got, sheet])
+		_ok(_hold(false, true, 3.0).is_empty(), "%s: el clic derecho no ataca" % row[0])
+
+
+func _click(button: int, down: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = down
+	_player._unhandled_input(ev)
+
+
+func _act(action: String) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	_player._unhandled_input(ev)
+
+
+func _test_hand_buttons() -> void:
+	# Cada botón, su arma: tipo de daño, proyectil y gesto propios
+	await _reset({"mage_bolt": 1})
+	_gs.skill_tree.equipped_active_slots[0] = "mage_bolt"
+	_arm("iron_blade_1h", "coil_revolver_1h")
+	_clear_shots()
+	var e: Node2D = _dummy(Vector2(24.0, 0.0))
+	await _steps(2)
+	_click(MOUSE_BUTTON_LEFT, true)
+	_click(MOUSE_BUTTON_LEFT, false)
+	_ok(_player._attack_slot == MAIN and not _player._attack_anim.ends_with("_off"), "clic izquierdo: golpea la mano del arma 1 (%s)" % _player._attack_anim)
+	await _secs(0.3)
+	_ok(_lost(e) > 0.0 and _shots().is_empty(), "el arma 1 corta y no dispara")
+	await _secs(1.0)
+	e.queue_free()
+	_click(MOUSE_BUTTON_RIGHT, true)
+	_click(MOUSE_BUTTON_RIGHT, false)
+	_ok(_player._attack_slot == OFF and _player._attack_anim == "pistol_off", "clic derecho: golpea la mano del arma 2 (%s)" % _player._attack_anim)
+	_ok(_player._cooldowns[2] == 0.0, "con arma 2 el clic derecho no lanza la habilidad")
+	var shots: Array[Projectile] = []
+	for i: int in range(30):
+		await _steps(1)
+		if shots.is_empty():
+			shots = _shots()
+	_ok(shots.size() == 1, "el arma 2 dispara la suya")
+	if not shots.is_empty() and is_instance_valid(shots[0]):
+		_ok(shots[0]._damage_type == GameEnums.DamageType.BIZARRE_TECH, "con su tipo de daño")
+	_act("skill_slot_1")
+	_ok(_player._cooldowns[2] > 0.0, "X lanza la habilidad 1 también con dos armas")
+	# Sin arma 2 el botón derecho lanza la habilidad 1; los escudos no cuentan como arma
+	for off_id: String in ["", "tower_shield", "void_focus"]:
+		await _reset({"mage_bolt": 1})
+		_gs.skill_tree.equipped_active_slots[0] = "mage_bolt"
+		_arm("iron_blade_1h", off_id)
+		_click(MOUSE_BUTTON_RIGHT, true)
+		_click(MOUSE_BUTTON_RIGHT, false)
+		_ok(_player._cooldowns[2] > 0.0 and _player._windup < 0.0, "mano 2 «%s»: el clic derecho lanza la habilidad 1" % off_id)
+	# Un arma sola en la mano 2 sirve con los dos botones
+	for button: int in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		await _reset()
+		_arm("", "claws_1h")
+		e = _dummy(Vector2(24.0, 0.0))
+		await _steps(2)
+		_click(button, true)
+		_click(button, false)
+		await _secs(0.4)
+		_ok(_lost(e) > 0.0 and _player._attack_slot == OFF, "arma sola en la mano 2: ataca con el botón %d" % button)
+	# Las habilidades siguen con el daño de la ficha, ataque la mano que ataque
+	await _reset()
+	_arm("iron_blade_1h", "claws_1h")
+	var sheet: ComputedStats = _gs.computed_stats
+	var skill_damage: float = sheet.physical_damage * _player.get_phys_damage_mult()
+	_player._try_attack(OFF)
+	_ok(_gs.computed_stats == sheet and is_equal_approx(_gs.computed_stats.physical_damage * _player.get_phys_damage_mult(), skill_damage), "atacar con el arma 2 no cambia el daño de las habilidades")
+	_ok(is_equal_approx(StatCalculator.compute(1, null, null, _gs.equipment.get_total_stat_bonuses(), _gs.equipment.get_weapon_summary()).max_damage, sheet.max_damage), "la ficha sigue contando las dos armas")
+
+
+func _test_hand_cuts() -> void:
+	var cuts: Dictionary = {
+		"Impulso": func() -> void: _player._try_cast_dash(),
+		"sentarse": func() -> void: _player.sit_down(_base, false),
+		"quitarse el arma 2": func() -> void: _arm("iron_blade_1h"),
+		"cambiar el arma 2": func() -> void: _arm("iron_blade_1h", "cleaver_1h"),
+	}
+	for title: String in cuts:
+		await _reset()
+		_arm("iron_blade_1h", "claws_1h")
+		var e: Node2D = _dummy(Vector2(24.0, 0.0))
+		await _steps(2)
+		_ok(_player._try_attack(OFF), "%s: empieza el arma 2" % title)
+		_ok(not _player._try_attack(MAIN), "%s: los gestos no se solapan" % title)
+		await _steps(1)
+		(cuts[title] as Callable).call()
+		await _secs(0.5)
+		_ok(_lost(e) == 0.0, "%s a medio gesto: el arma 2 no golpea" % title)
+		if _player._seated:
+			_player.stand_up()
+	# Cortar devuelve la espera de las dos manos
+	await _reset()
+	_arm("iron_blade_1h", "claws_1h")
+	_player._try_attack(OFF)
+	_player.cancel_attack()
+	_ok(_player._off_wait == 0.0 and _player._cooldowns[0] == 0.0, "cortar el gesto devuelve la espera de las dos manos")
+	# Perder el foco o abrir un panel suelta los dos botones
+	_click(MOUSE_BUTTON_LEFT, true)
+	_click(MOUSE_BUTTON_RIGHT, true)
+	_player.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_ok(not _player._lmb_held and not _player._rmb_held and _player._buffer_left == 0.0, "perder el foco suelta los dos botones")
+	_click(MOUSE_BUTTON_RIGHT, true)
+	_player._release_attack()
+	_player._respawning = true
+	_click(MOUSE_BUTTON_RIGHT, true)
+	_ok(not _player._rmb_held, "muerto no se puede mantener el arma 2")
+	_player._respawning = false
 
 
 # --- Munición --------------------------------------------------------------------

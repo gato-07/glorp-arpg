@@ -452,12 +452,12 @@ const ROWS: Dictionary = {
 
 
 static func has_icon(icon_id: String) -> bool:
-	return ROWS.has(icon_id) or SkillIconMastery.ROWS.has(icon_id)
+	return ROWS.has(icon_id) or SkillIconMastery.ROWS.has(icon_id) or SkillIconUltimate.ROWS.has(icon_id)
 
 
 static func build_icon(icon_id: String) -> Image:
 	var img: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	var rows: Array = (ROWS[icon_id] if ROWS.has(icon_id) else SkillIconMastery.ROWS[icon_id]) as Array
+	var rows: Array = ROWS.get(icon_id, SkillIconMastery.ROWS.get(icon_id, SkillIconUltimate.ROWS.get(icon_id, []))) as Array
 	for y: int in range(mini(16, rows.size())):
 		var row: String = rows[y] as String
 		for x: int in range(mini(16, row.length())):

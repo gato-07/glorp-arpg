@@ -25,6 +25,24 @@ const LIFE: Dictionary = {
 	"debt_sign": 0.40, "debt_pay": 0.76, "debt_fly": 0.32, "avatar_in": 0.78, "avatar_out": 0.50, "rip": 0.34, "hunt": 0.40,
 }
 
+## Luz y partículas de cada efecto: [colores, radio, parte del radio propio, fuerza, tipo, cuántas].
+const SHINE: Dictionary = {
+	"aegis": [HOLY, 40.0, 1.2, 0.7, "mote", 6], "holy_nova": [HOLY, 40.0, 1.6, 0.9, "mote", 9],
+	"ward_pop": [HOLY, 34.0, 0.0, 0.5, "", 0], "hammer_hit": [HOLY, 34.0, 1.4, 0.9, "spark", 8],
+	"judgment_land": [HOLY, 60.0, 2.0, 1.0, "ember", 12], "guard_block": [HOLY, 40.0, 1.2, 0.8, "shard", 6],
+	"glass_burst": [HOLY, 30.0, 1.3, 0.7, "shard", 7], "light_drop": [HOLY, 34.0, 0.0, 0.5, "mote", 3],
+	"martyr": [HOLY, 50.0, 1.7, 0.9, "mote", 10], "bolt_hit": [ASTRAL, 60.0, 0.0, 0.8, "spark", 6],
+	"nova": [ASTRAL, 40.0, 1.6, 0.9, "mote", 10], "nova_back": [ASTRAL, 60.0, 0.0, 0.6, "mote", 4],
+	"blink_out": [ASTRAL, 60.0, 0.0, 0.7, "mote", 6], "blink_in": [ASTRAL, 66.0, 0.0, 0.8, "mote", 6],
+	"shatter": [FROST, 34.0, 1.5, 0.8, "shard", 9], "meteor_land": [EMBER, 60.0, 2.2, 1.0, "ember", 16],
+	"implode": [ASTRAL, 50.0, 1.7, 0.9, "mote", 10], "lance_hit": [VOID, 54.0, 0.0, 0.7, "spark", 5],
+	"entropy": [VOID, 34.0, 1.6, 0.8, "mote", 9], "wisp": [BLOOD, 32.0, 0.0, 0.4, "", 0],
+	"brand": [VOID, 44.0, 0.0, 0.6, "mote", 4], "reap": [BLOOD, 60.0, 0.0, 0.8, "spark", 7],
+	"rift": [VOID, 34.0, 1.8, 0.8, "mote", 7], "debt_pay": [BLOOD, 40.0, 1.6, 0.8, "ember", 9],
+	"avatar_in": [BLOOD, 50.0, 1.6, 0.8, "mote", 9], "avatar_out": [VOID, 60.0, 0.0, 0.6, "smoke", 5],
+	"rip": [BLOOD, 40.0, 0.0, 0.5, "spark", 4],
+}
+
 var kind: String = "charge"
 var life: float = 0.4
 var radius: float = 40.0
@@ -80,6 +98,7 @@ static func shake(near: Node, strength: float) -> void:
 
 func _ready() -> void:
 	add_to_group("arcane_vfx")
+	_shine()
 	EventBus.zone_changed.connect(_on_zone_changed)
 	EventBus.player_died.connect(queue_free)
 	if has_method("_u_" + kind):
@@ -87,6 +106,22 @@ func _ready() -> void:
 		_under.z_as_relative = false
 		_under.z_index = -1
 		add_child(_under)
+
+
+func _shine() -> void:
+	if kind == "charge" or kind == "muzzle":
+		LightField.flash(self, global_position, 62.0, Color(colors[1] as Color, 0.6), life)
+		return
+	if not SHINE.has(kind):
+		return
+	var s: Array = SHINE[kind]
+	var tones: Array = s[0]
+	LightField.flash(self, global_position, float(s[1]) + radius * float(s[2]), Color(tones[1] as Color, float(s[3])), minf(0.7, life * 0.8))
+	if int(s[5]) > 0:
+		FxParticles.burst(str(s[4]), global_position, int(s[5]), tones, maxf(70.0, radius * 1.7))
+	if kind == "meteor_land":
+		FxParticles.burst("smoke", global_position, 6, FxParticles.SMOKE, radius * 1.4)
+		FxParticles.burst("spark", global_position, 10, EMBER, radius * 3.0)
 
 
 func _on_zone_changed(_zone_id: String, _zone_name: String) -> void:
@@ -498,7 +533,7 @@ func _u_meteor_land(ci: CanvasItem, t: float) -> void:
 
 func _d_meteor_land(ci: CanvasItem, t: float) -> void:
 	if t < 0.13:
-		ArcaneInk.disc(ci, Vector2(0.0, -4.0), radius * 0.82, Color.WHITE if t < 0.06 else EMBER[0] as Color, true)
+		ArcaneInk.disc(ci, Vector2(0.0, -4.0), radius * (0.62 if t < 0.06 else 0.45), Color.WHITE if t < 0.06 else EMBER[0] as Color, t < 0.06)
 	# Cascotes en parábola y columna de humo + brasas que suben
 	for i: int in range(10):
 		var a: float = TAU * (float(i) + ArcaneInk.rnd(i, salt)) / 10.0

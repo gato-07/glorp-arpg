@@ -34,9 +34,9 @@ glorp-arpg/
         └── run_tests.gd       # Suite unitaria e integración headless
 ```
 
-## Los 6 Árboles de Habilidades (11 nodos cada uno, 66 en total, extensible)
+## Los 6 Árboles de Habilidades (76 nodos en total, extensible)
 
-Los 4 nodos base están en `skill_tree_database.gd`; la expansión (4 más por árbol), en `skill_tree_expansion.gd`; la maestría (2 activas y 1 pasiva más), en `skill_tree_mastery.gd`. Se equipan hasta **6 activas** (`SkillTreeState.ACTIVE_SLOT_COUNT`: clic derecho, Q, R, F, G, V). El jugador los desbloquea y mejora en cualquier lugar con `T`.
+Los 4 nodos base están en `skill_tree_database.gd`; la expansión (4 más por árbol), en `skill_tree_expansion.gd`; la maestría (2 activas y 1 pasiva más), en `skill_tree_mastery.gd`; la segunda culminante de cada árbol (nivel 4, 10 puntos) y cuatro bufos activos (4 puntos), en `skill_tree_ultimate.gd`. Se equipan hasta **6 activas** (`SkillTreeState.ACTIVE_SLOT_COUNT`: X, Q, R, F, G, V). El jugador los desbloquea y mejora en cualquier lugar con `T`.
 
 | Árbol | Base | Expansión | Maestría |
 | --- | --- | --- | --- |
@@ -47,7 +47,12 @@ Los 4 nodos base están en `skill_tree_database.gd`; la expansión (4 más por �
 | Ninja | Clones de Sombra, Paso Fantasma, Abanico de Shurikens, Emboscada Letal | Bomba de Hollín, Senda de Cuchillas, Filo de Cicuta, Reflejo de Humo | Permuta Sombría, Danza de las Mil Sombras, Primer Filo |
 | Orco | Torbellino de Sangre, Piel de Hierro, Grito de Guerra, Furia Berserker | Salto Demoledor, Tótem de Guerra, Hacha Carnicera, Festín de Cráneos | Grieta Sísmica, Negarse a Morir, Rencor |
 
-La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `src/render/skill_icon_art.gd`.
+Segunda culminante y bufo: Clérigo, Campana del Alba y Coro del Alba; Mago, Rayo Prismático y Doble Astral; Brujo, Fauces del Abismo; Ingeniero, Expreso de Chatarra y Batería de Campo (potencia torretas, drones, minas y vallas); Ninja, Corte Único y Paso sin Fin; Orco, Montaña a Cuestas. Nombres **provisionales**.
+
+La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo en el mundo son una entidad con su copia para la sala en `SkillGhosts`. Iconos en `src/render/skill_icon_*.gd`.
+
+- **Cámara:** `WorldRoot.play_camera(pasos)` la mueve con `CameraDirector`: acercamiento en píxeles enteros, desplazamiento, temblor y cámara lenta. Se cancela al morir, cambiar de zona, salir del combate o abrir un panel. Solo afecta a quien lanza, y en sala nunca toca `Engine.time_scale`.
+- **Panel:** en `SkillTreePanel` las zonas son fijas y el texto se ajusta dentro; `cell_pos` y `route` dibujan cualquier celda (tier 0 a 4, columna 0 a 2).
 
 ## Lobby, comercio y maestra
 
@@ -93,6 +98,8 @@ La lógica de las nuevas habilidades vive en `src/entities/skills/`. Iconos en `
 
 `Corte (SWING)`, `Estocada (THRUST)`, `Proyectil (PROJECTILE)`, `Escopeta (BURST_SHOT)`, `Rayo (BEAM)`, `Búmeran (BOOMERANG)` e `Impacto Sísmico (NOVA_SLAM)`. Los drops y afijos se ponderan según los puntos invertidos en cada árbol de habilidad.
 
+- **Dos armas:** cada mano ataca con su botón (`Equipment.attack_slot`) y su ficha (`GameState.hand_stats`). `computed_stats` sigue siendo la suma de ambas y es lo que usan las habilidades. `StatCalculator.dual_gap` reparte el ritmo para que alternarlas rinda lo de la ficha. Sin arma 2, el clic derecho lanza la habilidad de la X.
+- **Animación:** `WeaponFamily` deduce el tipo de ataque de los datos del arma; de él salen el gesto (`HeroMotion`, `_off` para la otra mano), el recorrido (`WeaponMotion`), la estela (`WeaponFx`) y el sonido. La red envía la posición del gesto en `HeroMotion.names()`: cambiar esa lista obliga a subir `PROTOCOL`.
 - **Ritmo:** `1 / stats.attack_speed` segundos entre golpes, con tope de 2,3 por segundo. La reducción de espera solo afecta a las habilidades. El daño sale en `HeroMotion.STRIKE_AT` del gesto (`Player._strike`), no al pulsar.
 - **Peso:** `StatCalculator.ATTACK_WEIGHT` lleva al golpe de arma lo que suman atributos y bonos; `physical_damage` es la base de las habilidades y no lo lleva.
 - **Armas de fuego:** `ItemData.firearm` elige una fila de `ProjectileTuning.FIREARMS` (pistola, rifle, escopeta o cañón); fogonazo, casquillo y balas en `src/world/firearm_fx.gd`.
@@ -139,12 +146,18 @@ Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el t
 
 - **Legendarios:** `LegendaryOdds` (probabilidad por fuente y zona, más mala suerte acumulada, que se guarda). `min_tier` de cada único limita desde qué zona cae; sus bonos escalan con el nivel del objeto.
 - **Objetos:** `ItemScaling` da el tamaño a daño, armadura y bonos según nivel, ranura y rareza; el catálogo solo marca proporciones. El nivel de lo que cae sale de la **zona** (`LootGenerator.drop_level`), no del jugador. Las piezas guardadas sin `"v"` son de la escala anterior y se rehacen al cargar.
+- **Fichas de objeto:** `ItemVerdict.of(item)` dice si una pieza le sirve a este personaje comparando su ficha real con la que tendría al ponérsela; se guarda en caché hasta que cambian equipo, nivel, atributos o árbol. `ItemCard` la dibuja en inventario, tienda, comercio y suelo; con Alt enseña todo. `ItemVerdict.TREE_DAMAGE` resume de qué atributos vive cada árbol: revísalo si cambian esas fórmulas.
+- **Autoequipar:** al recoger del suelo, `GameState.auto_equip` viste la pieza si su ranura está libre. Lo que tira el jugador lleva la marca `thrown` y no se vuelve a poner.
 - **Curación:** todo lo continuo (robo de vida, auras, tótems) pasa por `Player.apply_leech`, con un tope del 3 % de la vida por segundo. En pelea la regeneración queda en el 5 %. Las pociones curan en 3,5 s y comparten 10 s de espera.
 - **Velocidad:** ataque y movimiento suman todo en una sola curva (`StatCalculator.attack_rate` y `move_rate`): nunca multipliques la velocidad por fuera.
 - **Árboles:** `SkillTuning.BALANCE` ajusta el daño de cada uno. Se mide con `tests/tools/run_tree_bench.gd`.
 - **Dureza:** `ZoneDifficulty` multiplica vida y daño por zona, después de `setup()`. Es el sitio para ajustar la dificultad. Los jefes van aparte: sus golpes se miden en vida de un personaje de su nivel (`boss_hit`, y `BOSS_DAMAGE` por zona). `catch_up` da más experiencia a quien va por debajo del nivel de la zona.
 - **Proyectiles:** quien dispara da su velocidad base; `ProjectileTuning` la ajusta por tipo, zona y velocidad del jugador, conservando el alcance.
 - **Simulador:** `--script res://tests/tools/run_balance_sim.gd -- 9 quick` (unos 10 s; sin `quick` añade las comparaciones). Recorre también zonas de paso y cavernas. Sus tablas de enemigos y jefes son copias: actualízalas si cambian las fórmulas.
+
+## Luz y partículas
+
+`LightField` (z 17) reúne hasta 48 luces visibles, las suma en un mapa de 656×376 y con él aplica penumbra, color, neblina, sombra de muros y viñeta; en las cavernas es también la oscuridad. Las luces fijas salen de `LightSources`; las breves se piden con `LightField.flash()` y las pegadas a un nodo con `LightField.glow()`. `FlameArt` genera las llamas y su parpadeo, y `FxParticles` (z 18) agrupa brasas, humo, chispas y polvo con tope. El ajuste «Efectos de luz» se guarda en `settings.cfg`, sección `video`, clave `light`.
 
 ## Maestrías
 

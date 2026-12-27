@@ -153,7 +153,7 @@ func _physics_process(delta: float) -> void:
 		var target: Node2D = _find_nearest_enemy()
 		if target != null:
 			_fire_at(target)
-			_fire_timer = FIRE_INTERVAL / PlayerPassives.overclock_rate()
+			_fire_timer = FIRE_INTERVAL / (PlayerPassives.overclock_rate() * FieldBattery.rate_for(get_tree(), global_position))
 		else:
 			_fire_timer = 0.12
 

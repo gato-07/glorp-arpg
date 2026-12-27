@@ -15,12 +15,15 @@ static func handlers() -> Dictionary:
 		"eng_drone": drone,
 		"eng_hook": hook,
 		"eng_fence": fence,
+		"eng_express": express,
+		"eng_battery": battery,
 	}
 
 
 ## La pose propia se pide en diferido para que sustituya a la genérica del jugador.
 static func pose(ctx: SkillContext, anim: String, time: float, squash: Vector2, swing: bool = false) -> void:
-	ctx.player.play_skill_pose.call_deferred(anim, time, squash, swing, ctx.aim)
+	if not ctx.echo:
+		ctx.player.play_skill_pose.call_deferred(anim, time, squash, swing, ctx.aim)
 
 
 # --- Descarga Tesla ---------------------------------------------------------------
@@ -142,11 +145,11 @@ static func fence(ctx: SkillContext) -> bool:
 		old.queue_free()
 	pose(ctx, "slam", 0.36, Vector2(1.18, 0.84))
 	var center: Vector2 = ctx.target_point()
-	var across: Vector2 = ctx.aim.orthogonal() * 48.0
+	var across: Vector2 = ctx.aim.orthogonal() * 54.0
 	var a: Vector2 = ctx.player.last_walkable_between(center, center - across)
 	var b: Vector2 = ctx.player.last_walkable_between(center, center + across)
 	var f := TeslaFence.new()
-	f.life = 7.0
+	f.life = 8.0
 	f.half = (b - a) * 0.5
 	f.damage = (8.0 + ctx.stats.tech_damage * 0.8) * ctx.scale
 	f.mirror = GameState.is_mastered("eng_fence")
@@ -169,3 +172,44 @@ static func scrap_blast(at: Vector2, tree: SceneTree) -> void:
 	SoundManager.play_sfx("explosion", 0.12, -9.0)
 	for enemy: Node2D in SkillContext.enemies_in(tree, at, SCRAP_RADIUS):
 		enemy.call("take_damage", 14.0 + GameState.computed_stats.tech_damage * 1.3, TECH, false, PlayerPassives.SRC_INDIRECT)
+
+
+static func express(ctx: SkillContext) -> bool:
+	var here: Vector2 = ctx.player.global_position
+	var end: Vector2 = ctx.player.last_walkable_between(here, here + ctx.aim * ctx.node.range_px)
+	if end.distance_to(here) < 40.0:
+		return false
+	pose(ctx, "signal", 0.95, Vector2(1.10, 0.92))
+	var t := ScrapExpress.new()
+	t.dir = ctx.aim
+	t.length = end.distance_to(here) - 12.0
+	t.damage = (24.0 + ctx.stats.tech_damage * 2.2) * ctx.scale
+	t.mastered = GameState.is_mastered("eng_express")
+	ctx.deploy(t, here + ctx.aim * 12.0)
+	# Se abre hacia el final de la vía y acompaña al tren
+	ctx.camera([
+		{"zoom": 1.0, "at": end, "lead": 0.55, "time": 0.30, "shake": 2.0},
+		{"zoom": 1.0, "at": end, "lead": 0.75, "time": 0.45, "hold": t.travel() - 0.40},
+		{"zoom": 1.25, "at": end, "lead": 0.60, "time": 0.12, "hold": 0.20, "slow": [110, 0.30]},
+	])
+	ctx.sfx("train_horn", 0.02, -3.0)
+	return true
+
+
+static func battery(ctx: SkillContext) -> bool:
+	# Solo una batería: la nueva sustituye a la anterior.
+	for old: Node in ctx.player.get_tree().get_nodes_in_group(FieldBattery.GROUP):
+		old.queue_free()
+	pose(ctx, "slam", 0.34, Vector2(1.16, 0.84))
+	var b := FieldBattery.new()
+	b.life = ctx.by_rank([10.0, 11.0, 12.0])
+	b.boost = ctx.by_rank([0.25, 0.35, 0.45])
+	b.damage = (6.0 + ctx.stats.tech_damage * 0.55) * ctx.scale
+	b.mastered = GameState.is_mastered("eng_battery")
+	var at: Vector2 = ctx.target_point()
+	ctx.deploy(b, at)
+	VfxForge.play("dust", at, {"ramp": "dust", "radius": 20.0, "amount": 8, "ground": true, "delay": 0.16})
+	VfxForge.play("shock", at, {"ramp": "tesla", "radius": FieldBattery.RANGE, "life": 0.4, "ground": true, "delay": 0.16})
+	ctx.sfx("turret_deploy", 0.05, -5.0)
+	ctx.shake(1.6)
+	return true

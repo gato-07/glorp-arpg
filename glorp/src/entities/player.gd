@@ -23,16 +23,10 @@ const PUSH_BRAKE: float = 780.0
 const DEATH_TIME: float = 1.25
 const COOP_DOWN_TIME: float = 6.0
 const HURT_TIME: float = 0.22
-## Animación del cuerpo para cada estilo de arma.
-const STYLE_ANIMS: Dictionary = {
-	GameEnums.WeaponAttackStyle.SWING: "attack",
-	GameEnums.WeaponAttackStyle.THRUST: "thrust",
-	GameEnums.WeaponAttackStyle.PROJECTILE: "shoot",
-	GameEnums.WeaponAttackStyle.BURST_SHOT: "shoot",
-	GameEnums.WeaponAttackStyle.BEAM: "shoot",
-	GameEnums.WeaponAttackStyle.BOOMERANG: "attack",
-	GameEnums.WeaponAttackStyle.NOVA_SLAM: "slam",
-}
+const MAIN: int = GameEnums.EquipSlot.MAIN_HAND
+const OFF: int = GameEnums.EquipSlot.OFF_HAND
+## Casilla del HUD que lleva la espera del arma 2 (la 0 es la del arma 1; las demás, de _cooldowns).
+const OFF_WAIT_SLOT: int = 8
 
 var _sprite: Sprite2D = null
 var _main_hand_sprite: Sprite2D = null
@@ -67,6 +61,9 @@ var _seat_time: float = 0.0
 var _shown_frame: int = 0
 var _attack_anim: String = "attack"
 var _trail: HeroTrail = null
+## Espera propia del arma 2; la del arma 1 es _cooldowns[0].
+var _off_wait: float = 0.0
+var _off_total: float = 0.7
 var _action_anim_name: String = ""
 var _action_anim_timer: float = 0.0
 var _action_anim_duration: float = 0.24
@@ -75,13 +72,18 @@ var _squash_scale: Vector2 = Vector2.ONE
 ## Ataque en curso: segundos hasta el contacto (< 0 = nada pendiente) y arma con la que empezó.
 var _windup: float = -1.0
 var _windup_item: ItemInstance = null
+## Mano del último ataque (MAIN u OFF) y lo que ese golpe retrasó a la otra.
+var _attack_slot: int = MAIN
+var _given_gap: float = 0.0
 var _buffer_left: float = 0.0
+var _buffer_slot: int = MAIN
 ## Impulso corto sobre el cuerpo: paso adelante o retroceso del arma.
 var _body_push: Vector2 = Vector2.ZERO
 
 var _swing_timer: float = 0.0
 var _swing_duration: float = 0.22
 var _swing_parity: float = 1.0
+var _parity: Dictionary = {MAIN: 1.0, OFF: -1.0}
 var _swing_aim_dir: Vector2 = Vector2.RIGHT
 var _is_two_hand: bool = false
 var _main_is_weapon: bool = true
@@ -92,9 +94,14 @@ var _has_off_tex: bool = false
 var _main_is_gun: bool = false
 var _off_is_gun: bool = false
 var _main_spins: bool = false
+var _off_spins: bool = false
+## Mano que mueve el gesto en curso y si su arma ha salido volando (búmeran).
+var _swing_slot: int = MAIN
+var _swing_flies: bool = false
 
 var _vitals_emit_timer: float = 0.0
 var _lmb_held: bool = false
+var _rmb_held: bool = false
 var _facing: Vector2 = Vector2.RIGHT
 var _facing_left: bool = false
 var _respawning: bool = false
@@ -198,6 +205,7 @@ func _load_animations() -> void:
 	_has_texture = not (_anim_frames["idle"] as Array).is_empty()
 	if _sprite != null and _has_texture:
 		_show_frame("idle", 0)
+	_warm_gestures()
 	queue_redraw()
 
 
@@ -206,8 +214,15 @@ func refresh_appearance() -> void:
 	_load_animations()
 
 
+# Los gestos de cada tipo de arma se dibujan al empuñarla, no todos al empezar.
+func _frames_of(anim_name: String) -> Array:
+	if not _anim_frames.has(anim_name):
+		_anim_frames[anim_name] = PixelArtFactory.get_hero_frames(GameState.appearance, anim_name)
+	return _anim_frames[anim_name]
+
+
 func _show_frame(anim_name: String, idx: int) -> void:
-	var frames: Array = _anim_frames[anim_name] as Array
+	var frames: Array = _frames_of(anim_name)
 	_shown_anim = anim_name
 	_shown_frame = clampi(idx, 0, frames.size() - 1)
 	var tex: Texture2D = frames[_shown_frame] as Texture2D
@@ -270,7 +285,7 @@ func _refresh_equipped_weapons() -> void:
 	_main_hand_sprite.scale = Vector2(main_s, main_s)
 	var main_icon: String = main_item.base_data.icon_id if main_item != null and main_item.base_data != null else ""
 	_main_is_gun = main_item != null and main_item.base_data != null and main_item.base_data.firearm != ""
-	_main_spins = main_icon.contains("shuriken") or main_icon.contains("boomerang")
+	_main_spins = _spins(main_icon)
 
 	var off_tex: Texture2D = null
 	if not _is_two_hand and off_item != null and off_item.base_data != null:
@@ -283,11 +298,28 @@ func _refresh_equipped_weapons() -> void:
 		_off_is_weapon = false
 
 	_off_is_gun = _off_is_weapon and off_item.base_data.firearm != ""
+	_off_spins = _off_is_weapon and _spins(off_item.base_data.icon_id)
 	_has_off_tex = off_tex != null
 	_off_hand_sprite.texture = off_tex
 	_off_hand_sprite.visible = _has_off_tex
 	var off_s: float = off_hand_scale(_off_is_weapon)
 	_off_hand_sprite.scale = Vector2(off_s, off_s)
+	_warm_gestures()
+
+
+static func _spins(icon_id: String) -> bool:
+	return icon_id.contains("shuriken") or icon_id.contains("boomerang")
+
+
+# Deja listos los gestos de lo que lleva en las manos, para no dibujar en pleno combate.
+func _warm_gestures() -> void:
+	if _anim_frames.is_empty():
+		return
+	for slot: int in [MAIN, OFF]:
+		if GameState.equipment.attack_slot(slot) == slot:
+			for anim: String in WeaponFamily.gestures(WeaponFamily.of(_weapon_in(slot)), slot == OFF):
+				_frames_of(anim)
+				_frames_of(anim + "_run")
 
 
 static func main_hand_scale(two_hand: bool) -> float:
@@ -300,6 +332,7 @@ static func off_hand_scale(weapon: bool) -> float:
 
 func _sync_skill_durations() -> void:
 	_durations[0] = attack_interval()
+	_off_total = attack_interval(OFF)
 	_durations[1] = _effective_cooldown(BASE_DASH_CD)
 	for active_idx: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
 		var slot_idx: int = 2 + active_idx
@@ -317,10 +350,13 @@ func _effective_cooldown(base_cd: float) -> float:
 	return maxf(0.14, base_cd * (1.0 - clampf(cdr, 0.0, StatCalculator.MAX_COOLDOWN_REDUCTION)))
 
 
-## Segundos entre ataques básicos. La reducción de espera es solo de las habilidades; Grito de
+## Segundos entre ataques básicos de esa mano usada sola. La reducción de espera es solo de las habilidades; Grito de
 ## Guerra y Festín de Cráneos pasan por la misma curva que el equipo.
-func attack_interval() -> float:
-	var stats: ComputedStats = GameState.computed_stats
+func attack_interval(slot: int = MAIN) -> float:
+	return _interval(GameState.hand_stats(slot))
+
+
+func _interval(stats: ComputedStats) -> float:
 	if stats == null:
 		return 1.0
 	var fury: float = passives.attack_speed_mult() * (1.25 if _warcry_timer > 0.0 else 1.0)
@@ -403,8 +439,13 @@ static func draw_shield(ci: CanvasItem, time: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_lmb_held = false
-		_buffer_left = 0.0
+		_release_attack()
+
+
+func _release_attack() -> void:
+	_lmb_held = false
+	_rmb_held = false
+	_buffer_left = 0.0
 
 
 func _input(event: InputEvent) -> void:
@@ -412,6 +453,8 @@ func _input(event: InputEvent) -> void:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			_lmb_held = false
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and not mb.pressed:
+			_rmb_held = false
 
 
 func _is_ui_blocking() -> bool:
@@ -422,12 +465,8 @@ func _is_ui_blocking() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if get_tree().paused or _respawning:
-		_lmb_held = false
-		return
-	if _is_ui_blocking():
-		_lmb_held = false
-		_buffer_left = 0.0
+	if get_tree().paused or _respawning or _is_ui_blocking():
+		_release_attack()
 		return
 
 	if event is InputEventMouseButton:
@@ -438,8 +477,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_press_primary()
 			else:
 				_lmb_held = false
-		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			_try_cast_active_slot(0)
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			_rmb_held = mb.pressed
+			if mb.pressed:
+				_press_secondary()
 		return
 
 	if event.is_action_pressed("attack_primary"):
@@ -447,6 +488,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("dash"):
 		_try_cast_dash()
 	elif event.is_action_pressed("attack_secondary"):
+		_press_secondary()
+	elif event.is_action_pressed("skill_slot_1"):
 		_try_cast_active_slot(0)
 	elif event.is_action_pressed("skill_special"):
 		_try_cast_active_slot(1)
@@ -517,13 +560,10 @@ func _physics_process(delta: float) -> void:
 
 	var ui_blocked: bool = _is_ui_blocking()
 	if ui_blocked:
-		_lmb_held = false
-		_buffer_left = 0.0
+		_release_attack()
 	_tick_attack(delta)
-
-	# Held primary attack (mouse button outside UI or J key)
-	if not ui_blocked and (_lmb_held or Input.is_key_pressed(KEY_J) or _buffer_left > 0.0):
-		_try_cast_primary()
+	if not ui_blocked:
+		_tick_held()
 
 	var input_vec: Vector2 = Vector2.ZERO if ui_blocked else Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if _dash_timer > 0.0:
@@ -594,7 +634,7 @@ func _update_character_animation(delta: float, move_vec: Vector2, tint: Color) -
 		_leave_echo(delta)
 	elif spinning:
 		_show_frame("attack_run" if is_moving else "attack", HeroMotion.run_frame(2, walk_idx) if is_moving else 2)
-	elif _action_anim_timer > 0.0 and _anim_frames.has(_action_anim_name):
+	elif _action_anim_timer > 0.0 and HeroMotion.names().has(_action_anim_name):
 		var idx: int = HeroMotion.action_frame(_action_anim_name, 1.0 - _action_anim_timer / maxf(0.01, _action_anim_duration))
 		if is_moving:
 			_show_frame(_action_anim_name + "_run", HeroMotion.run_frame(idx, walk_idx))
@@ -649,92 +689,64 @@ func _update_weapon_visuals(tint: Color) -> void:
 	var side: float = -1.0 if left else 1.0
 	var flip := Vector2(side, 1.0)
 	var lifted: Vector2 = _sprite.position
-	var grip: Vector2 = HeroMotion.hand_offset(_shown_anim, _shown_frame, true) * flip + lifted
-	var chest: Vector2 = Vector2(side * 1.0, -9.0) + lifted
+	var stride: float = sin(_walk_phase * TAU)
+	# En reposo el arma descansa sobre el hombro y se mece con el paso
+	var rest: float = 0.30 + stride * 0.10 if _main_is_gun else -PI * 0.36 + stride * 0.16 + sin(_idle_time * 2.6) * 0.04
+	var off_rest: float = 0.45 - stride * 0.10 if _off_is_gun else -PI * 0.62 - stride * 0.16
+	var acting: int = _swing_slot if _swing_timer > 0.0 and _whirlwind_timer <= 0.0 else -1
+	# La otra arma acompaña el gesto en vez de quedarse quieta
+	var sway: float = sin((1.0 - _swing_timer / maxf(0.01, _swing_duration)) * PI) if acting >= 0 else 0.0
+	if acting == OFF and not _main_is_gun:
+		rest -= sway * 0.5
+	elif acting == MAIN and not _off_is_gun:
+		off_rest += sway * 1.4
 
-	if _main_hand_sprite != null and _has_main_tex:
-		_main_hand_sprite.modulate = tint
-		_main_hand_sprite.z_index = 1
-		var hand: Vector2 = grip
-		# En reposo el arma descansa sobre el hombro y se mece con el paso
-		var rest: float = -PI * 0.36 + sin(_walk_phase * TAU) * 0.16 + sin(_idle_time * 2.6) * 0.04
-		if _main_is_gun:
-			rest = 0.30 + sin(_walk_phase * TAU) * 0.10
-		var angle: float = rest if not left else PI - rest
-
+	if _has_main_tex:
+		var hand: Vector2 = HeroMotion.hand_offset(_shown_anim, _shown_frame, true) * flip + lifted
+		var angle: float = PI - rest if left else rest
 		if _whirlwind_timer > 0.0:
 			angle = _whirlwind_angle
-			hand = chest + Vector2.from_angle(angle) * 7.0
-		elif _swing_timer > 0.0:
-			var t: float = clampf(1.0 - _swing_timer / maxf(0.01, _swing_duration), 0.0, 1.0)
-			var aim: float = _swing_aim_dir.angle()
-			# wind: 0..1 hasta el contacto. after: 0..1 desde el contacto hasta el final.
-			var wind: float = minf(1.0, t / HeroMotion.STRIKE_AT)
-			var after: float = clampf((t - HeroMotion.STRIKE_AT) / (1.0 - HeroMotion.STRIKE_AT), 0.0, 1.0)
-			match _attack_anim:
-				"thrust":
-					angle = aim
-					# Recoge el brazo y lo estira de golpe: el contacto es el punto más lejano
-					var reach: float = lerpf(4.0, 0.0, wind / 0.6) if wind < 0.6 else lerpf(0.0, 13.0, clampf((wind - 0.6) / 0.4, 0.0, 1.0))
-					hand = chest + _swing_aim_dir * (reach - 5.0 * after)
-				"shoot":
-					# Apunta firme y cocea justo al disparar
-					var kick: float = pow(1.0 - after, 2.0) if wind >= 1.0 else 0.0
-					angle = aim - side * kick * 0.42
-					hand = chest + _swing_aim_dir * (8.0 - 5.0 * kick)
-				"slam":
-					var fall: float = clampf((wind - 0.45) / 0.55, 0.0, 1.0)
-					angle = lerpf(-PI * 0.5 - side * 0.75, PI * 0.5 - side * 1.05, fall * fall)
-					hand = chest + Vector2.from_angle(angle) * 7.0
-				_:
-					# Tajo: toma aire un instante y barre el arco alrededor de la mira
-					var turn: float = _swing_parity * side
-					if wind < 0.6:
-						angle = aim + turn * lerpf(-1.6, -2.1, wind / 0.6)
-					elif wind < 1.0:
-						angle = aim + turn * lerpf(-2.1, 0.1, (wind - 0.6) / 0.4)
-					else:
-						angle = aim + turn * lerpf(0.1, 1.55, 1.0 - pow(1.0 - minf(1.0, after * 1.8), 2.4))
-					hand = chest + Vector2.from_angle(angle) * (6.0 + sin(t * PI) * 4.0)
-					# La mano dibujada manda: si no, el puño acaba flotando sobre la cabeza
-					hand = hand.lerp(grip, 0.65)
-					if _main_spins:
-						angle += t * TAU * 1.5
-			# Al final del gesto el arma vuelve sola a la mano
-			var settle: float = smoothstep(0.70, 1.0, t)
-			hand = hand.lerp(grip, settle)
-			angle = lerp_angle(angle, rest if not left else PI - rest, settle)
-		elif _action_anim_timer > 0.0 and _action_anim_name == "cast":
+			hand = Vector2(side, -9.0) + lifted + Vector2.from_angle(angle) * 7.0
+		elif acting != MAIN and _action_anim_timer > 0.0 and _action_anim_name == "cast":
 			angle = -PI * 0.5 + side * 0.30
-		elif _dash_timer > 0.0 or _forced_time > 0.0:
+		elif acting != MAIN and (_dash_timer > 0.0 or _forced_time > 0.0):
 			angle = PI - 0.35 if not left else 0.35
+		_place_weapon(_main_hand_sprite, MAIN, acting, hand, angle, side, tint)
+	if _has_off_tex:
+		var hand: Vector2 = HeroMotion.hand_offset(_shown_anim, _shown_frame, false) * flip + lifted
+		_place_weapon(_off_hand_sprite, OFF, acting, hand, PI - off_rest if left else off_rest, side, tint)
 
-		if _main_is_weapon:
-			_aim_weapon(_main_hand_sprite, hand, angle, _main_spins)
-		else:
-			_main_hand_sprite.flip_h = left
-			_main_hand_sprite.offset = Vector2.ZERO
-			_main_hand_sprite.rotation = 0.0
-			_main_hand_sprite.position = hand
+
+# Coloca el arma de una mano: en reposo donde dicen `hand` y `angle`; si es la que ataca, según el
+# gesto de su tipo (WeaponMotion).
+func _place_weapon(spr: Sprite2D, slot: int, acting: int, hand: Vector2, angle: float, side: float, tint: Color) -> void:
+	var is_weapon: bool = _main_is_weapon if slot == MAIN else _off_is_weapon
+	var spins: bool = _main_spins if slot == MAIN else _off_spins
+	spr.modulate = tint
+	spr.self_modulate.a = 1.0
+	spr.z_index = 1 if slot == MAIN and acting != OFF or acting == slot else 0
+	if not is_weapon:
+		spr.flip_h = _sprite.flip_h
+		spr.offset = Vector2.ZERO
+		spr.rotation = _sprite.rotation if slot == OFF else 0.0
+		spr.position = hand + (Vector2(0.0, -1.0) if slot == OFF else Vector2.ZERO)
+		return
+	if acting == slot:
+		var t: float = clampf(1.0 - _swing_timer / maxf(0.01, _swing_duration), 0.0, 1.0)
+		var chest: Vector2 = Vector2(side * (1.0 if slot == MAIN else -2.0), -9.0) + _sprite.position
+		var pose: Vector3 = WeaponMotion.at(_attack_anim.trim_suffix("_off"), t, _swing_aim_dir, side, _swing_parity, hand, chest)
+		if spins:
+			pose.z += t * TAU * 1.5
+		# Al final del gesto el arma vuelve sola a la mano
+		var settle: float = smoothstep(0.70, 1.0, t)
+		hand = Vector2(pose.x, pose.y).lerp(hand, settle)
+		angle = lerp_angle(pose.z, angle, settle)
+		if _swing_flies:
+			spr.self_modulate.a = 0.0
 		# Por detrás de la cabeza cuando el filo pasa por la espalda
-		if _swing_timer > 0.0 and sin(angle) < -0.55 and cos(angle) * side < 0.2:
-			_main_hand_sprite.z_index = 0
-
-	if _off_hand_sprite != null and _has_off_tex:
-		_off_hand_sprite.modulate = tint
-		var off_hand: Vector2 = HeroMotion.hand_offset(_shown_anim, _shown_frame, false) * flip + lifted
-		if _off_is_weapon:
-			var off_angle: float = -PI * 0.62 - sin(_walk_phase * TAU) * 0.16
-			if _off_is_gun:
-				off_angle = 0.45 - sin(_walk_phase * TAU) * 0.10
-			elif _swing_timer > 0.0:
-				off_angle += sin((1.0 - _swing_timer / maxf(0.01, _swing_duration)) * PI) * 1.4
-			_aim_weapon(_off_hand_sprite, off_hand, off_angle if not left else PI - off_angle, false)
-		else:
-			_off_hand_sprite.flip_h = left
-			_off_hand_sprite.offset = Vector2.ZERO
-			_off_hand_sprite.rotation = _sprite.rotation
-			_off_hand_sprite.position = off_hand + Vector2(0.0, -1.0)
+		if sin(angle) < -0.55 and cos(angle) * side < 0.2:
+			spr.z_index = 0
+	_aim_weapon(spr, hand, angle, spins)
 
 
 # Cae, suelta las armas y, al acabar, resurge en el lobby.
@@ -801,13 +813,14 @@ func net_pose() -> PackedFloat32Array:
 		[_whirlwind_timer > 0.0, RemotePlayer.F_WHIRL], [_warcry_timer > 0.0, RemotePlayer.F_WARCRY],
 		[GameState.current_shield > 0.0, RemotePlayer.F_SHIELD], [_dash_timer > 0.0 or _forced_time > 0.0, RemotePlayer.F_DASH],
 		[_whirlwind_pull, RemotePlayer.F_PULL], [_main_hand_sprite.z_index == 0, RemotePlayer.F_MAIN_BEHIND],
-		[_seated, RemotePlayer.F_SEATED],
+		[_seated, RemotePlayer.F_SEATED], [_off_hand_sprite.z_index == 1, RemotePlayer.F_OFF_FRONT],
+		[_main_hand_sprite.self_modulate.a < 0.5, RemotePlayer.F_MAIN_GONE], [_off_hand_sprite.self_modulate.a < 0.5, RemotePlayer.F_OFF_GONE],
 	]:
 		if bool(f[0]):
 			flags |= int(f[1])
 	var m: Color = _sprite.modulate
 	var out := PackedFloat32Array([
-		global_position.x, global_position.y, float(_anim_frames.keys().find(_shown_anim)), float(_shown_frame), float(flags),
+		global_position.x, global_position.y, float(HeroMotion.names().find(_shown_anim)), float(_shown_frame), float(flags),
 		_sprite.position.x, _sprite.position.y, _sprite.rotation, _sprite.scale.x, _sprite.scale.y, m.r, m.g, m.b, m.a,
 	])
 	for spr: Sprite2D in [_main_hand_sprite, _off_hand_sprite]:
@@ -822,6 +835,9 @@ func _tick_cooldowns(delta: float) -> void:
 		if _cooldowns[i] > 0.0:
 			_cooldowns[i] = maxf(0.0, _cooldowns[i] - delta)
 			EventBus.skill_cooldown_updated.emit(i, _cooldowns[i], _durations[i])
+	if _off_wait > 0.0:
+		_off_wait = maxf(0.0, _off_wait - delta)
+		EventBus.skill_cooldown_updated.emit(OFF_WAIT_SLOT, _off_wait, _off_total)
 	for id: String in _parked_cooldowns:
 		_parked_cooldowns[id] = maxf(0.0, float(_parked_cooldowns[id]) - delta)
 
@@ -910,7 +926,8 @@ func _compute_weapon_hit(
 	var phys_mult: float = get_phys_damage_mult()
 	var crit_p: float = clampf(stats.crit_chance + bonus_crit, 0.0, 0.95)
 	var is_crit: bool = randf() < crit_p
-	var base_dmg: float = randf_range(stats.min_damage, stats.max_damage) # la escuela de magia ya va dentro
+	var blow: ComputedStats = GameState.hand_stats(_attack_slot)
+	var base_dmg: float = randf_range(blow.min_damage, blow.max_damage) # la escuela de magia ya va dentro
 	if dmg_type == GameEnums.DamageType.PHYSICAL:
 		base_dmg *= phys_mult
 	base_dmg *= scale_mult
@@ -947,44 +964,116 @@ func _dist_point_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
 	return p.distance_to(closest)
 
 
-# --- Slot 0: ataque de arma (clic izquierdo / J) ---------------------------------
-# Pulsar empieza el gesto; el golpe sale en _strike() al llegar al contacto.
+# --- Ataque con las armas: arma 1 (clic izquierdo / J) y arma 2 (clic derecho / K) ---
+# Pulsar empieza el gesto; el golpe sale en _strike() al llegar al contacto. Cada mano tiene su
+# espera; con dos armas, un golpe además hace esperar un poco a la otra (StatCalculator.dual_gap).
 
 func _press_primary() -> void:
-	if not _try_cast_primary():
+	_press_attack(MAIN)
+
+
+## Arma 2 o, si no hay, la primera habilidad.
+func _press_secondary() -> void:
+	if GameState.equipment.attack_slot(OFF) >= 0:
+		_press_attack(OFF)
+	else:
+		_try_cast_active_slot(0)
+
+
+func _press_attack(button: int) -> void:
+	var slot: int = GameState.equipment.attack_slot(button)
+	if not _try_attack(slot):
 		_buffer_left = ATTACK_BUFFER
+		_buffer_slot = slot
 
 
-## Empieza un ataque. Devuelve false si todavía no puede.
+# Botones mantenidos y pulsación guardada. Con los dos a la vez va primero la mano que no atacó.
+func _tick_held() -> void:
+	var wanted: Array[int] = []
+	if _lmb_held or Input.is_key_pressed(KEY_J):
+		wanted.append(GameState.equipment.attack_slot(MAIN))
+	if _rmb_held or Input.is_key_pressed(KEY_K):
+		wanted.append(GameState.equipment.attack_slot(OFF))
+	if _buffer_left > 0.0:
+		wanted.append(_buffer_slot)
+	var other: int = OFF if _attack_slot == MAIN else MAIN
+	if not (wanted.has(other) and _try_attack(other)) and wanted.has(_attack_slot):
+		_try_attack(_attack_slot)
+
+
 func _try_cast_primary() -> bool:
-	if _cooldowns[0] > 0.0 or _windup >= 0.0 or _dash_timer > 0.0 or _forced_time > 0.0 or _seated or _respawning:
+	return _try_attack(GameState.equipment.attack_slot(MAIN))
+
+
+## Empieza un ataque con esa mano. Devuelve false si todavía no puede.
+func _try_attack(slot: int) -> bool:
+	if GameState.equipment.attack_slot(slot) != slot or _attack_wait(slot) > 0.0:
+		return false
+	if _windup >= 0.0 or _dash_timer > 0.0 or _forced_time > 0.0 or _seated or _respawning:
 		return false
 	if GameState.computed_stats == null:
 		return false
 	_buffer_left = 0.0
+	_attack_slot = slot
 
-	var cd: float = attack_interval()
-	_durations[0] = cd
-	_cooldowns[0] = cd
-	EventBus.skill_cooldown_updated.emit(0, cd, cd)
+	var cd: float = attack_interval(slot)
+	_set_attack_wait(slot, cd, cd)
+	var free: float = cd
+	_given_gap = 0.0
+	if GameState.equipment.is_dual_wielding():
+		var other: int = OFF if slot == MAIN else MAIN
+		var gap: float = _hand_gap(slot, other)
+		free = minf(cd, gap)
+		if gap > _attack_wait(other):
+			_given_gap = gap - _attack_wait(other)
+			_set_attack_wait(other, gap, maxf(gap, attack_interval(other)))
 
 	var aim: Vector2 = _get_aim_dir()
 	_facing = aim
 	_swing_aim_dir = aim
-	_swing_duration = clampf(cd * SWING_SHARE, MIN_SWING, MAX_WINDUP / HeroMotion.STRIKE_AT)
+	_swing_duration = clampf(free * SWING_SHARE, MIN_SWING, MAX_WINDUP / HeroMotion.STRIKE_AT)
 	_swing_timer = _swing_duration
-	_swing_parity = -_swing_parity
+	_swing_slot = slot
+	_swing_flies = false
 	_windup = _swing_duration * HeroMotion.STRIKE_AT
-	_windup_item = GameState.equipment.get_item(GameEnums.EquipSlot.MAIN_HAND)
+	_windup_item = GameState.equipment.get_item(slot)
 
-	var attack_style: int = int(GameState.equipment.get_weapon_summary().get("attack_style", GameEnums.WeaponAttackStyle.SWING))
-	_attack_anim = str(STYLE_ANIMS.get(attack_style, "attack"))
-	if _attack_anim == "attack" and _swing_parity < 0.0:
-		_attack_anim = "attack_up"
+	var family: String = WeaponFamily.of(_weapon_in(slot))
+	var gestures: Array[String] = WeaponFamily.gestures(family, slot == OFF)
+	# Cada mano alterna sus tajos; con dos armas salen cruzados
+	_parity[slot] = -float(_parity[slot]) if gestures.size() > 1 else 1.0
+	_swing_parity = _parity[slot]
+	_attack_anim = gestures[0 if _swing_parity > 0.0 else gestures.size() - 1]
 	_trigger_action_anim("attack", _swing_duration, Vector2(0.92, 1.08))
-	if attack_style == GameEnums.WeaponAttackStyle.SWING or attack_style == GameEnums.WeaponAttackStyle.THRUST:
+	if WeaponFamily.steps_in(family):
 		_step_forward(aim)
 	return true
+
+
+# Lo que tarda en poder golpear `other` tras un golpe de `slot`.
+func _hand_gap(slot: int, other: int) -> float:
+	var stats: ComputedStats = GameState.computed_stats
+	var total: float = (stats.min_damage + stats.max_damage) * 0.5 / _interval(stats)
+	return StatCalculator.dual_gap(_hand_pace(slot), _hand_pace(other), total)
+
+
+func _hand_pace(slot: int) -> Vector2:
+	var stats: ComputedStats = GameState.hand_stats(slot)
+	return Vector2((stats.min_damage + stats.max_damage) * 0.5, _interval(stats))
+
+
+func _attack_wait(slot: int) -> float:
+	return _off_wait if slot == OFF else _cooldowns[0]
+
+
+func _set_attack_wait(slot: int, left: float, total: float) -> void:
+	if slot == OFF:
+		_off_wait = left
+		_off_total = total
+	else:
+		_cooldowns[0] = left
+		_durations[0] = total
+	EventBus.skill_cooldown_updated.emit(OFF_WAIT_SLOT if slot == OFF else 0, left, total)
 
 
 func _tick_attack(delta: float) -> void:
@@ -996,7 +1085,7 @@ func _tick_attack(delta: float) -> void:
 		return
 	_windup = -1.0
 	# Con otra arma en la mano, el gesto que empezó la anterior no vale.
-	if _windup_item == GameState.equipment.get_item(GameEnums.EquipSlot.MAIN_HAND):
+	if _windup_item == GameState.equipment.get_item(_attack_slot):
 		_strike()
 	_windup_item = null
 
@@ -1007,8 +1096,10 @@ func cancel_attack() -> void:
 	if _windup >= 0.0:
 		_windup = -1.0
 		_windup_item = null
-		_cooldowns[0] = 0.0
-		EventBus.skill_cooldown_updated.emit(0, 0.0, _durations[0])
+		_set_attack_wait(_attack_slot, 0.0, attack_interval(_attack_slot))
+		if _given_gap > 0.0:
+			var other: int = OFF if _attack_slot == MAIN else MAIN
+			_set_attack_wait(other, maxf(0.0, _attack_wait(other) - _given_gap), attack_interval(other))
 	if _swing_timer > 0.0:
 		_swing_timer = 0.0
 		_action_anim_timer = 0.0
@@ -1020,9 +1111,9 @@ func _step_forward(aim: Vector2) -> void:
 		_body_push = aim * STEP_SPEED
 
 
-## Empuje del arma equipada: cuanto más lenta, más desplaza.
-func weapon_push() -> float:
-	return clampf(PUSH_AT_ONE * attack_interval(), 60.0, 190.0)
+## Empuje del arma de esa mano: cuanto más lenta, más desplaza.
+func weapon_push(slot: int = MAIN) -> float:
+	return clampf(PUSH_AT_ONE * attack_interval(slot), 60.0, 190.0)
 
 
 # Lleva el empuje fijo de take_damage al que le toca al arma.
@@ -1039,29 +1130,28 @@ func _strike() -> void:
 	var aim: Vector2 = _get_aim_dir()
 	_facing = aim
 	_swing_aim_dir = aim
-	var push: float = weapon_push()
-	var w_summary: Dictionary = GameState.equipment.get_weapon_summary()
+	var push: float = weapon_push(_attack_slot)
+	var w_summary: Dictionary = GameState.equipment.get_hand_summary(_attack_slot)
 	var w_dmg_type: int = int(w_summary.get("damage_type", GameEnums.DamageType.PHYSICAL))
 	var attack_style: int = int(w_summary.get("attack_style", GameEnums.WeaponAttackStyle.SWING))
-	var weapon: ItemData = _attack_weapon()
+	var weapon: ItemData = _weapon_in(_attack_slot)
+	var family: String = WeaponFamily.of(weapon)
 	var w_icon_id: String = weapon.icon_id if weapon != null else ""
 	var effect_col: Color = Color("#F4F8FF") if w_dmg_type == GameEnums.DamageType.PHYSICAL else GameEnums.damage_type_color(w_dmg_type)
 	var origin: Vector2 = global_position + Vector2(0.0, -6.0)
 	var wr: Node = _get_world_root()
 	if weapon != null and ProjectileTuning.FIREARMS.has(weapon.firearm):
 		_fire_gun(weapon.firearm, origin, aim, w_dmg_type, push)
+		WeaponFx.play(self, family, origin + aim * float(ProjectileTuning.FIREARMS[weapon.firearm]["muzzle"]), aim, 24.0, w_dmg_type)
 		return
+	WeaponFamily.play_sound(family, w_dmg_type)
 
 	match attack_style:
 		GameEnums.WeaponAttackStyle.THRUST:
 			_squash_scale = Vector2(1.24, 0.84)
-			SoundManager.play_sfx("thrust", 0.08, -6.5)
 			var thrust_len: float = 64.0
 			var end_pt: Vector2 = origin + aim * thrust_len
-			if wr != null and wr.has_method("spawn_beam_effect"):
-				wr.call("spawn_beam_effect", origin + aim * 4.0, end_pt, effect_col)
-			elif wr != null and wr.has_method("spawn_slash_arc"):
-				wr.call("spawn_slash_arc", origin + aim * 18.0, aim, 20.0, effect_col)
+			WeaponFx.play(self, family, origin, aim, thrust_len, w_dmg_type)
 			var t_hit: bool = false
 			var t_crit: bool = false
 			var t_first: Node2D = null
@@ -1077,6 +1167,7 @@ func _strike() -> void:
 					var crit_t: bool = bool(hit_t["is_crit"])
 					var dealt_t: float = float(enemy.call("take_damage", dmg_t, w_dmg_type, crit_t))
 					_shove(enemy, aim, push)
+					WeaponFx.hit(self, e_pos, aim, w_dmg_type)
 					t_hit = true
 					if crit_t:
 						t_crit = true
@@ -1094,7 +1185,6 @@ func _strike() -> void:
 			_squash_scale = Vector2(1.08, 0.94)
 			var p_spr: String = _pick_weapon_projectile_sprite(w_dmg_type, w_icon_id, weapon)
 			var is_shuriken: bool = p_spr == "proj_shuriken" or p_spr == "proj_kunai"
-			SoundManager.play_sfx("shuriken" if is_shuriken else "shoot", 0.08, -7.0)
 			var hit_p: Dictionary = _compute_weapon_hit(stats, w_dmg_type, 0.0, 1.0)
 			var shot: Projectile = spawn_projectile(
 				origin + aim * 9.0,
@@ -1110,12 +1200,10 @@ func _strike() -> void:
 			)
 			if shot != null:
 				shot.push = push - HIT_PUSH
-			if (weapon == null or weapon.ammo == "") and wr != null and wr.has_method("spawn_burst"):
-				wr.call("spawn_burst", origin + aim * 8.0, effect_col, 9.0)
+			WeaponFx.play(self, family, origin + aim * 13.0, aim, 14.0, w_dmg_type)
 
 		GameEnums.WeaponAttackStyle.BURST_SHOT:
 			_squash_scale = Vector2(0.86, 1.14)
-			SoundManager.play_sfx("shotgun", 0.06, -6.5)
 			var base_ang: float = aim.angle()
 			var pellet_count: int = 5
 			var half_spread: float = deg_to_rad(38.0) * 0.5
@@ -1137,20 +1225,19 @@ func _strike() -> void:
 					bool(hit_b["is_crit"]),
 					stats.life_leech
 				)
-			if wr != null and wr.has_method("spawn_burst"):
-				wr.call("spawn_burst", origin + aim * 10.0, effect_col, 15.0)
+			WeaponFx.play(self, family, origin + aim * 13.0, aim, 20.0, w_dmg_type)
 			if wr != null and wr.has_method("add_shake"):
 				wr.call("add_shake", 2.2)
 
 		GameEnums.WeaponAttackStyle.BEAM:
 			_squash_scale = Vector2(0.92, 1.12)
-			SoundManager.play_sfx("beam", 0.06, -6.5)
 			var beam_len: float = 190.0
 			var beam_half_w: float = 7.0
 			var beam_end: Vector2 = origin + aim * beam_len
 			var beam_col: Color = Color("#74C7FF") if w_dmg_type == GameEnums.DamageType.PHYSICAL else GameEnums.damage_type_color(w_dmg_type)
 			if wr != null and wr.has_method("spawn_beam_effect"):
 				wr.call("spawn_beam_effect", origin + aim * 6.0, beam_end, beam_col)
+			WeaponFx.play(self, family, origin + aim * 12.0, aim, beam_len - 12.0, w_dmg_type)
 			var bm_first: Node2D = null
 			for node: Node in get_tree().get_nodes_in_group("enemies"):
 				var enemy: Node2D = node as Node2D
@@ -1173,7 +1260,8 @@ func _strike() -> void:
 
 		GameEnums.WeaponAttackStyle.BOOMERANG:
 			_squash_scale = Vector2(1.12, 0.90)
-			SoundManager.play_sfx("boomerang", 0.06, -6.5)
+			_swing_flies = true
+			WeaponFx.play(self, family, origin, aim, 16.0, w_dmg_type)
 			var hit_br: Dictionary = _compute_weapon_hit(stats, w_dmg_type, 0.0, 0.85)
 			var b_proj: Projectile = spawn_projectile(
 				origin + aim * 9.0,
@@ -1193,11 +1281,10 @@ func _strike() -> void:
 
 		GameEnums.WeaponAttackStyle.NOVA_SLAM:
 			_squash_scale = Vector2(1.26, 0.78)
-			SoundManager.play_sfx("slam", 0.06, -5.5)
 			var slam_r: float = 56.0
 			if wr != null and wr.has_method("spawn_burst"):
 				wr.call("spawn_burst", origin, effect_col, slam_r)
-				wr.call("spawn_burst", origin, Color("#FFD966"), slam_r * 0.62)
+			WeaponFx.play(self, family, origin + Vector2(0.0, 5.0), aim, slam_r, w_dmg_type)
 			var s_first: Node2D = null
 			for node: Node in get_tree().get_nodes_in_group("enemies"):
 				var enemy: Node2D = node as Node2D
@@ -1223,10 +1310,8 @@ func _strike() -> void:
 		_:
 			# SWING clásico
 			_squash_scale = Vector2(1.16, 0.88)
-			SoundManager.play_sfx("swing", 0.08, -7.0)
 			var range_px: float = BASE_ATTACK_RANGE + (8.0 if _is_two_hand else 0.0)
-			if wr != null and wr.has_method("spawn_slash_arc"):
-				wr.call("spawn_slash_arc", origin, aim, range_px * 0.85, effect_col)
+			WeaponFx.play(self, family, origin, aim, range_px * 0.85, w_dmg_type, _swing_parity * (-1.0 if aim.x < 0.0 else 1.0) < 0.0)
 			var any_hit: bool = false
 			var any_crit: bool = false
 			var first_struck: Node2D = null
@@ -1247,6 +1332,7 @@ func _strike() -> void:
 				var is_crit: bool = bool(hit_s["is_crit"])
 				var dealt: float = float(enemy.call("take_damage", base_dmg, w_dmg_type, is_crit))
 				_shove(enemy, offset.normalized() if dist > 0.001 else aim, push)
+				WeaponFx.hit(self, enemy.global_position + Vector2(0.0, -6.0), aim, w_dmg_type)
 				any_hit = true
 				if is_crit:
 					any_crit = true
@@ -1267,13 +1353,10 @@ func _proc_damage(stats: ComputedStats) -> float:
 	return (stats.tech_damage * 0.9 + 5.0) * StatCalculator.ATTACK_WEIGHT
 
 
-# Arma con la que se ataca: la principal o, si no hay, la de la otra mano.
-func _attack_weapon() -> ItemData:
-	for slot: int in [GameEnums.EquipSlot.MAIN_HAND, GameEnums.EquipSlot.OFF_HAND]:
-		var item: ItemInstance = GameState.equipment.get_item(slot)
-		if item != null and item.base_data != null and item.base_data.base_max_damage > 0.0:
-			return item.base_data
-	return null
+# Arma de esa mano; null = puños.
+func _weapon_in(slot: int) -> ItemData:
+	var item: ItemInstance = GameState.equipment.get_item(slot)
+	return item.base_data if item != null and item.base_data != null and ItemScaling.is_attack_weapon(item.base_data) else null
 
 
 # Pistola, rifle, escopeta o cañón: las cifras de cada una están en ProjectileTuning.FIREARMS.
@@ -1282,7 +1365,7 @@ func _fire_gun(kind: String, origin: Vector2, aim: Vector2, dmg_type: int, push:
 	var gun: Dictionary = ProjectileTuning.FIREARMS[kind]
 	var count: int = int(gun["count"])
 	var spread: float = deg_to_rad(float(gun["spread"]))
-	SoundManager.play_sfx(str(gun["sfx"]), 0.07, -6.5)
+	SoundManager.play_sfx(str(gun["sfx"]), 0.05, -6.5, WeaponFamily.type_pitch(dmg_type))
 	# La boca no asoma al otro lado de un muro ni de quien esté pegado
 	var tip: Vector2 = last_walkable_between(global_position, global_position + aim * float(gun["muzzle"])) + (origin - global_position)
 	for enemy: Node2D in SkillContext.enemies_in(get_tree(), global_position, float(gun["muzzle"])):
@@ -1354,7 +1437,7 @@ func _try_cast_dash() -> void:
 		NinjaSkills.ambush_cut(self, ambush_r, ambush_dmg)
 
 
-# Slots 2..7: habilidades equipadas 0..5 (RMB/K, Q, R, F, G, V)
+# Slots 2..7: habilidades equipadas 0..5 (X, Q, R, F, G, V)
 func _try_cast_active_slot(active_idx: int) -> void:
 	var slot_idx: int = 2 + active_idx
 	if active_idx < 0 or active_idx >= SkillTreeState.ACTIVE_SLOT_COUNT:
@@ -1411,6 +1494,7 @@ func _try_cast_active_slot(active_idx: int) -> void:
 	_cooldowns[slot_idx] = minf(wait, SkillTuning.REFRESH_WAIT) if ctx.refresh_cooldown else wait
 	_slot_skill_ids[active_idx] = skill_id
 	EventBus.skill_cooldown_updated.emit(slot_idx, _cooldowns[slot_idx], cd)
+	SpellTwin.note_cast(ctx)
 
 
 # --- API para handlers de habilidades (src/entities/skills) ---------------------
@@ -1433,6 +1517,13 @@ func is_dashing() -> bool:
 
 
 ## Deja listo el Impulso.
+## Paso sin Fin: el Impulso recién gastado vuelve en `seconds`.
+func hasten_dash(seconds: float) -> void:
+	_cooldowns[1] = minf(_cooldowns[1], seconds)
+	_durations[1] = seconds
+	EventBus.skill_cooldown_updated.emit(1, _cooldowns[1], seconds)
+
+
 func reset_dash() -> void:
 	_cooldowns[1] = 0.0
 	EventBus.skill_cooldown_updated.emit(1, 0.0, _durations[1])
@@ -1539,7 +1630,7 @@ func _stow_weapons(stowed: bool) -> void:
 
 func _tick_seated(delta: float) -> void:
 	velocity = Vector2.ZERO
-	_lmb_held = false
+	_release_attack()
 	_seat_time += delta
 	_facing_left = _seat_left
 	_sprite.flip_h = _seat_left
@@ -1614,6 +1705,8 @@ func play_skill_pose(anim: String, duration: float, squash: Vector2, swing: bool
 		return
 	if swing:
 		_attack_anim = anim
+		_swing_slot = MAIN
+		_swing_flies = false
 		_swing_aim_dir = dir
 		_swing_duration = duration
 		_swing_timer = duration
@@ -1871,4 +1964,4 @@ func receive_damage(raw_amount: float, damage_type: int) -> void:
 		_whirlwind_timer = 0.0
 		_action_anim_timer = 0.0
 		_swing_timer = 0.0
-		_lmb_held = false
+		_release_attack()

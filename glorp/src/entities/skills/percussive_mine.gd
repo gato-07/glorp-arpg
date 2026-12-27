@@ -53,6 +53,10 @@ func _step(delta: float) -> void:
 
 
 func _explode() -> void:
+	if FieldBattery.is_fed(get_tree(), global_position):
+		blast_radius *= FieldBattery.MINE_BOOST
+		damage *= FieldBattery.MINE_BOOST
+		VfxForge.play("bolt", global_position, {"points": [global_position + Vector2(0.0, -30.0), global_position], "ramp": "tesla", "life": 0.2})
 	for enemy: Node2D in enemies_around(global_position, blast_radius):
 		if enemy.has_method("apply_knockback"):
 			enemy.call("apply_knockback", (enemy.global_position - global_position).normalized() * 110.0)

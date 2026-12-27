@@ -394,6 +394,9 @@ func _emit(
 				p.climb = _rng.randf_range(35.0, 70.0)
 			Kind.SMOKE:
 				p.climb = _rng.randf_range(10.0, 24.0)
+			Kind.SPARK:
+				p.climb = _rng.randf_range(10.0, 95.0)
+				p.height = 5.0
 			Kind.WISP:
 				p.climb = _rng.randf_range(10.0, 26.0)
 		_push(p)
@@ -419,6 +422,7 @@ func _flash(pos: Vector2, radius: float, pillar: float, color: Color, total: flo
 	f.color = color
 	f.total = total
 	_flashes.append(f)
+	LightField.flash(self, pos, 34.0 + radius * 2.4 + pillar * 0.5, color, total * 1.8)
 
 
 func _stain(pos: Vector2, color: Color, radius: float, blobs: int) -> void:
@@ -522,7 +526,14 @@ func _step(p: Particle, delta: float) -> void:
 			if p.height > 0.0:
 				p.pos.x += sin(p.phase + p.life * 9.0) * 22.0 * delta
 		Kind.SPARK:
-			p.vel *= maxf(0.0, 1.0 - 4.0 * delta)
+			# Caen con su peso y botan una o dos veces antes de apagarse
+			p.vel *= maxf(0.0, 1.0 - 3.0 * delta)
+			p.climb -= GRAVITY * delta
+			p.height += p.climb * delta
+			if p.height < 0.0:
+				p.height = 0.0
+				p.climb = absf(p.climb) * 0.45
+				p.vel *= 0.7
 		Kind.SMOKE, Kind.WISP:
 			p.height += p.climb * delta
 			p.vel *= maxf(0.0, 1.0 - 1.8 * delta)
@@ -568,7 +579,7 @@ func _draw() -> void:
 				draw_rect(Rect2(at - Vector2(grow, grow * 0.5).floor(), Vector2(grow * 2.0, grow)), c)
 				draw_rect(Rect2(at - Vector2(grow * 0.5, grow).floor(), Vector2(grow, grow - floorf(grow * 0.5))), c)
 			Kind.SPARK:
-				var tail: Vector2 = p.vel * 0.035
+				var tail: Vector2 = Vector2(p.vel.x, p.vel.y - p.climb) * 0.030
 				draw_rect(Rect2((at - tail).round(), Vector2(s, s)), Color(p.color, 0.45 * left))
 				draw_rect(Rect2((at - tail * 0.5).round(), Vector2(s, s)), Color(p.color, 0.75))
 				draw_rect(Rect2(at, Vector2(s, s)), p.color)

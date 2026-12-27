@@ -36,6 +36,8 @@ func run(tree: SceneTree, check: Callable) -> void:
 	_test_mover_fuzz()
 	_test_sort()
 	_test_compare()
+	_test_verdict()
+	_test_auto_equip()
 
 	_gs.call("start_new_run", 11)
 	_world = _FakeWorld.new()
@@ -204,18 +206,167 @@ func _test_sort() -> void:
 func _test_compare() -> void:
 	_gs.call("start_new_run", 11)
 	var worn: ItemInstance = _gs.get("equipment").get_item(GameEnums.EquipSlot.MAIN_HAND)
-	_check.call(ItemTooltip.rivals_of(worn).is_empty(), "Comparar: lo ya equipado no se compara consigo")
+	_check.call(ItemVerdict.rivals_of(worn).is_empty(), "Comparar: lo ya equipado no se compara consigo")
 	var big: ItemInstance = _make(_two_hand())
-	_check.call(ItemTooltip.rivals_of(big).size() == 2, "Comparar: a dos manos compite con ambas manos")
-	_check.call(ItemTooltip.compare(worn, [worn]).is_empty(), "Comparar: piezas iguales sin diferencias")
+	_check.call(ItemVerdict.rivals_of(big).size() == 2, "Comparar: a dos manos compite con ambas manos")
+	_check.call(ItemCard.compare(worn, [worn]).is_empty(), "Comparar: piezas iguales sin diferencias")
 	var other: ItemInstance = worn.duplicate_with_quantity(1)
 	var bonus := AffixData.new()
 	bonus.bonuses = StatBlock.new()
 	bonus.bonuses.flat_hp = 12.0
 	bonus.bonuses.strength = -2
 	other.affixes.append(bonus)
-	var rows: Array[Array] = ItemTooltip.compare(other, [worn])
+	var rows: Array[Array] = ItemCard.compare(other, [worn])
 	_check.call(rows.size() == 2 and rows[0][0] == "▼ 2 Fuerza" and rows[1][0] == "▲ 12 Vida", "Comparar: flechas por estadística (%s)" % str(rows))
+
+
+# ---------------------------------------------------------------- Veredicto
+
+func _hero(seed_value: int, level: int, attr: String) -> Equipment:
+	_gs.call("start_new_run", seed_value)
+	_gs.set("level", level)
+	(_gs.get("allocated_attrs") as StatBlock).add_attr(attr, level * 3)
+	var eq: Equipment = _gs.get("equipment")
+	eq.wearer_level = level
+	for s: int in eq.slots:
+		eq.slots[s] = null
+	_gs.call("recompute_stats")
+	return eq
+
+
+func _test_verdict() -> void:
+	var eq: Equipment = _hero(21, 6, "strength")
+	var helm: ItemInstance = LootGenerator.create_instance(_of_slot(GameEnums.EquipSlot.HEAD), 0, 6)
+	_check.call(ItemVerdict.of(helm).kind == ItemVerdict.Kind.BETTER and ItemVerdict.of(helm).reason == "Ranura vacía", "Veredicto: con la ranura vacía lo dice")
+	eq.slots[GameEnums.EquipSlot.HEAD] = helm
+	_check.call(ItemVerdict.of(helm).kind == ItemVerdict.Kind.WORN, "Veredicto: se entera de que ya está puesto")
+	_check.call(ItemVerdict.of(helm.duplicate_with_quantity(1)).kind == ItemVerdict.Kind.SAME, "Veredicto: dos piezas iguales son «Parecido»")
+	eq.slots[GameEnums.EquipSlot.MAIN_HAND] = LootGenerator.create_instance("cleaver_1h", 0, 4)
+	var strong: ItemInstance = LootGenerator.create_instance("cleaver_1h", 0, 6)
+	eq.slots[GameEnums.EquipSlot.OFF_HAND] = LootGenerator.create_instance("cleaver_1h", 0, 1)
+	var up: ItemVerdict = ItemVerdict.of(strong)
+	_check.call(up.kind == ItemVerdict.Kind.BETTER and up.slot == GameEnums.EquipSlot.MAIN_HAND and up.delta > 0.0 and up.unit == "daño/s", "Veredicto: la misma arma con más nivel mejora")
+	var weak: ItemVerdict = ItemVerdict.of(LootGenerator.create_instance("cleaver_1h", 0, 2))
+	_check.call(weak.kind == ItemVerdict.Kind.BETTER and weak.other_hand and weak.slot == GameEnums.EquipSlot.OFF_HAND, "Veredicto: avisa si a quien gana es al arma 2")
+	eq.slots[GameEnums.EquipSlot.OFF_HAND] = strong
+	_check.call(ItemVerdict.of(LootGenerator.create_instance("cleaver_1h", 0, 1)).kind == ItemVerdict.Kind.WORSE, "Veredicto: y con menos, peor")
+	var far: ItemInstance = LootGenerator.create_instance("cleaver_1h", 0, 9)
+	_check.call(ItemVerdict.of(far).kind == ItemVerdict.Kind.USELESS and ItemVerdict.of(far).reason.begins_with("Nivel 9 (tienes 6)"), "Veredicto: sin nivel no sirve")
+	_gs.set("level", 9)
+	_check.call(ItemVerdict.of(far).kind == ItemVerdict.Kind.BETTER, "Veredicto: al subir de nivel se vuelve a calcular")
+	_gs.set("level", 6)
+	_check.call(ItemVerdict.useful("strength") and not ItemVerdict.useful("intelligence"), "Veredicto: distingue los atributos que usa")
+	_check.call(ItemVerdict.of(_make("potion_hp")).kind == ItemVerdict.Kind.NONE, "Veredicto: una poción no lleva")
+
+	# El número de la ficha es el que sale al ponérselo de verdad.
+	var wrong: String = ""
+	var contradicts: String = ""
+	for n: int in range(150):
+		if n % 30 == 0:
+			eq = _hero(30 + n, 8, ["strength", "dexterity", "intelligence", "dark_magic", "bizarre_tech"][n / 30])
+		var it: ItemInstance = LootGenerator.generate_item(_rng.randi_range(4, 8), _rng.randi() % 4, _rng, {})
+		if not it.is_equippable():
+			continue
+		var v: ItemVerdict = ItemVerdict.of(it)
+		if v.kind == ItemVerdict.Kind.WORSE and not v.reason.to_lower().contains("menos") and not v.reason.begins_with("Quita") or v.kind == ItemVerdict.Kind.BETTER and not v.rivals.is_empty() and not v.reason.to_lower().contains("más"):
+			contradicts = "%s: %s, %s" % [it.display_name, v.word(), v.reason]
+		var bag := Inventory.new()
+		bag.set_item(0, it)
+		if not bool(eq.equip_from_inventory(bag, 0, v.slot)["ok"]):
+			wrong = "no se equipa %s" % it.display_name
+		_gs.call("recompute_stats")
+		if ItemScaling.is_attack_weapon(it.base_data) and absf(ItemVerdict.dps(_gs.call("hand_stats", v.slot)) - v.value) > 1.0:
+			wrong = "%s: %.1f y no %.1f" % [it.display_name, v.value, ItemVerdict.dps(_gs.call("hand_stats", v.slot))]
+	_check.call(wrong == "", "Veredicto: el daño/s prometido es el que sale (%s)" % wrong)
+	_check.call(contradicts == "", "Veredicto: el motivo no contradice a la palabra (%s)" % contradicts)
+
+
+func _of_slot(slot: int, hands: int = -1) -> String:
+	for d: ItemData in ItemDatabase.get_all_items():
+		if d.equip_slot == slot and (hands < 0 or d.handedness == hands):
+			return d.id
+	return ""
+
+
+func _label_texts(root: Node) -> Array[String]:
+	var out: Array[String] = []
+	for l: Node in root.find_children("*", "Label", true, false):
+		if (l as Label).is_visible_in_tree():
+			out.append((l as Label).text)
+	return out
+
+
+# De un vistazo: pocos bonos, el efecto único siempre y todo lo demás solo con Alt.
+func _test_card(tip: ItemTooltip) -> void:
+	var screen := Rect2(0.0, 0.0, 640.0, 360.0)
+	var long: String = ""
+	var no_star: String = ""
+	var out: String = ""
+	var plain: String = ""
+	for d: ItemData in ItemDatabase.get_all_items():
+		var it: ItemInstance = LootGenerator.create_instance(d.id, GameEnums.ItemRarity.UNIQUE if d.category != GameEnums.ItemCategory.CONSUMABLE and d.category != GameEnums.ItemCategory.MATERIAL else 0, 6)
+		tip.show_item(it, Vector2(400.0, 200.0))
+		await _tree.process_frame
+		var lines: Array[String] = _label_texts(tip)
+		if lines.filter(func(l: String) -> bool: return l.begins_with("+") or l.begins_with("-")).size() > ItemCard.MAX_BONUSES + 1: # y el número grande
+			long = d.id
+		if it.unique_effect_text != "" and not lines.has("★ " + it.unique_effect_text):
+			no_star = d.id
+		if not it.is_equippable() and lines.size() > 4:
+			plain = "%s %s" % [d.id, lines]
+		if not it.is_equippable():
+			continue
+		Input.action_press(ItemCard.DETAIL_ACTION)
+		await _tree.process_frame
+		await _tree.process_frame
+		if not screen.encloses(tip.get_global_rect()):
+			out = "%s %s" % [d.id, tip.get_global_rect()]
+		if not tip._card.detailed or it.unique_effect_text != "" and not _label_texts(tip).has("★ " + it.unique_effect_text):
+			no_star = d.id + " (detalle)"
+		Input.action_release(ItemCard.DETAIL_ACTION)
+	_check.call(long == "", "Ficha: como mucho cuatro bonos (%s)" % long)
+	_check.call(no_star == "", "Ficha: el efecto único siempre se ve (%s)" % no_star)
+	_check.call(plain == "", "Ficha: lo que no se equipa, en una o dos líneas (%s)" % plain)
+	_check.call(out == "", "Ficha: el detalle con Alt cabe en la pantalla (%s)" % out)
+
+
+func _test_auto_equip() -> void:
+	var eq: Equipment = _hero(23, 6, "strength")
+	var helm: String = _of_slot(GameEnums.EquipSlot.HEAD)
+	var inv: Inventory = _gs.get("inventory")
+	for i: int in range(Inventory.CAPACITY):
+		inv.set_item(i, _make(helm))
+	var hp: float = (_gs.get("computed_stats") as ComputedStats).armor
+	var got: ItemInstance = LootGenerator.create_instance(helm, 0, 6)
+	_check.call(bool(_gs.call("auto_equip", got)) and eq.get_item(GameEnums.EquipSlot.HEAD) == got and (_gs.get("computed_stats") as ComputedStats).armor > hp, "Autoequipar: ranura vacía, incluso con la bolsa llena")
+	_check.call(not bool(_gs.call("auto_equip", _make(helm))) and eq.get_item(GameEnums.EquipSlot.HEAD) == got, "Autoequipar: no cambia lo que llevas")
+	var slot_of := func(id: String, level: int = 1) -> int: return int(_gs.call("auto_equip_slot", LootGenerator.create_instance(id, 0, level)))
+	_check.call(slot_of.call("cleaver_1h", 9) == -1, "Autoequipar: sin nivel, a la bolsa")
+	for want: int in [GameEnums.EquipSlot.RING_1, GameEnums.EquipSlot.RING_2, -1]:
+		_check.call(slot_of.call(_ring()) == want, "Autoequipar: anillo a la ranura libre (%d)" % want)
+		_gs.call("auto_equip", _make(_ring()))
+	var one: String = "cleaver_1h"
+	var two: String = _two_hand()
+	var shield: String = _of_slot(GameEnums.EquipSlot.OFF_HAND, GameEnums.WeaponHandedness.OFFHAND_ONLY)
+	var main: int = GameEnums.EquipSlot.MAIN_HAND
+	var off: int = GameEnums.EquipSlot.OFF_HAND
+	_check.call(slot_of.call(one) == main and slot_of.call(two) == main and slot_of.call(shield) == off, "Autoequipar: desarmado coge cualquier arma")
+	eq.slots[main] = _make(one)
+	_check.call(slot_of.call(one) == -1 and slot_of.call(two) == -1 and slot_of.call(shield) == off, "Autoequipar: con un arma, solo el escudo")
+	eq.slots[main] = null
+	eq.slots[off] = _make(one)
+	_check.call(slot_of.call(one) == -1 and slot_of.call(two) == -1, "Autoequipar: el arma 2 también cuenta como arma")
+	eq.slots[off] = _make(shield)
+	_check.call(slot_of.call(one) == main and slot_of.call(two) == -1, "Autoequipar: a dos manos no quita el escudo")
+	eq.slots[main] = _make(two)
+	eq.slots[off] = null
+	_check.call(slot_of.call(shield) == -1, "Autoequipar: sin mano libre no hay escudo")
+	eq.slots[GameEnums.EquipSlot.HEAD] = null
+	var drop := LootDrop.new()
+	drop.setup_item(got, Vector2.ZERO)
+	drop.wait_for_player_to_leave(null)
+	drop.free()
+	_check.call(int(_gs.call("auto_equip_slot", got)) == -1 and slot_of.call(helm) == GameEnums.EquipSlot.HEAD, "Autoequipar: lo tirado a propósito no vuelve a ponerse")
 
 
 # ---------------------------------------------------------------- Ratón
@@ -401,18 +552,21 @@ func _fuzz_point(eq: Equipment) -> Vector2:
 
 func _test_hud_layout() -> void:
 	_check.call(_ip._equip_panels.size() == _gs.get("equipment").slots.size(), "Muñeco: una casilla por cada ranura de equipo")
-	var rects: Array[Rect2] = []
-	for p: Panel in _hud._belt_panels + _hud._skill_panels:
-		rects.append(p.get_global_rect())
-	var overlap: bool = false
-	for i: int in range(rects.size()):
-		for j: int in range(i):
-			overlap = overlap or rects[i].intersects(rects[j])
-	var plate := Rect2(HUD.CONSOLE_POS + Vector2(82.0, 14.0), Vector2(float(UiArt.CONSOLE_SIZE.x) - 164.0, 32.0))
-	var inside: bool = true
-	for r: Rect2 in rects:
-		inside = inside and plate.encloses(r)
-	_check.call(rects.size() == 12 and not overlap and inside, "HUD: cinturón y 8 habilidades caben en la consola")
+	for two_weapons: bool in [true, false]:
+		_hud._place_skill_slots(two_weapons)
+		var rects: Array[Rect2] = []
+		for p: Panel in _hud._belt_panels + _hud._skill_panels:
+			if p.visible:
+				rects.append(p.get_global_rect())
+		var overlap: bool = false
+		for i: int in range(rects.size()):
+			for j: int in range(i):
+				overlap = overlap or rects[i].intersects(rects[j])
+		var plate := Rect2(HUD.CONSOLE_POS + Vector2(82.0, 14.0), Vector2(float(UiArt.CONSOLE_SIZE.x) - 164.0, 32.0))
+		var inside: bool = true
+		for r: Rect2 in rects:
+			inside = inside and plate.encloses(r)
+		_check.call(rects.size() == (13 if two_weapons else 12) and not overlap and inside, "HUD: cinturón, armas y habilidades caben en la consola (dos armas: %s)" % two_weapons)
 	_gs.set("buffs", _FakeBuffs.new())
 	for i: int in range(240):
 		await _tree.process_frame
@@ -428,6 +582,7 @@ func _test_hud_layout() -> void:
 		await _tree.process_frame
 		fits = fits and Rect2(0.0, 0.0, 640.0, 360.0).encloses(tip.get_global_rect())
 	_check.call(fits, "Tooltip: siempre dentro de la pantalla")
+	await _test_card(tip)
 	tip.hide_tooltip()
 
 
@@ -451,5 +606,15 @@ func _test_real_world() -> void:
 		pl.global_position = home
 		await _tree.create_timer(0.3).timeout
 		_check.call(_inv(0) != null and _inv(0).base_data.id == potions.base_data.id, "Suelo: al alejarse y volver se recoge")
+	var eq: Equipment = _gs.get("equipment")
+	eq.slots[GameEnums.EquipSlot.HEAD] = null
+	var helm: ItemInstance = _make(_of_slot(GameEnums.EquipSlot.HEAD))
+	var before: Dictionary = _census(_gs.get("inventory"), eq, [helm])
+	var drop: LootDrop = w.call("drop_item", helm, (w.call("get_player") as Node2D).global_position + Vector2(40.0, 0.0))
+	drop._label_hovered = true
+	await _tree.process_frame
+	await _tree.process_frame
+	_check.call(drop._tip != null and drop._tip.visible and drop._verdict_label.text.contains("Mejora"), "Suelo: la etiqueta y la ficha dicen si mejora")
+	_check.call(drop.try_pickup() and eq.get_item(GameEnums.EquipSlot.HEAD) == helm and _census(_gs.get("inventory"), eq, []) == before, "Suelo: lo recogido va a la ranura vacía, sin duplicarse")
 	w.free()
 	await _tree.process_frame

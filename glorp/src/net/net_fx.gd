@@ -174,6 +174,9 @@ static func _play_one(world: WorldRoot, peer_id: int, kind: String, a: Array) ->
 				var opts: Dictionary = _unpack(peer_id, a[2])
 				if a[0] != "sil" or opts.has("tex"):
 					VfxForge.play(a[0], a[1], opts)
+		"weapon":
+			if _fits(a, [TYPE_STRING, TYPE_VECTOR2, TYPE_VECTOR2, TYPE_FLOAT, TYPE_INT, TYPE_BOOL]) and WeaponFx.LIFE.has(a[0]) and WeaponFx.INKS.has(a[4]):
+				WeaponFx.play(world, a[0], a[1], a[2], clampf(a[3], 0.0, 200.0), a[4], a[5])
 		"shot":
 			_play_shot(world, peer_id, a)
 	hushed = before
