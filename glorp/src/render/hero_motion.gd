@@ -292,7 +292,7 @@ static func _build(anim: String) -> Array[HeroPose]:
 static func _ultimate(anim: String) -> Array:
 	match anim:
 		"raise":
-			# Campana del Alba: recoge la cuerda del suelo y tira de ella con los dos brazos al cielo.
+			# Campana del Gozo: recoge la cuerda del suelo y tira de ella con los dos brazos al cielo.
 			return [
 				{"time": 0.15, "body": 4, "lean": 2, "head": Vector2i(1, 2), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(3, 0), "hand_back": Vector2i(4, 7), "hand_front": Vector2i(3, 7), "sway": -1.0, "charge": 1, "eyes": HeroPose.Eyes.SHUT},
 				{"time": 0.20, "body": 0, "lean": 0, "head": Vector2i(0, 0), "foot_back": Vector2i(-3, 0), "foot_front": Vector2i(3, 0), "hand_back": Vector2i(3, -1), "hand_front": Vector2i(1, -1), "sway": 1.0, "lift": 2.0, "charge": 2, "eyes": HeroPose.Eyes.SHUT},
@@ -312,7 +312,7 @@ static func _ultimate(anim: String) -> Array:
 				{"time": 0.09, "sway": 0.5},
 			]
 		"rend":
-			# Fauces del Abismo: abre los brazos de par en par y cierra las garras de golpe.
+			# Fauces del Vertedero: abre los brazos de par en par y cierra las garras de golpe.
 			return [
 				{"time": 0.15, "body": 1, "lean": 1, "head": Vector2i(0, 1), "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 0), "hand_back": Vector2i(3, 3), "hand_front": Vector2i(-1, 3), "sway": 1.0, "charge": 1},
 				{"time": 0.20, "body": -2, "lean": -2, "head": Vector2i(-1, -1), "foot_back": Vector2i(-4, 0), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(-7, -5), "hand_front": Vector2i(7, -6), "sway": 3.0, "lift": 6.0, "charge": 3, "hair": 2, "wind": true},
@@ -322,7 +322,7 @@ static func _ultimate(anim: String) -> Array:
 				{"time": 0.10, "sway": 0.5},
 			]
 		"signal":
-			# Expreso de Chatarra: alza el brazo de guardagujas y lo baja señalando la vía.
+			# Expreso Errante: alza el brazo de guardagujas y lo baja señalando la vía.
 			return [
 				{"time": 0.15, "body": 1, "lean": -1, "head": Vector2i(0, 0), "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(1, 0), "hand_back": Vector2i(-2, 4), "hand_front": Vector2i(1, -2), "sway": 1.0},
 				{"time": 0.20, "body": -2, "lean": -1, "head": Vector2i(-1, -1), "foot_back": Vector2i(-2, 0), "foot_front": Vector2i(2, 1), "hand_back": Vector2i(-2, 3), "hand_front": Vector2i(0, -10), "sway": 2.0, "lift": 1.0, "hair": 1},
@@ -332,7 +332,7 @@ static func _ultimate(anim: String) -> Array:
 				{"time": 0.09, "sway": 0.5},
 			]
 		"iai":
-			# Corte Único: agazapado con la mano en la vaina, un solo tajo y quieto con el brazo tendido.
+			# Corte Dimensional: agazapado con la mano en la vaina, un solo tajo y quieto con el brazo tendido.
 			return [
 				{"time": 0.15, "body": 4, "lean": 1, "head": Vector2i(1, 1), "foot_back": Vector2i(-5, 0), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(0, 5), "hand_front": Vector2i(-7, 5), "sway": 0.0, "eyes": HeroPose.Eyes.SHUT},
 				{"time": 0.20, "body": 5, "lean": 2, "head": Vector2i(1, 2), "foot_back": Vector2i(-6, 0), "foot_front": Vector2i(5, 0), "hand_back": Vector2i(-1, 5), "hand_front": Vector2i(-8, 5), "sway": -0.5, "eyes": HeroPose.Eyes.SHUT},
@@ -342,7 +342,7 @@ static func _ultimate(anim: String) -> Array:
 				{"time": 0.09, "sway": 0.5},
 			]
 		"heave":
-			# Montaña a Cuestas: hunde las manos en el suelo, sube la mole sobre la cabeza y la lanza.
+			# Roca Madre: hunde las manos en el suelo, sube la mole sobre la cabeza y la lanza.
 			return [
 				{"time": 0.15, "body": 6, "lean": 2, "head": Vector2i(1, 2), "foot_back": Vector2i(-4, 0), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(6, 8), "hand_front": Vector2i(3, 8), "sway": -1.0, "eyes": HeroPose.Eyes.PAIN},
 				{"time": 0.20, "body": 0, "lean": -2, "head": Vector2i(-1, 1), "foot_back": Vector2i(-5, 0), "foot_front": Vector2i(4, 0), "hand_back": Vector2i(2, -8), "hand_front": Vector2i(-2, -8), "sway": 3.0, "lift": 1.0, "hair": 1, "eyes": HeroPose.Eyes.PAIN},

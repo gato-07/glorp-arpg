@@ -132,6 +132,10 @@ var _forced_arc: float = 0.0
 var _forced_on_arrive: Callable = Callable()
 ## En una sala, segundos que faltan para levantarse tras caer.
 var _down_left: float = 0.0
+## Tren que lo lleva (ScrapExpress): manda en su posición. null = a pie.
+var _ride: Node2D = null
+## Altura a la que se ve el cuerpo mientras va subido a algo.
+var _lift: float = 0.0
 
 
 func _ready() -> void:
@@ -159,6 +163,8 @@ func _exit_tree() -> void:
 
 
 func _on_zone_changed(_zone_id: String, _zone_name: String) -> void:
+	_ride = null
+	_set_lift(0.0)
 	_cancel_force_move()
 	cancel_attack()
 	_body_push = Vector2.ZERO
@@ -395,9 +401,10 @@ func _trigger_action_anim(anim_name: String, duration: float, squash: Vector2) -
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, 0.5))
+	# Subido a algo, la sombra y los avisos van con el cuerpo
+	draw_set_transform(Vector2(0.0, 1.0 - _lift), 0.0, Vector2(1.0, 0.5))
 	draw_circle(Vector2.ZERO, 7.0, Color(0.0, 0.0, 0.0, 0.38))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_set_transform(Vector2(0.0, -_lift), 0.0, Vector2.ONE)
 
 	if not _has_texture:
 		var body_col: Color = Color(1.0, 0.35, 0.35, 1.0) if _flash_timer > 0.0 else Color("#5FA8FF")
@@ -565,7 +572,10 @@ func _physics_process(delta: float) -> void:
 	if not ui_blocked:
 		_tick_held()
 
-	var input_vec: Vector2 = Vector2.ZERO if ui_blocked else Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var riding: bool = is_riding()
+	if not riding and _lift > 0.0:
+		_set_lift(move_toward(_lift, 0.0, 110.0 * delta))
+	var input_vec: Vector2 = Vector2.ZERO if ui_blocked or riding else Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if _dash_timer > 0.0:
 		_dash_timer = maxf(0.0, _dash_timer - delta)
 		velocity = _dash_dir * DASH_SPEED
@@ -579,6 +589,9 @@ func _physics_process(delta: float) -> void:
 	if _forced_time > 0.0:
 		velocity = Vector2.ZERO
 		_tick_force_move(delta)
+	elif riding:
+		velocity = Vector2.ZERO
+		_body_push = Vector2.ZERO
 	else:
 		move_and_slide()
 
@@ -1393,6 +1406,7 @@ func _fire_gun(kind: String, origin: Vector2, aim: Vector2, dmg_type: int, push:
 
 # Slot 1: Impulso Cinético (Shift / Space)
 func _try_cast_dash() -> void:
+	leave_ride() # Impulso baja del tren, aunque aún esté en espera
 	if _cooldowns[1] > 0.0 or _forced_time > 0.0:
 		return
 	cancel_attack()
@@ -1517,7 +1531,7 @@ func is_dashing() -> bool:
 
 
 ## Deja listo el Impulso.
-## Paso sin Fin: el Impulso recién gastado vuelve en `seconds`.
+## Paso de la Muerte: el Impulso recién gastado vuelve en `seconds`.
 func hasten_dash(seconds: float) -> void:
 	_cooldowns[1] = minf(_cooldowns[1], seconds)
 	_durations[1] = seconds
@@ -1540,6 +1554,7 @@ func is_facing_left() -> bool:
 
 ## Traslado instantáneo. El destino debe venir de last_walkable_*.
 func teleport(target: Vector2) -> void:
+	_ride = null
 	_cancel_force_move()
 	cancel_attack()
 	_dash_timer = 0.0
@@ -1550,6 +1565,7 @@ func teleport(target: Vector2) -> void:
 
 ## Desplazamiento forzado (saltos y embestidas). El destino debe venir de last_walkable_*.
 func force_move(target: Vector2, duration: float, arc_height: float, on_arrive: Callable) -> void:
+	_ride = null
 	cancel_attack()
 	_body_push = Vector2.ZERO
 	_dash_timer = 0.0
@@ -1578,8 +1594,50 @@ func _tick_force_move(delta: float) -> void:
 
 func _jump_height() -> float:
 	if _forced_time <= 0.0:
-		return 0.0
-	return sin((_forced_time / _forced_duration) * PI) * _forced_arc
+		return _lift
+	return _lift + sin((_forced_time / _forced_duration) * PI) * _forced_arc
+
+
+# --- Subido a algo que se mueve (Expreso Errante) ---------------------------------
+
+func board(ride: Node2D) -> void:
+	_cancel_force_move()
+	_dash_timer = 0.0
+	_body_push = Vector2.ZERO
+	velocity = Vector2.ZERO
+	_ride = ride
+
+
+func is_riding() -> bool:
+	return is_instance_valid(_ride) and not _ride.is_queued_for_deletion()
+
+
+func is_aboard(ride: Node2D) -> bool:
+	return is_instance_valid(_ride) and _ride == ride
+
+
+## Un paso del viaje. En marcha nada lo hiere, igual que en un salto.
+func ride_along(at: Vector2, height: float, moving: bool) -> void:
+	global_position = at
+	_set_lift(height)
+	if moving:
+		_invuln_timer = maxf(_invuln_timer, 0.1)
+
+
+## Se baja donde esté, siempre con sitio para el cuerpo.
+func leave_ride() -> void:
+	if not is_instance_valid(_ride):
+		return
+	_ride = null
+	if is_inside_tree():
+		global_position = footing(global_position)
+
+
+func _set_lift(height: float) -> void:
+	if _lift != height:
+		_lift = height
+		z_index = 1 if height > 0.0 else 0 # por delante de lo que lo lleva
+		queue_redraw()
 
 
 # --- Mesa de Moraga ---------------------------------------------------------------
@@ -1652,9 +1710,34 @@ func last_walkable_between(from: Vector2, target: Vector2) -> Vector2:
 	return _march(from, target, 0.0)
 
 
-func _march(from: Vector2, target: Vector2, margin: float) -> Vector2:
+## Hueco más cercano a un punto pisable donde cabe el cuerpo, sin cruzar muros.
+func footing(at: Vector2) -> Vector2:
+	var zone: ZoneData = _zone()
+	if zone == null or _has_room(zone, at, 7.0):
+		return at
+	for r: float in [4.0, 8.0, 12.0, 16.0]:
+		for k: int in range(8):
+			var p: Vector2 = at + Vector2.from_angle(TAU * float(k) / 8.0) * r
+			if _has_room(zone, p, 7.0) and last_walkable_between(at, p) == p:
+				return p
+	return at
+
+
+func _zone() -> ZoneData:
 	var wr: Node = _get_world_root()
-	var zone: ZoneData = wr.call("get_current_zone") as ZoneData if wr != null else null
+	return wr.call("get_current_zone") as ZoneData if wr != null else null
+
+
+static func _has_room(zone: ZoneData, p: Vector2, margin: float) -> bool:
+	for off: Vector2 in [Vector2(margin, -2.0), Vector2(-margin, -2.0), Vector2(0.0, margin - 2.0), Vector2(0.0, -margin - 2.0)]:
+		var t: Vector2i = zone.world_to_tile(p + off)
+		if not zone.is_walkable(t.x, t.y):
+			return false
+	return true
+
+
+func _march(from: Vector2, target: Vector2, margin: float) -> Vector2:
+	var zone: ZoneData = _zone()
 	if zone == null:
 		return target
 	var best: Vector2 = from
@@ -1664,12 +1747,7 @@ func _march(from: Vector2, target: Vector2, margin: float) -> Vector2:
 		var here: Vector2i = zone.world_to_tile(p)
 		if not zone.is_walkable(here.x, here.y):
 			break
-		var free: bool = true
-		if margin > 0.0:
-			for off: Vector2 in [Vector2(margin, -2.0), Vector2(-margin, -2.0), Vector2(0.0, margin - 2.0), Vector2(0.0, -margin - 2.0)]:
-				var t: Vector2i = zone.world_to_tile(p + off)
-				free = free and zone.is_walkable(t.x, t.y)
-		if free:
+		if margin <= 0.0 or _has_room(zone, p, margin):
 			best = p
 	return best
 
@@ -1957,6 +2035,8 @@ func receive_damage(raw_amount: float, damage_type: int) -> void:
 		_respawning = true
 		EventBus.player_died.emit()
 		_death_timer = DEATH_TIME
+		leave_ride()
+		_set_lift(0.0)
 		_cancel_force_move()
 		cancel_attack()
 		_body_push = Vector2.ZERO

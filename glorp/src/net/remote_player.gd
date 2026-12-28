@@ -46,6 +46,8 @@ var _glide := Glide.new()
 var _time: float = 0.0
 var _echo_left: float = 0.0
 var _echo_color: Color = Color.WHITE
+## Altura a la que va subido (la pone el fantasma del Expreso Errante): mueve su sombra y lo dibuja delante.
+var lift: float = 0.0
 
 
 static func is_valid_pose(data: PackedFloat32Array) -> bool:
@@ -169,6 +171,8 @@ func _process(delta: float) -> void:
 	_off.z_index = 1 if _flag(F_OFF_FRONT) else 0
 	_main.self_modulate.a = 0.0 if _flag(F_MAIN_GONE) else 1.0
 	_off.self_modulate.a = 0.0 if _flag(F_OFF_GONE) else 1.0
+	lift = move_toward(lift, 0.0, 110.0 * delta)
+	z_index = 1 if lift > 0.0 else 0
 	_label.modulate.a = 0.45 if _flag(F_HIDDEN) else 1.0
 	if _flag(F_DASH):
 		_echo_left -= delta
@@ -192,9 +196,9 @@ func _place_weapon(spr: Sprite2D, at: int, tint: Color) -> void:
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, 0.5))
+	draw_set_transform(Vector2(0.0, 1.0 - lift), 0.0, Vector2(1.0, 0.5))
 	draw_circle(Vector2.ZERO, 7.0, Color(0.0, 0.0, 0.0, 0.38))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_set_transform(Vector2(0.0, -lift), 0.0, Vector2.ONE)
 	if _flag(F_WARCRY):
 		Player.draw_warcry(self, _time, 1.0)
 	if _flag(F_WHIRL):

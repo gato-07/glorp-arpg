@@ -13,8 +13,10 @@ func run(tree: SceneTree, check: Callable) -> void:
 	_hero_options(check)
 	_hero_frames(check)
 	_creatures(check)
+	_cave_looks(check)
 	_biome_props_and_floors(check)
 	await _in_world(tree, check)
+	await _looks_in_world(tree, check)
 	tree.root.get_node("GameState").call("start_new_run", 777)
 
 
@@ -124,6 +126,65 @@ func _creatures(check: Callable) -> void:
 		check.call(looks.size() == BossMotion.patterns(id).size(), "%s: cada ataque se anuncia con una postura distinta" % id)
 	check.call(CreatureArt.windup_frame(0.0) == 0 and CreatureArt.windup_frame(1.0) == CreatureArt.RELEASE_FRAME - 1, "La anticipación acaba justo antes del golpe")
 	check.call(CreatureArt.release_frame(0.0) == CreatureArt.RELEASE_FRAME and CreatureArt.release_frame(1.0) == CreatureArt.ACTION_FRAMES - 1, "El golpe arranca en su frame")
+
+
+## Enemigos con aspecto propio en su caverna: completos y distintos del normal.
+func _cave_looks(check: Callable) -> void:
+	for id: String in CaveFoeArt.SPRITES:
+		var base: String = CaveFoeArt.base_of(id)
+		var ok: bool = true
+		var moving: bool = true
+		for anim: String in CreatureArt.anims_of(base):
+			var frames: Array[Texture2D] = PixelArtFactory.get_animation_frames(id, anim)
+			var normal: Array[Texture2D] = PixelArtFactory.get_animation_frames(base, anim)
+			ok = ok and frames.size() == normal.size()
+			for i: int in range(frames.size()):
+				ok = ok and Vector2i(frames[i].get_size()) == CaveFoeArt.SPRITES[id] and frames[i].get_image().get_data() != normal[i].get_image().get_data()
+			moving = moving and frames[0].get_image().get_data() != frames[1].get_image().get_data()
+		check.call(ok and CreatureArt.anims_of(id) == CreatureArt.anims_of(base), "%s: las mismas animaciones que %s, con otro dibujo" % [id, base])
+		check.call(moving, "%s: los frames cambian" % id)
+	for id: String in CaveFoeArt.SHOTS:
+		check.call(PixelArtFactory.get_sprite(id).get_image().get_used_rect().get_area() > 40, "%s: disparo dibujado" % id)
+	check.call(CaveFoeArt.sprite_for("void_acolyte", "ashen_foundry") == "void_acolyte" and CaveFoeArt.sprite_for("coil_drone", "crystal_glacier_cave") == "coil_drone" and CaveFoeArt.shot_for("proj_tech", "crystal_glacier_cave").is_empty(), "Fuera de su caverna, el aspecto de siempre")
+
+
+## Cada equipo deduce el aspecto de su zona; reglas, hitbox y animaciones no se enteran.
+func _looks_in_world(tree: SceneTree, check: Callable) -> void:
+	tree.root.get_node("GameState").call("start_new_run", 777)
+	var world: WorldRoot = (load("res://src/world/world_root.tscn") as PackedScene).instantiate() as WorldRoot
+	tree.root.add_child(world)
+	for zone: String in CaveFoeArt.ZONES:
+		world.load_zone(zone)
+		world.get_player().set("_invuln_timer", 9999.0)
+		var ok: bool = true
+		var chief: Enemy = null
+		for n: Node in tree.get_nodes_in_group("enemies"):
+			var e: Enemy = n as Enemy
+			if e == null or e.is_queued_for_deletion():
+				continue
+			ok = ok and e.look == CaveFoeArt.sprite_for(e.enemy_type, zone, e.is_guardian())
+			if e.is_guardian():
+				chief = e
+		check.call(ok and chief != null and chief.look.ends_with("_chief"), "%s: todos con su aspecto y el guardián con el suyo" % zone)
+		if chief == null:
+			continue
+		var twin: Enemy = world.spawn_puppet([9001, false, chief.enemy_type, chief.enemy_level, true, chief.max_hp, chief.hp, chief.global_position, WorldRoot.GUARDIAN]) as Enemy
+		check.call(twin.look == chief.look and twin.get("_anim_names") == chief.get("_anim_names"), "%s: un invitado lo ve igual sin que viaje por la red" % zone)
+		twin.queue_free()
+		var before: int = _art_keys()
+		world.spawn_foe_projectile(chief.global_position, Vector2.RIGHT, 100.0, 1.0, GameEnums.DamageType.DARK_MAGIC, "proj_void", 1.0)
+		var shot: Projectile = world.get_effects_layer().get_child(-1) as Projectile
+		check.call(shot.get("_sprite_id") == "proj_void" and (shot.get("_collision").shape as CircleShape2D).radius == 4.5 and not (shot.get("_look") as Array).is_empty(), "%s: el disparo cambia de dibujo, no de tamaño ni de vuelo" % zone)
+		chief.take_damage(1.0e9, 0, false)
+		var ghosts: Array = world.get_node("DeathFx").get("_ghosts")
+		check.call(_art_keys() == before and ghosts.back().frames == PixelArtFactory.get_animation_frames(chief.look, "death"), "%s: cae con su propio dibujo, ya preparado" % zone)
+		await _wait(tree, 0.05)
+	world.load_zone("overworld")
+	await _wait(tree, 0.05)
+	check.call(tree.get_nodes_in_group("enemies").all(func(n: Node) -> bool: return n.is_queued_for_deletion() or not n is Enemy or (n as Enemy).look == (n as Enemy).enemy_type), "En el resto de zonas, todos como siempre")
+	tree.root.remove_child(world)
+	world.queue_free()
+	await tree.process_frame
 
 
 func _biome_props_and_floors(check: Callable) -> void:

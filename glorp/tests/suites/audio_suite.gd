@@ -16,6 +16,7 @@ func run(tree: SceneTree, check: Callable) -> void:
 	var backup: PackedByteArray = FileAccess.get_file_as_bytes(SETTINGS_PATH) if had_file else PackedByteArray()
 	var sm: Node = tree.root.get_node("SoundManager")
 	_test_sfx(sm, check)
+	_test_choir_chord(sm, check)
 	_test_buses(sm, check)
 	_restore(had_file, backup)
 	_test_composer(check)
@@ -43,6 +44,34 @@ func _test_sfx(sm: Node, check: Callable) -> void:
 	for id: String in ["die_spore_crawler", "die_void_acolyte", "die_coil_drone"]:
 		datas[(sm.call("get_stream", id) as AudioStreamWAV).data.size()] = true
 	check.call(datas.size() == 3, "Cada enemigo tiene su sonido de muerte")
+
+
+## La onda del Coro del Gozo: tríada mayor limpia, sin recortar, y en cualquiera de sus tonos.
+func _test_choir_chord(sm: Node, check: Callable) -> void:
+	var wav: AudioStreamWAV = sm.call("get_stream", "choir") as AudioStreamWAV
+	var peak: int = 0
+	var power: Array[float] = []
+	power.resize(12)
+	for i: int in range(wav.data.size() / 2):
+		peak = maxi(peak, absi(wav.data.decode_s16(i * 2)))
+	check.call(peak > 6000 and peak < 30000, "El coro no recorta (pico %d)" % peak)
+	for midi: int in range(60, 96):
+		var coeff: float = 2.0 * cos(TAU * 440.0 * pow(2.0, (midi - 69) / 12.0) / float(wav.mix_rate))
+		var a: float = 0.0
+		var b: float = 0.0
+		for i: int in range(8192):
+			var s: float = float(wav.data.decode_s16((i + 2000) * 2)) * (0.5 - 0.5 * cos(TAU * i / 8192.0)) + coeff * a - b
+			b = a
+			a = s
+		power[midi % 12] += a * a + b * b - coeff * a * b
+	var rest: float = 0.0
+	for n: int in range(12):
+		if not n in [0, 4, 7]:
+			rest = maxf(rest, power[n])
+	check.call(minf(power[0], minf(power[4], power[7])) > rest * 10.0, "El coro es do, mi y sol (%.0f veces sobre el resto)" % (minf(power[0], minf(power[4], power[7])) / maxf(1.0, rest)))
+	for key: float in DawnChoir.KEYS:
+		var semis: float = 12.0 * log(key) / log(2.0)
+		check.call(absf(semis - roundf(semis)) < 0.02, "Tono del coro afinado (%.2f semitonos)" % semis)
 
 
 func _test_buses(sm: Node, check: Callable) -> void:
@@ -240,13 +269,13 @@ func _test_music_manager(tree: SceneTree, check: Callable) -> void:
 			bus.emit_signal("boss_defeated", z["boss_name"])
 			check.call(str(mm.get("current_theme")) == z["id"], "%s: al vencer vuelve su zona" % z["boss_name"])
 	# Zonas intermedias y cavernas cambian al tema esperado
-	bus.emit_signal("zone_changed", "ashfrost_pass", "Escarcha Negra")
+	bus.emit_signal("zone_changed", "ashfrost_pass", "Los Refrigeradores")
 	check.call(str(mm.get("current_theme")) == "ashfrost_pass", "ashfrost_pass usa su tema propio")
 	bus.emit_signal("zone_changed", "drowned_rails", "Vías Anegadas")
 	check.call(str(mm.get("current_theme")) == "drowned_rails", "drowned_rails usa su tema propio")
-	bus.emit_signal("zone_changed", "ashen_foundry_cave", "Galerías de Escoria")
+	bus.emit_signal("zone_changed", "ashen_foundry_cave", "Gran Fábrica Fundida")
 	check.call(str(mm.get("current_theme")) == "cave_ashen_foundry", "Caverna usa tema de caverna de su zona madre")
-	bus.emit_signal("zone_changed", "ashen_foundry_cave2", "Fondo de Escoria")
+	bus.emit_signal("zone_changed", "ashen_foundry_cave2", "Fondo de la Fábrica")
 	check.call(str(mm.get("current_theme")) == "cave_ashen_foundry", "Segunda planta comparte tema de caverna con la primera")
 	bus.emit_signal("zone_changed", "dungeon_boss", "Catedral")
 	limit = Time.get_ticks_msec() + 30000

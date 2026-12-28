@@ -47,11 +47,13 @@ Los 4 nodos base están en `skill_tree_database.gd`; la expansión (4 más por �
 | Ninja | Clones de Sombra, Paso Fantasma, Abanico de Shurikens, Emboscada Letal | Bomba de Hollín, Senda de Cuchillas, Filo de Cicuta, Reflejo de Humo | Permuta Sombría, Danza de las Mil Sombras, Primer Filo |
 | Orco | Torbellino de Sangre, Piel de Hierro, Grito de Guerra, Furia Berserker | Salto Demoledor, Tótem de Guerra, Hacha Carnicera, Festín de Cráneos | Grieta Sísmica, Negarse a Morir, Rencor |
 
-Segunda culminante y bufo: Clérigo, Campana del Alba y Coro del Alba; Mago, Rayo Prismático y Doble Astral; Brujo, Fauces del Abismo; Ingeniero, Expreso de Chatarra y Batería de Campo (potencia torretas, drones, minas y vallas); Ninja, Corte Único y Paso sin Fin; Orco, Montaña a Cuestas. Nombres **provisionales**.
+Segunda culminante y bufo: Clérigo, Campana del Gozo y Coro del Gozo; Mago, Rayo Prismático y Proyección del Espíritu; Brujo, Fauces del Vertedero; Ingeniero, Expreso Errante y Batería Glórpica de Campo (potencia torretas, drones, minas y vallas); Ninja, Corte Dimensional y Paso de la Muerte; Orco, Roca Madre.
 
 La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo en el mundo son una entidad con su copia para la sala en `SkillGhosts`. Iconos en `src/render/skill_icon_*.gd`.
 
 - **Cámara:** `WorldRoot.play_camera(pasos)` la mueve con `CameraDirector`: acercamiento en píxeles enteros, desplazamiento, temblor y cámara lenta. Se cancela al morir, cambiar de zona, salir del combate o abrir un panel. Solo afecta a quien lanza, y en sala nunca toca `Engine.time_scale`.
+- **Bonos temporales sin ficha:** `BuffState.mark(id, valor, duración, nombre, icono)` guarda un porcentaje que sale en la tira del HUD sin recalcular estadísticas; quien lo aplica lo lee con `value_of(id)`. Se renueva, no se acumula. Lo usa Campana del Gozo: `PlayerPassives.modify_hit` sube con él el daño blanco. El apoyo a aliados (Campana y Coro) lo aplica cada equipo a su jugador desde el fantasma, con tope en `SkillGhosts.LIMITS`.
+- **Montar en una entidad:** `Player.board(entidad)` le cede la posición; ella llama a `ride_along(punto, altura, en_marcha)` en cada paso y `leave_ride()` baja al jugador en un hueco con sitio (`footing`). `force_move`, `teleport`, Impulso, la muerte y el cambio de zona lo sueltan solos. En sala, el fantasma del Expreso se coloca bajo su pasajero, no según su propio reloj. La velocidad de la Batería sale de `FieldBattery.haste_at` y cuenta también las de los compañeros. El Corte Dimensional guarda el daño y lo aplica a los 0,8 s aunque su nodo ya no exista.
 - **Panel:** en `SkillTreePanel` las zonas son fijas y el texto se ajusta dentro; `cell_pos` y `route` dibujan cualquier celda (tier 0 a 4, columna 0 a 2).
 
 ## Lobby, comercio y maestra
@@ -77,6 +79,7 @@ La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo
 
 - `HeroArt`: héroe por capas según `GameState.appearance`. Una opción nueva en `HeroArt` aparece sola en la pantalla de creación. Poses en `hero_pose.gd` / `hero_motion.gd`.
 - `CreatureArt` (`minion_art.gd`, `boss_art.gd`): enemigos y jefes. `NpcArt`: NPC y mobiliario.
+- `CaveFoeArt`: aspecto propio de los enemigos según la caverna. `sprite_for(tipo, zona, guardián)` da el dibujo, `Enemy.look` lo guarda y `STYLES` reúne los colores de luz, aviso, carga y disparo. `enemy_type` no cambia (IA, daño, botín, códice y sonidos dependen de él) y nada viaja por la red: cada equipo lo deduce de su zona. `CreatureArt.warm_zone` prepara los cuadros desde la zona madre. Un aspecto nuevo necesita su zona en `ZONES`, su lienzo en `SPRITES`, sus colores en `STYLES` (y su caso en `palette`), su dibujo en `draw`, su sufijo en `base_of` y su muerte en `DeathFx.spawn_enemy`.
 - `ItemArt` (`item_art_recipes.gd`): un icono por objeto base; `PixelArtFactory.get_instance_icon(item)` añade variaciones por rareza, afijos y `visual_seed`.
 - Un consumible nuevo se define con `ItemData.use_effect` / `use_params`, que interpreta `ConsumableEffects`.
 
@@ -107,14 +110,14 @@ La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo
 
 ## Zonas, cavernas y jefes
 
-Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el tipo: `main` (con jefe), `mid` (de paso) y `cave` (caverna de su `parent`). Las dos últimas heredan un tier y tienen **guardián** en vez de jefe. Los nombres de zonas de paso, cavernas y guardianes son **provisionales**, igual que los de la Ciénaga y el Osario, hasta definir el mundo.
+Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el tipo: `main` (con jefe), `mid` (de paso) y `cave` (caverna de su `parent`). Las dos últimas heredan un tier y tienen **guardián** en vez de jefe. Lo decidido sobre cada lugar está en `docs/LORE.md`; los demás nombres siguen siendo **provisionales**.
 
 | Tier | Nivel | Zona | Tamaño | Jefe o guardián | Cavernas |
 | --- | --- | --- | --- | --- | --- |
 | 0 | — | Bastión de Petrichor (`hub`) | `48×32` | — (Lobby) | — |
 | 1 | 1–4 | Páramo de Esporas (`overworld`) | `156×118` | **Matriarca Fúngica** (`boss_matriarch`) | 1 |
 | 2 | 3–6 | Forja Cenicienta (`ashen_foundry`) | `172×132` | **Coloso de Escoria** (`boss_colossus`) | 2 |
-| 2 | 5–8 | Paso de la Escarcha Negra (`ashfrost_pass`) | de paso | Vigía de la Escarcha | — |
+| 2 | 5–8 | Cumbre de los Refrigeradores (`ashfrost_pass`) | de paso | Vigía de la Escarcha | — |
 | 3 | 6–9 | Páramo Cristalino (`crystal_glacier`) | `176×132` | **Serafín Criogénico** (`boss_seraph`) | 1 |
 | 4 | 8–11 | Ciénaga Voltaica (`volt_marsh`) | `166×128` | **Anguila Madre** (`boss_eel`) | 2 |
 | 4 | 10–13 | Vías Anegadas (`drowned_rails`) | de paso | Guardagujas Hundido | — |
@@ -125,7 +128,7 @@ Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el t
 - **Portales y bocas:** `ZoneLinks.apply` los enlaza según el orden del registro; un generador no necesita saber cuál es su vecina. Las principales marcan su boca con `ZoneBuilder.cave_site`.
 - **Cavernas:** ids `<zona>_cave` y `<zona>_cave2`, un solo generador (`zone_cave.gd`) con un estilo por zona. Solo se entra por su boca o por un portal abierto dentro (`Expedition.can_enter`). No tienen lugares de interés ni punto de control.
 - **Guardián:** un campeón con ficha en el registro y un ataque de `Enemy.GUARDIAN_MOVES`. Premio seguro para cada jugador.
-- Añadir una zona: entrada en `ZoneRegistry`, generador en `src/core/world/zones/`, suelo en `biome_floors.gd`, decorado en `biome_art.gd`, tema en `music_themes.gd`, tema de su jefe en `boss_scores/` y motivo en `zone_transition.gdshader`.
+- Añadir una zona: entrada en `ZoneRegistry`, generador en `src/core/world/zones/`, suelo en `biome_floors.gd`, decorado en `biome_art.gd` (los refrigeradores y las piezas de fábrica, en `relic_props.gd`), tema en `music_themes.gd`, tema de su jefe en `boss_scores/` y motivo en `zone_transition.gdshader`.
 - `TileType.GAP` (agua, lava, foso) no se pisa pero deja pasar disparos. Los peligros del suelo están en `ZoneHazards`.
 - Los enemigos a más de 700 px se duermen (`WorldRoot._update_enemy_sleep`). En un test con el jugador lejos, pon `_sleep_timer` alto.
 - `ZoneTransition.play(zona, tipo, al_tapar)`: la zona se carga con la pantalla cubierta. En headless no anima salvo `force_animation`.
@@ -156,6 +159,8 @@ Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el t
 - **Simulador:** `--script res://tests/tools/run_balance_sim.gd -- 9 quick` (unos 10 s; sin `quick` añade las comparaciones). Recorre también zonas de paso y cavernas. Sus tablas de enemigos y jefes son copias: actualízalas si cambian las fórmulas.
 
 ## Luz y partículas
+
+El suelo se pinta en tres pasos. `FloorPainter` compone las baldosas y `FloorDetails` estampa encima menudencias por bioma (matas, grietas, huesos, tuercas), siempre iguales con la misma semilla. `FloorSurface` es el shader del `FloorSprite`: redondea y desgasta los bordes entre terrenos, da volumen a las masas de muro, varía el tono en manchas y mueve agua, lava y bruma. Nada de esto toca `ZoneData` ni las colisiones, que siguen por baldosas. Una zona nueva necesita su entrada en `FloorSurface.LOOKS` y en `FloorDetails.SETS`.
 
 `LightField` (z 17) reúne hasta 48 luces visibles, las suma en un mapa de 656×376 y con él aplica penumbra, color, neblina, sombra de muros y viñeta; en las cavernas es también la oscuridad. Las luces fijas salen de `LightSources`; las breves se piden con `LightField.flash()` y las pegadas a un nodo con `LightField.glow()`. `FlameArt` genera las llamas y su parpadeo, y `FxParticles` (z 18) agrupa brasas, humo, chispas y polvo con tope. El ajuste «Efectos de luz» se guarda en `settings.cfg`, sección `video`, clave `light`.
 

@@ -27,6 +27,8 @@ var _collision: CollisionShape2D = null
 var _configured: bool = false
 var _has_texture: bool = false
 var _lit: bool = false
+## Disparo enemigo con el aspecto de su caverna: [dibujo, color]. No cambia vuelo ni tamaño.
+var _look: Array = []
 var world_zone: RefCounted = null
 var hit_source: int = PlayerPassives.SRC_DIRECT
 ## Número de disparo en la sala (0 = sin anunciar).
@@ -158,9 +160,13 @@ func _ensure_nodes() -> void:
 
 
 func _apply_setup() -> void:
+	_look = [] if _from_player else CaveFoeArt.shot_for(_sprite_id, GameState.current_zone_id)
 	if not _lit:
 		_lit = true
-		LightSources.light_shot(self, _sprite_id, _damage_type)
+		if _look.is_empty():
+			LightSources.light_shot(self, _sprite_id, _damage_type)
+		else:
+			LightField.glow(self, 54.0, _look[1] as Color)
 	collision_layer = 0
 	if _from_player:
 		collision_mask = 1 | 4
@@ -188,7 +194,7 @@ func _apply_setup() -> void:
 
 	_has_texture = false
 	if _sprite != null:
-		var tex: Texture2D = null if FirearmFx.draws(_sprite_id) else PixelArtFactory.get_sprite(_sprite_id)
+		var tex: Texture2D = null if FirearmFx.draws(_sprite_id) else PixelArtFactory.get_sprite(_sprite_id if _look.is_empty() else str(_look[0]))
 		_sprite.visible = tex != null
 		if tex != null:
 			_sprite.texture = tex
@@ -202,7 +208,7 @@ func _draw() -> void:
 	if FirearmFx.draws(_sprite_id):
 		FirearmFx.draw_shot(self, _sprite_id, _damage_type, _origin.distance_to(global_position), _elapsed)
 		return
-	var col: Color = GameEnums.damage_type_color(_damage_type)
+	var col: Color = GameEnums.damage_type_color(_damage_type) if _look.is_empty() else _look[1] as Color
 	var glow_col: Color = Color(col.r, col.g, col.b, 0.35)
 	if _has_texture:
 		draw_circle(Vector2.ZERO, 6.0, glow_col)

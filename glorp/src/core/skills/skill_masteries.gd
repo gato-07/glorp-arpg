@@ -17,7 +17,7 @@ const CLERIC: Dictionary = {
 	"cleric_chalice": "El escudo que ya no cabe cae como luz sobre el enemigo más cercano y le hace ese mismo daño.",
 	"cleric_chains": "Si muere un encadenado, su cadena se engancha a otro enemigo cercano. Hasta 4 veces.",
 	"cleric_bell": "Un cuarto tañido, casi el doble de fuerte que los demás.",
-	"cleric_choir": "Cada onda resta 0.6s a la espera de todas tus habilidades.",
+	"cleric_choir": "Cada onda resta 0.3s a la espera de todas tus habilidades.",
 }
 
 # --- Mago ---

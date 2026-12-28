@@ -9,7 +9,7 @@ const STYLES: Dictionary = {
 	"overworld": {"type": GameEnums.ZoneType.OVERWORLD, "size": Vector2i(90, 62), "grid": Vector2i(5, 3), "shape": "warren", "loops": 0.25,
 		"pool": ["spore_crawler", "spore_crawler", "void_acolyte"], "props": ["prop_cave_shroom", "prop_cave_roots", "prop_stalagmite"], "salt": 0x11C1},
 	"ashen_foundry": {"type": GameEnums.ZoneType.ASHEN_FOUNDRY, "size": Vector2i(102, 62), "grid": Vector2i(5, 3), "shape": "mine", "loops": 0.35,
-		"pool": ["coil_drone", "spore_crawler", "void_acolyte"], "props": ["prop_stalagmite", "prop_brazier", "prop_cave_bones"], "salt": 0x22C2},
+		"pool": ["coil_drone", "spore_crawler", "void_acolyte"], "props": ["prop_girders", "prop_brazier", "prop_giant_bolt", "prop_giant_nut", "prop_stalagmite"], "salt": 0x22C2},
 	"crystal_glacier": {"type": GameEnums.ZoneType.CRYSTAL_GLACIER, "size": Vector2i(76, 90), "grid": Vector2i(3, 5), "shape": "rift", "loops": 0.15,
 		"pool": ["void_acolyte", "coil_drone", "spore_crawler"], "props": ["prop_cave_crystal", "prop_ice_spire", "prop_stalagmite"], "salt": 0x33C3},
 	"volt_marsh": {"type": GameEnums.ZoneType.VOLT_MARSH, "size": Vector2i(98, 66), "grid": Vector2i(5, 3), "shape": "sump", "loops": 0.45,
@@ -68,7 +68,12 @@ static func build(zone_id: String, seed_value: int) -> ZoneData:
 		b.chest(room)
 
 	_packs(b, rooms, links, steps, st, entry, last, ends)
-	b.prop_ring(lair, 5.5, 6, str(st["props"][2]), PI / 6.0)
+	if mother == "ashen_foundry":
+		# Los pernos son altos: en las esquinas, donde no tapan al guardián
+		b.corners(lair, 7, 4, "prop_giant_bolt")
+		_factory(b, rooms, home, lair)
+	else:
+		b.prop_ring(lair, 5.5, 6, str(st["props"][2]), PI / 6.0)
 	# Antorchas en la entrada, junto al guardián y en alguna sala: puntos de luz para orientarse
 	for i: int in range(rooms.size()):
 		if i == entry or i == last or b.rng.randf() < 0.45:
@@ -79,7 +84,9 @@ static func build(zone_id: String, seed_value: int) -> ZoneData:
 	b.scatter(0.055, 1, func(t: Vector2i) -> String:
 		if (t - lair).length_squared() < 30:
 			return ""
-		return str(props[mini(2, int(b.rng.randf() * 3.0))]))
+		var id: String = str(props[mini(props.size() - 1, int(b.rng.randf() * float(props.size())))])
+		# Las vigas son anchas: que no se metan en el muro
+		return id if id != "prop_girders" or (b.z.is_walkable(t.x - 2, t.y) and b.z.is_walkable(t.x + 2, t.y)) else "")
 	return b.z
 
 
@@ -222,6 +229,19 @@ static func _gallery(b: ZoneBuilder, shape: String, from: Vector2i, to: Vector2i
 			b.trail(from, to, 1, 0.34)
 		_:
 			b.trail(from, to, 1, 0.42, true)
+
+
+## La Gran Fábrica Fundida: planchas en el suelo, ruedas gigantes y cucharas de colada aún llenas.
+static func _factory(b: ZoneBuilder, rooms: Array[Vector2i], home: Vector2i, lair: Vector2i) -> void:
+	for r: Vector2i in rooms:
+		for i: int in range(3):
+			b.prop(r + Vector2i(b.rng.randi_range(-4, 4), b.rng.randi_range(-2, 3)), "decal_factory_plate")
+		if r == home:
+			continue
+		var side: int = -1 if b.rng.randf() < 0.5 else 1
+		b.prop(r + Vector2i(side * 5, -2), "prop_giant_gear", 2)
+		if r == lair or b.rng.randf() < 0.55:
+			b.prop(r + Vector2i(-side * 5, 2), "prop_crucible", 2)
 
 
 # --- Contenido ---------------------------------------------------------------------------------

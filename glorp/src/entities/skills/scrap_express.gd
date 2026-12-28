@@ -1,7 +1,8 @@
 class_name ScrapExpress
 extends SkillEntity
-## Expreso de Chatarra: tiende una vía, la recorre arrollando a cada enemigo una vez y revienta
-## al llegar. Con maestría vuelve marcha atrás con la mitad de daño.
+## Expreso Errante: tiende una vía, la recorre arrollando a cada enemigo una vez y revienta
+## al llegar. Quien la lanza viaja en el primer vagón y salta al final de la vía. Con maestría vuelve
+## marcha atrás, ya sin él, con la mitad de daño.
 
 const LAY: float = 0.34
 const SPEED: float = 330.0
@@ -10,20 +11,39 @@ const BLAST_RADIUS: float = 50.0
 const BLAST_SHARE: float = 0.60
 const CAR_GAP: float = 25.0
 const FADE: float = 0.45
+## Altura del asiento y lo que tarda en subirse antes de que arranque.
+const SEAT: float = 16.0
+const HOP: float = 0.20
+## La vía empieza este trecho por delante de quien la lanza.
+const LEAD: float = 12.0
 
 var dir: Vector2 = Vector2.RIGHT
 var length: float = 280.0
 var damage: float = 50.0
 var mastered: bool = false
+## Su dueño va montado.
+var rider: bool = false
 
 var _hit: Dictionary = {}
 var _blown: bool = false
 var _puff: float = 0.0
+## Fantasma: lo que se corrige la máquina para ir justo debajo de su pasajero.
+var _lag: float = 0.0
 
 
 func _start() -> void:
 	life = LAY + travel() * (2.0 if mastered else 1.0) + FADE
 	UnderPaint.attach(self)
+	var player: Player = player_node()
+	if player != null:
+		player.board(self)
+		rider = true
+
+
+func _exit_tree() -> void:
+	var player: Player = player_node() if ghost_of == 0 else null
+	if player != null and player.is_aboard(self):
+		player.leave_ride()
 
 
 func travel() -> float:
@@ -34,7 +54,7 @@ func travel() -> float:
 func head() -> float:
 	var t: float = elapsed - LAY
 	if t <= travel():
-		return maxf(0.0, t * SPEED)
+		return clampf(t * SPEED + _lag, 0.0, length)
 	return maxf(0.0, length - (t - travel()) * SPEED) if mastered else length
 
 
@@ -46,7 +66,31 @@ func _running() -> bool:
 	return elapsed >= LAY and elapsed < life - FADE
 
 
+## Altura del pasajero: salta al vagón y luego traquetea con él.
+func _seat() -> float:
+	var k: float = clampf((elapsed - LAY + HOP) / HOP, 0.0, 1.0)
+	return roundf(SEAT * k + sin(k * PI) * 9.0) + (_jolt(1) if k >= 1.0 else 0.0)
+
+
+func _jolt(car: int) -> float:
+	return 1.0 if (int(elapsed * 20.0) + car) % 3 == 0 else 0.0
+
+
+## Lleva al pasajero en el primer vagón. Al llegar salta por encima de la máquina, que revienta detrás.
+func _carry() -> void:
+	var player: Player = player_node()
+	rider = player != null and player.is_aboard(self)
+	if not rider:
+		return
+	if elapsed >= LAY + travel():
+		rider = false
+		player.force_move(player.footing(global_position + dir * length), 0.22, 12.0, Callable())
+		return
+	player.ride_along(global_position + dir * maxf(-LEAD, head() - CAR_GAP), _seat(), elapsed >= LAY)
+
+
 func _step(delta: float) -> void:
+	_carry()
 	if not _running():
 		if not mastered and not _blown and elapsed >= LAY:
 			_blast()
@@ -71,7 +115,7 @@ func _step(delta: float) -> void:
 	_puff -= delta
 	if _puff <= 0.0:
 		_puff = 0.07
-		VfxForge.play("smoke", at + Vector2(0.0, -26.0), {"ramp": "smoke", "radius": 8.0, "amount": 2, "life": 0.55})
+		VfxForge.play("smoke", at + Vector2(0.0, -26.0), {"ramp": "smoke", "radius": 8.0, "amount": 1 if rider else 2, "life": 0.3 if rider else 0.55}) # que no tape al pasajero
 
 
 func _blast() -> void:
@@ -87,6 +131,20 @@ func _blast() -> void:
 	SoundManager.play_sfx("explosion", 0.06, -3.5)
 	shake(6.0)
 	LightField.flash(self, at, 150.0, Color("#ff9f43"), 0.4)
+
+
+## El pasajero llega por otro mensaje que el reloj del tren: manda su posición.
+func _process(delta: float) -> void:
+	if ghost_of == 0:
+		return
+	var mate: RemotePlayer = owner_node() as RemotePlayer
+	if not rider or mate == null or elapsed > LAY + travel():
+		_lag = move_toward(_lag, 0.0, 90.0 * delta)
+		return
+	mate.lift = _seat()
+	var at: float = (mate.global_position - global_position).dot(dir) + CAR_GAP
+	_lag = clampf(at, 0.0, length) - clampf((elapsed - LAY) * SPEED, 0.0, length)
+	queue_redraw()
 
 
 func _ghost_step(_delta: float) -> void:
@@ -128,7 +186,7 @@ func _draw() -> void:
 		cars.append(dir * (head() - CAR_GAP * float(i)))
 	var order: Array = [0, 1, 2] if dir.y < 0.0 else [2, 1, 0]
 	for i: int in order:
-		if head() - CAR_GAP * float(i) > -6.0:
+		if head() - CAR_GAP * float(i) > -LEAD - 1.0:
 			_car(cars[i].round(), i)
 
 
@@ -138,7 +196,7 @@ func _car(p: Vector2, i: int) -> void:
 	var flat_x: float = absf(dir.x)
 	var w: float = roundf(lerpf(16.0, 24.0, flat_x))
 	var tall: float = 15.0 if i == 0 else 11.0
-	var jolt: float = 1.0 if (frame + i) % 3 == 0 else 0.0
+	var jolt: float = _jolt(i)
 	VfxForge.shadow(self, p, w * 0.6)
 	# Ruedas
 	for k: int in range(3 if flat_x > 0.5 else 2):

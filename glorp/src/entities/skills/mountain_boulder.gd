@@ -1,6 +1,6 @@
 class_name MountainBoulder
 extends SkillEntity
-## Montaña a Cuestas: el peñasco se alza sobre el héroe, vuela al objetivo y rebota de enemigo en
+## Roca Madre: el peñasco se alza sobre el héroe, vuela al objetivo y rebota de enemigo en
 ## enemigo (si no queda otro, sobre el mismo). Con maestría revienta en el último golpe.
 
 const LIFT: float = 0.42

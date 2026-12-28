@@ -24,7 +24,7 @@ func _world_entries() -> Array[Dictionary]:
 func _test_world_entries_and_sprites() -> void:
 	_check.call(not CodexData.CATEGORIES.is_empty() and CodexData.CATEGORIES[0] == "Mundo", "Mundo es la primera categoría del códice")
 	var worlds: Array[Dictionary] = _world_entries()
-	_check.call(worlds.size() == 8, "Mundo tiene exactamente 8 fichas (%d)" % worlds.size())
+	_check.call(worlds.size() == 12, "Mundo tiene exactamente 12 fichas (%d)" % worlds.size())
 	for zid: String in ["world_ashfrost_pass", "world_drowned_rails", "world_caves"]:
 		_check.call(not CodexData.get_entry(zid).is_empty(), "Ficha provisional '%s' existe" % zid)
 	for e: Dictionary in worlds:

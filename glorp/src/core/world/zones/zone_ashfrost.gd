@@ -1,6 +1,7 @@
 class_name ZoneAshfrost
 extends RefCounted
-## Paso de la Escarcha Negra: un puerto de montaña entre la forja y el glaciar. Tres sendas paralelas
+## Cumbre de los Refrigeradores: un puerto de montaña entre la forja y el glaciar, helado desde que el
+## glorp alcanzó un contenedor de refrigeradores; asoman viejos y enterrados por todas partes. Tres sendas paralelas
 ## (cornisa, collado y garganta) que se cruzan por puentes sobre las grietas.
 
 const LOW: Array[String] = ["spore_crawler", "spore_crawler", "coil_drone", "void_acolyte"]
@@ -14,7 +15,7 @@ const ROWS: Array[int] = [18, 50, 82]
 
 static func build(seed_value: int) -> ZoneData:
 	var b: ZoneBuilder = ZoneBuilder.new({
-		"id": "ashfrost_pass", "name": "Paso de la Escarcha Negra", "subtitle": "Puerto de Montaña · %s" % ZoneRegistry.level_text("ashfrost_pass"),
+		"id": "ashfrost_pass", "name": "Cumbre de los Refrigeradores", "subtitle": "Puerto de Montaña · %s" % ZoneRegistry.level_text("ashfrost_pass"),
 		"type": GameEnums.ZoneType.ASHFROST_PASS, "boss": "", "salt": 0xA5F0,
 	}, seed_value, W, H)
 	var west := Vector2i(15, 50)
@@ -82,6 +83,14 @@ static func build(seed_value: int) -> ZoneData:
 	b.prop(camp + Vector2i(0, -5), "prop_arch")
 	b.corners(camp, 5, 3, "prop_frost_brazier")
 	b.prop_ring(lair, 8.0, 9, "prop_ice_spire", PI / 9.0)
+	# El contenedor del accidente, detrás del guardián, y sus neveras cada vez más juntas alrededor
+	if b.prop(lair + Vector2i(0, -5), "prop_fridge_container", 3):
+		b.z.props[-1]["solid"] = Vector2(78.0, 14.0)
+	b.prop(lair + Vector2i(-7, 5), "prop_fridge_heap", 2)
+	b.prop(lair + Vector2i(7, 5), "prop_fridge_heap", 2)
+	for i: int in [0, 2, 4]:
+		b.prop(c[0][i] + Vector2i(-4, 3), "prop_fridge_heap", 2)
+		b.prop(c[2][i] + Vector2i(4, 3), "prop_fridge_heap", 2)
 	b.prop(c[0][2] + Vector2i(0, -4), "prop_frozen_chimney")
 	b.prop(c[2][3] + Vector2i(0, -4), "prop_frozen_chimney")
 	b.corners(c[0][4], 4, 3, "prop_frost_girder")
@@ -111,6 +120,8 @@ static func build(seed_value: int) -> ZoneData:
 		if (t - lair).length_squared() < 64:
 			return ""
 		var roll: float = b.rng.randf()
+		if b.rng.randf() < 0.30:
+			return "prop_fridge" if roll < 0.5 else "prop_fridge_sunk"
 		# De la ceniza al hielo según se avanza
 		if b.rng.randf() * float(W) > float(t.x):
 			return "prop_basalt_shard" if roll < 0.5 else ("prop_ash_cairn" if roll < 0.8 else "prop_frost_girder")

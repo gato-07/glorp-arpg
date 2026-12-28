@@ -178,6 +178,10 @@ func spawn_enemy(enemy_type: String, pos: Vector2, color: Color, push: Vector2, 
 	body.grow = 1.24 if champion else 1.0
 	_flash(pos, 18.0 if champion else 11.0, 64.0 if champion else 0.0, Color.WHITE if champion else color.lerp(Color.WHITE, 0.6), 0.24 if champion else 0.13)
 	match enemy_type:
+		"spore_crawler_ember", "coil_drone_ember", "void_acolyte_ember", "coil_drone_ember_chief", "void_acolyte_ember_chief":
+			_ember(pos, push, m, enemy_type.begins_with("coil_drone"))
+		"void_acolyte_ice", "void_acolyte_ice_chief":
+			_ice(pos, push, m)
 		"void_acolyte":
 			_acolyte(pos, push, m)
 		"coil_drone":
@@ -331,6 +335,31 @@ func _drone(pos: Vector2, push: Vector2, m: float) -> void:
 	_emit(Kind.SMOKE, pos, int(5 * m), [Color("#3a3f4a"), Color("#565d6b")], 4.0, 16.0, 0.8, 1.5, 3, 6, Vector2.ZERO)
 	_ring(pos, 22.0 * m, Color("#afffff"), 0.16, 2)
 	_stain(pos + Vector2(0.0, 6.0), Color("#1c1a22"), 7.0 * m, int(8 * m))
+
+
+# Se apaga: costra que salta, goterones de lava y humo. Los mecánicos sueltan además su chapa.
+func _ember(pos: Vector2, push: Vector2, m: float, metal: bool) -> void:
+	var lava: Array[Color] = [Color("#ff741a"), Color("#ffc23e"), Color("#b8300f")]
+	_emit(Kind.CHUNK, pos, int(14 * m), [Color("#5f4a4d"), Color("#8c7070"), Color("#37292e")], 28.0, 100.0, 1.1, 1.9, 2, 5, push * 55.0)
+	if metal:
+		_emit(Kind.CHUNK, pos, int(8 * m), [Color("#a5a1a8"), Color("#c8703a"), Color("#6c6a76")], 30.0, 110.0, 1.1, 1.9, 2, 4, push * 45.0)
+	_emit(Kind.GLOB, pos, int(9 * m), lava, 30.0, 100.0, 0.7, 1.2, 2, 3, push * 60.0)
+	_emit(Kind.SPARK, pos, int(14 * m), [Color("#fff4bc"), Color("#ffc23e"), Color("#ff741a")], 90.0, 190.0, 0.22, 0.5, 2, 2, push * 30.0)
+	_emit(Kind.SMOKE, pos, int(6 * m), [Color("#4a3e42"), Color("#6e6064")], 4.0, 18.0, 0.8, 1.6, 3, 6, Vector2.ZERO)
+	_emit(Kind.WISP, pos, int(7 * m), [Color("#ffc23e"), Color("#ff741a")], 5.0, 26.0, 1.0, 1.9, 1, 1, Vector2.ZERO)
+	_ring(pos, 22.0 * m, Color("#ffc23e"), 0.20, 2)
+	_stain(pos + Vector2(0.0, 6.0) + push * 5.0, Color("#7a2412"), 10.0 * m, int(11 * m))
+
+
+# Se quiebra en esquirlas y queda una nube de escarcha.
+func _ice(pos: Vector2, push: Vector2, m: float) -> void:
+	_emit(Kind.CHUNK, pos, int(18 * m), [Color("#aee4ff"), Color("#ffffff"), Color("#55a6e8")], 35.0, 120.0, 1.0, 1.8, 2, 5, push * 55.0)
+	_emit(Kind.SHRED, pos, int(9 * m), [Color("#2e6dba"), Color("#1d3f7c"), Color("#55a6e8")], 22.0, 80.0, 1.0, 1.7, 3, 5, push * 40.0)
+	_emit(Kind.SPARK, pos, int(12 * m), [Color("#ffffff"), Color("#aee4ff")], 90.0, 180.0, 0.22, 0.45, 2, 2, push * 30.0)
+	_emit(Kind.SMOKE, pos, int(4 * m), [Color("#b4d8f2"), Color("#7ba6d4")], 4.0, 16.0, 0.7, 1.3, 3, 5, Vector2.ZERO)
+	_emit(Kind.WISP, pos, int(8 * m), [Color("#e4f6ff"), Color("#aee4ff")], 6.0, 26.0, 1.0, 1.8, 1, 2, Vector2.ZERO)
+	_ring(pos, 24.0 * m, Color("#aee4ff"), 0.24, 2)
+	_stain(pos + Vector2(0.0, 6.0), Color("#7ba6d4"), 9.0 * m, int(10 * m))
 
 
 func _leech(pos: Vector2, push: Vector2, m: float) -> void:

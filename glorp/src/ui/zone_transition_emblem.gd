@@ -314,14 +314,13 @@ func _draw_death_emblem(sc: float) -> void:
 	_px_line(CENTER + Vector2(2.0, -12.0), CENTER + Vector2(-1.0, -6.0), crimson, 1.0)
 
 
-# 8: Paso de la Escarcha Negra - Brasa viva encerrada en cristal de escarcha y basalto
+# 8: Cumbre de los Refrigeradores - Nevera entreabierta encerrada en cristal de escarcha y basalto
 func _draw_ashfrost_emblem(sc: float) -> void:
 	var dark := Color("#0C0F17")
 	var basalt := Color("#394050")
 	var frost := Color("#88B8D4")
 	var ice := Color("#DFF6FF")
 	var ember := Color("#FF7D38")
-	var hot := Color("#FFE89C")
 	var r: int = int(roundf(16.0 * sc))
 	_px_circle(CENTER, r + 4, dark, true)
 	# Cristal partido de basalto con borde escarchado
@@ -333,14 +332,17 @@ func _draw_ashfrost_emblem(sc: float) -> void:
 		else:
 			_cell(Vector2(CENTER.x - float(hw), CENTER.y + float(y)), Vector2(2.0, 1.0), ice)
 			_cell(Vector2(CENTER.x + float(hw - 1), CENTER.y + float(y)), Vector2(2.0, 1.0), frost)
-	# Núcleo de brasa atrapada que palpita
-	var beat: int = 1 if sin(anim_time * 8.0) > 0.0 else 0
-	_px_circle(CENTER, 5 + beat, ember, true)
-	_px_circle(CENTER, 2 + beat, hot, true)
 	# Puntas de escarcha cruzadas
 	for i: int in range(4):
 		var a: float = float(i) * TAU / 4.0 + PI * 0.25
 		_px_line(CENTER + Vector2(cos(a), sin(a)) * 6.0, CENTER + Vector2(cos(a), sin(a)) * float(r + 2), ice, 1.0)
+	# La nevera, con la junta de la puerta alumbrando
+	var beat: bool = sin(anim_time * 8.0) > 0.0
+	_cell(CENTER + Vector2(-6.0, -10.0), Vector2(12.0, 20.0), dark)
+	_cell(CENTER + Vector2(-5.0, -9.0), Vector2(10.0, 18.0), Color("#A9ADA2"))
+	_cell(CENTER + Vector2(-5.0, -3.0), Vector2(10.0, 1.0), basalt)
+	_cell(CENTER + Vector2(3.0, -8.0), Vector2(1.0, 16.0), Color.WHITE if beat else frost)
+	_cell(CENTER + Vector2(1.0, -1.0), Vector2(1.0, 4.0), basalt)
 	# Copos de ceniza y chispas
 	for i: int in range(8):
 		var t: float = fposmod(anim_time * 1.1 + float(i) * 0.13, 1.0)

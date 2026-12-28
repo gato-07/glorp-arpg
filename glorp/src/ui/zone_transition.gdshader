@@ -457,7 +457,7 @@ void eval_death(vec2 uv, vec2 aspect, float p, float b, out float cov_val, out v
 	}
 }
 
-// --- 8: ASHFROST PASS (Paso de la Escarcha Negra) - Ventisca de ceniza, basalto y brasas heladas ---
+// --- 8: ASHFROST PASS (Cumbre de los Refrigeradores) - Ventisca de ceniza, basalto y brasas heladas ---
 void eval_ashfrost(vec2 uv, float p, float b, out float cov_val, out vec3 col) {
 	// Barrido diagonal de ventisca helada y ceniza
 	float diag = uv.x * 0.62 + uv.y * 0.38;

@@ -182,10 +182,10 @@ static func express(ctx: SkillContext) -> bool:
 	pose(ctx, "signal", 0.95, Vector2(1.10, 0.92))
 	var t := ScrapExpress.new()
 	t.dir = ctx.aim
-	t.length = end.distance_to(here) - 12.0
+	t.length = end.distance_to(here) - ScrapExpress.LEAD
 	t.damage = (24.0 + ctx.stats.tech_damage * 2.2) * ctx.scale
 	t.mastered = GameState.is_mastered("eng_express")
-	ctx.deploy(t, here + ctx.aim * 12.0)
+	ctx.deploy(t, here + ctx.aim * ScrapExpress.LEAD)
 	# Se abre hacia el final de la vía y acompaña al tren
 	ctx.camera([
 		{"zoom": 1.0, "at": end, "lead": 0.55, "time": 0.30, "shake": 2.0},
@@ -204,6 +204,7 @@ static func battery(ctx: SkillContext) -> bool:
 	var b := FieldBattery.new()
 	b.life = ctx.by_rank([10.0, 11.0, 12.0])
 	b.boost = ctx.by_rank([0.25, 0.35, 0.45])
+	b.haste = ctx.by_rank([0.12, 0.15, 0.18])
 	b.damage = (6.0 + ctx.stats.tech_damage * 0.55) * ctx.scale
 	b.mastered = GameState.is_mastered("eng_battery")
 	var at: Vector2 = ctx.target_point()

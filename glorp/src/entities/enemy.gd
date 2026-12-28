@@ -106,6 +106,10 @@ var _glow: float = 0.0
 var _doomed: float = 0.0
 ## Ficha del guardián (ver ZoneRegistry); vacía en los demás.
 var guardian: Dictionary = {}
+## Dibujo que le toca en esta zona (CaveFoeArt) y sus colores; vacíos si es el normal.
+var look: String = ""
+var _look_colors: Dictionary = {}
+var _lit: bool = false
 var _move_rest: float = 2.0
 var _move_fuse: float = 0.0
 var _move_dir: Vector2 = Vector2.RIGHT
@@ -243,12 +247,17 @@ func _ensure_nodes() -> void:
 func _apply_visuals() -> void:
 	if _sprite == null:
 		return
+	look = CaveFoeArt.sprite_for(enemy_type, GameState.current_zone_id, is_guardian())
+	_look_colors = CaveFoeArt.palette(look)
 	_anims.clear()
 	# La muerte la dibuja DeathFx; se deja lista aquí para no construirla en pleno combate.
 	for anim: String in CreatureArt.anims_of(enemy_type):
-		_anims["act" if anim == "cast" or anim == "attack" else anim] = PixelArtFactory.get_animation_frames(enemy_type, anim)
+		_anims["act" if anim == "cast" or anim == "attack" else anim] = PixelArtFactory.get_animation_frames(look, anim)
 
 	_anim_names = _anims.keys()
+	if not _look_colors.is_empty() and not _lit:
+		_lit = true
+		_shine.call_deferred()
 	_has_texture = not (_anims["idle"] as Array).is_empty()
 	if _has_texture:
 		_show_frame("idle", 0)
@@ -278,10 +287,22 @@ func _tag_name() -> void:
 	_name_tag.visible = true
 	_name_tag.text = str(guardian.get("name", "Guardián"))
 	_name_tag.scale = Vector2.ONE / GUARDIAN_SCALE
-	_name_tag.position = Vector2(-90.0 / GUARDIAN_SCALE, float(BAR_Y.get(enemy_type, -24.0)) - 10.0)
+	_name_tag.position = Vector2(-90.0 / GUARDIAN_SCALE, _bar_y() - 10.0)
+
+
+# Su propia lumbre: en la caverna a oscuras se le tiene que ver.
+func _shine() -> void:
+	if not _look_colors.is_empty():
+		LightField.glow(self, 64.0 if is_guardian() else 34.0, _look_colors["tone"], Vector2(0.0, -10.0))
+
+
+func _bar_y() -> float:
+	return float(BAR_Y.get(enemy_type, -24.0)) - float(CaveFoeArt.RAISE.get(look, 0.0))
 
 
 func _base_tint() -> Color:
+	if not _look_colors.is_empty() and is_champion:
+		return _look_colors["guardian" if is_guardian() else "champion"]
 	if is_guardian():
 		return Color(1.16, 0.96, 0.78, 1.0)
 	return Color(0.75, 0.90, 1.18, 1.0) if is_champion else Color.WHITE
@@ -289,7 +310,7 @@ func _base_tint() -> Color:
 
 func _charge_tint(charge: float) -> Color:
 	var hot: Color = Color(1.6, 0.75, 2.0, 1.0) if enemy_type == "void_acolyte" else Color(0.7, 2.0, 2.0, 1.0)
-	return _base_tint().lerp(hot, charge)
+	return _base_tint().lerp(_look_colors.get("charge", hot) as Color, charge)
 
 
 func _show_frame(anim: String, idx: int) -> void:
@@ -413,13 +434,13 @@ func _draw() -> void:
 	if hp < max_hp or is_champion:
 		var bar_w: float = 34.0 if is_guardian() else (20.0 if is_champion else 16.0)
 		var bar_h: float = 3.0
-		var top_y: float = float(BAR_Y.get(enemy_type, -24.0))
+		var top_y: float = _bar_y()
 		draw_rect(Rect2(Vector2(-bar_w * 0.5 - 1.0, top_y - 1.0), Vector2(bar_w + 2.0, bar_h + 2.0)), Color(0.04, 0.03, 0.06, 0.9))
 		var ratio: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
 		var fill_col: Color = GUARDIAN_GOLD if is_guardian() else Color("#4DA3FF") if is_champion else Color("#E84855")
 		draw_rect(Rect2(Vector2(-bar_w * 0.5, top_y), Vector2(bar_w * ratio, bar_h)), fill_col)
 	if status.any_active():
-		status.draw_on(self, float(BAR_Y.get(enemy_type, -24.0)), 8.0, _anim_time)
+		status.draw_on(self, _bar_y(), 8.0, _anim_time)
 
 
 func _physics_process(delta: float) -> void:
@@ -572,15 +593,16 @@ func _guardian_step(delta: float) -> void:
 	_move_dir = to.normalized() if to.length() > 0.5 else Vector2.RIGHT
 	var move: String = str(guardian.get("move", "nova"))
 	var fuse: float = float(GUARDIAN_MOVES[move]["fuse"])
+	var tell: Color = _look_colors.get("tell", GUARDIAN_GOLD)
 	match move:
 		"nova":
-			_tell(global_position, 50.0, fuse, GUARDIAN_GOLD, {})
+			_tell(global_position, 50.0, fuse, tell, {})
 		"fan":
-			_tell(global_position, 62.0, fuse, GUARDIAN_GOLD, {"shape": "cone", "dir": _move_dir.angle(), "spread": 0.5})
+			_tell(global_position, 62.0, fuse, tell, {"shape": "cone", "dir": _move_dir.angle(), "spread": 0.5})
 		"mortar":
 			var side: Vector2 = _move_dir.orthogonal() * 34.0
 			for i: int in range(3):
-				_tell(_target.global_position + [Vector2.ZERO, side, -side][i], 24.0, fuse + 0.22 * float(i), GUARDIAN_GOLD, {})
+				_tell(_target.global_position + [Vector2.ZERO, side, -side][i], 24.0, fuse + 0.22 * float(i), tell, {})
 	if int(GUARDIAN_MOVES[move]["shots"]) > 0:
 		_move_fuse = fuse
 	_squash = Vector2(0.86, 1.16)
@@ -748,8 +770,12 @@ func dismiss() -> void:
 	Net.world.foe_dismissed(self)
 	var wr: Node = get_tree().get_first_node_in_group("world_root")
 	if wr != null and wr.has_method("spawn_death_fx"):
-		wr.call("spawn_death_fx", enemy_type, global_position + Vector2(0.0, -6.0), GameEnums.damage_type_color(attack_type), Vector2.ZERO, false)
+		wr.call("spawn_death_fx", look, global_position + Vector2(0.0, -6.0), _death_color(), Vector2.ZERO, false)
 	queue_free()
+
+
+func _death_color() -> Color:
+	return _look_colors.get("tone", GameEnums.damage_type_color(attack_type))
 
 
 func _start_release(duration: float) -> void:
@@ -772,7 +798,7 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 	GameState.discover_character(enemy_type)
 	var passives: PlayerPassives = PlayerPassives.of(get_tree())
 	if passives != null:
-		var hit: Dictionary = passives.modify_hit(self, amount, is_crit, source)
+		var hit: Dictionary = passives.modify_hit(self, amount, is_crit, source, damage_type)
 		amount = float(hit["amount"])
 		is_crit = bool(hit["crit"])
 	var player_node: Node2D = get_tree().get_first_node_in_group("player") as Node2D
@@ -893,8 +919,8 @@ func _fall(mine: bool) -> void:
 			passives.on_kill(self)
 	var wr: Node = get_tree().get_first_node_in_group("world_root")
 	if wr != null and wr.has_method("spawn_death_fx"):
-		var burst_col: Color = Color("#4DA3FF") if is_champion else GameEnums.damage_type_color(attack_type)
-		wr.call("spawn_death_fx", enemy_type, death_pos + Vector2(0.0, -6.0), burst_col, _knockback.normalized(), is_champion)
+		var burst_col: Color = Color("#4DA3FF") if is_champion and not is_guardian() else _death_color()
+		wr.call("spawn_death_fx", look, death_pos + Vector2(0.0, -6.0), burst_col, _knockback.normalized(), is_champion)
 	died.emit(self, death_pos)
 	queue_free()
 

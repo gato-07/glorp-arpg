@@ -287,7 +287,7 @@ const THEMES: Dictionary = {
 			{"steps": 16, "chords": [[0, "m"], [8, "M7"], [5, "m7"], [7, "M"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "big", "bass": "main", "melody": "A"},
 		],
 	},
-	# Paso de la Escarcha Negra: forja enfriada por ventisca, menor eolico con rozes frigios y campanas heladas.
+	# Cumbre de los Refrigeradores: forja enfriada por ventisca, menor eolico con rozes frigios y campanas heladas.
 	"ashfrost_pass": {
 		"bpm": 92.0, "root": 45, "scale": [0, 2, 3, 5, 7, 8, 10], "swing": 0.0, "lofi": false, "level": 1.0,
 		"room": 0.36,

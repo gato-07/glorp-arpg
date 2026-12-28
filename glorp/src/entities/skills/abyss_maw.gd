@@ -1,6 +1,6 @@
 class_name AbyssMaw
 extends SkillEntity
-## Fauces del Abismo: boca en el suelo que atrae y muerde. Muerde más fuerte a los malheridos.
+## Fauces del Vertedero: boca en el suelo que atrae y muerde. Muerde más fuerte a los malheridos.
 ## Con maestría, cada devorado le da un mordisco más.
 
 const FIRST: float = 0.70

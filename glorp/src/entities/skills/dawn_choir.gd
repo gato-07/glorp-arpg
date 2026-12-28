@@ -1,11 +1,14 @@
 class_name DawnChoir
 extends SkillEntity
-## Coro del Alba: cada pocos golpes directos suelta una onda que daña y da escudo al jugador y a
+## Coro del Gozo: cada pocos golpes directos suelta una onda que daña y da escudo al jugador y a
 ## los aliados cercanos. En los demás equipos, el fantasma da el escudo a su propio jugador.
 
 const GROUP: String = "dawn_choirs"
 const HITS: int = 4
 const GATE: float = 1.2
+const COOLDOWN_CUT: float = 0.3
+## Tonos del acorde (do, fa, sol), uno por onda: siempre mayor.
+const KEYS: Array[float] = [1.0, 1.3348, 1.4983]
 ## Lo que más puede dar una onda ajena (parte de la Vida máxima).
 const ALLY_MAX: float = 0.05
 
@@ -58,10 +61,14 @@ func _sing() -> void:
 		strike(enemy, damage, GameEnums.DamageType.WHITE_MAGIC)
 	var player: Player = player_node()
 	if mastered and player != null:
-		player.cut_skill_cooldowns(0.6)
+		player.cut_skill_cooldowns(COOLDOWN_CUT)
 	VfxArcane.play(self, "holy_nova", global_position, {"radius": radius, "mastered": mastered})
-	SoundManager.play_sfx("choir", 0.04, -6.0)
+	_chord()
 	LightField.flash(self, global_position, radius, VfxArcane.HOLY[1], 0.25)
+
+
+func _chord() -> void:
+	SoundManager.play_sfx("choir", 0.0, -6.0, KEYS[(_waves - 1) % KEYS.size()])
 
 
 func _ghost_step(delta: float) -> void:
@@ -72,6 +79,7 @@ func _ghost_step(delta: float) -> void:
 		return
 	_seen_waves = _waves
 	_since = 0.0
+	_chord()
 	LightField.flash(self, global_position, radius, VfxArcane.HOLY[1], 0.25)
 	var me: Player = player_node()
 	var now: int = Time.get_ticks_msec()

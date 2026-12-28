@@ -13,6 +13,15 @@ Fuente única de la historia. La define su autor; aquí solo se recoge lo que ha
 - **El protagonista:** su historia de origen la escribe cada jugador.
 - **La muerte:** al caer vuelve a la zona inicial por una reacción con el glorp. El juego **no lo explica todavía**.
 - **Moraga:** es un gato blanco con una mancha gris cálido atigrada, centrada en la cabeza, y la cola con el mismo patrón; se comió una bolita de glorp y se transformó en un gato mágico cocinero; es serio; su diseño puede cambiar.
+- **El vertedero:** es una dimensión creada por la reacción mágica del glorp con los pensamientos asquerosos, lujuriosos y negativos de la gente. De ahí salen las Fauces del Vertedero del Brujo.
+
+### Lugares
+
+- **Cumbre de los Refrigeradores:** el glorp interactuó con un contenedor grande de refrigeradores y dejó el lugar así. Fue un accidente del pasado: siguen ahí, viejos y enterrados, y de ellos proviene el frío.
+- **Vías Anegadas:** había una humilde estación de trenes. Su trabajador tenía como hobby coleccionar y reparar relojes. Durante las guerras no hizo más que refugiarse en lo que le gustaba hacer, mientras su lugar se inundaba de glorp.
+- **Gruta de Esporas:** era una reserva de vida, flora y fauna. El glorp interactuó con una gran red de hongos subterráneos de la reserva, y el reino fungi de ahí desarrolló vida y consciencia.
+- **Gran Fábrica Fundida** (caverna de la Forja): era una fábrica de grandes piezas para el ensamble de maquinaria industrial gigantesca. Lo que la habita es volcánico.
+- **Sima Cristalina:** el acólito era un ermitaño que vivía en ese lugar.
 
 ## Tono
 
@@ -29,5 +38,6 @@ Bizarro y absurdo, y de ahí sale la gracia. Referencias: Risk of Rain 2, Hora d
 - Quién formaba el equipo científico.
 - Quién luchó en las guerras, quién censuró y si queda alguien haciéndolo.
 - Por qué el glorp devuelve al protagonista.
-- Origen de cada zona, de cada jefe, del Bastión y de sus habitantes. Sus nombres son provisionales.
+- Origen de las zonas que no están en «Lugares», de cada jefe, del Bastión y de sus habitantes. Sus nombres son provisionales.
+- Qué fue del trabajador de las Vías Anegadas, y si es alguien que el jugador ya conoce.
 - De dónde salen los orcos y las demás formas no humanas.

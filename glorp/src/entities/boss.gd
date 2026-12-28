@@ -831,7 +831,7 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 
 	var passives: PlayerPassives = PlayerPassives.of(get_tree())
 	if passives != null:
-		var hit: Dictionary = passives.modify_hit(self, amount, is_crit, source)
+		var hit: Dictionary = passives.modify_hit(self, amount, is_crit, source, damage_type)
 		amount = float(hit["amount"])
 		is_crit = bool(hit["crit"])
 	var final_dmg: float = maxf(1.0, amount)

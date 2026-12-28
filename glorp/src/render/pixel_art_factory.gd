@@ -219,10 +219,6 @@ const O_VOID_A: Color = Color(0.055, 0.094, 0.110)
 const O_VOID_B: Color = Color(0.086, 0.149, 0.165)
 const O_FL_A: Color = Color(0.129, 0.247, 0.243)
 const O_FL_B: Color = Color(0.149, 0.271, 0.263)
-const O_FL_P0A: Color = Color(0.165, 0.306, 0.275)
-const O_FL_P0B: Color = Color(0.184, 0.333, 0.294)
-const O_FL_P1A: Color = Color(0.204, 0.259, 0.212)
-const O_FL_P1B: Color = Color(0.231, 0.282, 0.220)
 const O_FL_GR1: Color = Color(0.216, 0.412, 0.357)
 const O_FL_GR2: Color = Color(0.294, 0.518, 0.427)
 const O_FL_DK: Color = Color(0.090, 0.176, 0.188)
@@ -548,13 +544,8 @@ static func _sample_overworld_pixel(
 		ZoneData.TileType.VOID:
 			col = O_VOID_A if n < 25 else O_VOID_B
 		ZoneData.TileType.FLOOR:
-			var patch: int = _hash2(tx >> 1, ty >> 1, 713) & 7
-			if patch == 0:
-				col = O_FL_P0A if checker else O_FL_P0B
-			elif patch == 1:
-				col = O_FL_P1A if checker else O_FL_P1B
-			else:
-				col = O_FL_A if checker else O_FL_B
+			# Las manchas de tono las pone FloorSurface, sin cuadrícula
+			col = O_FL_A
 			if n == 0:
 				col = O_FL_GR1
 			elif n == 1:

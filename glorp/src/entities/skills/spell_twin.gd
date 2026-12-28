@@ -1,6 +1,6 @@
 class_name SpellTwin
 extends SkillEntity
-## Doble Astral: silueta que repite, medio segundo después y más floja, las próximas habilidades
+## Proyección del Espíritu: silueta que repite, medio segundo después y más floja, las próximas habilidades
 ## de ataque del jugador. Con maestría la última sale con toda su fuerza.
 
 const GROUP: String = "spell_twins"

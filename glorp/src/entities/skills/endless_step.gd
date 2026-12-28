@@ -1,9 +1,10 @@
 class_name EndlessStep
 extends SkillEntity
-## Paso sin Fin: durante unos segundos los Impulsos se recargan casi al instante y marcan a los
+## Paso de la Muerte: durante unos segundos los Impulsos se recargan casi al instante y marcan a los
 ## enemigos que cruzan. Al acabar, cada marca estalla. Con maestría salpican alrededor.
 
 const GROUP: String = "endless_steps"
+const TIME: float = 3.0
 const RECHARGE: float = 0.35
 const TOUCH: float = 15.0
 const MARKS_MAX: int = 4

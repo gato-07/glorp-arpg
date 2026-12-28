@@ -1,11 +1,10 @@
 class_name BiomeFloors
 extends RefCounted
-## Pintores de suelo de Ciénaga Voltaica, Osario Mecánico, Paso de la Escarcha Negra, Vías Anegadas
+## Pintores de suelo de Ciénaga Voltaica, Osario Mecánico, Cumbre de los Refrigeradores, Vías Anegadas
 ## y las variantes subterráneas (cavernas) de los 6 biomas principales. `m` son los bits de FloorPainter.
 
 # --- Ciénaga Voltaica ---
 const M_MUD_A: Color = Color("#2c3b2c")
-const M_MUD_B: Color = Color("#314331")
 const M_MOSS: Color = Color("#44602f")
 const M_MOSS_L: Color = Color("#6a8a36")
 const M_PEAT: Color = Color("#222c26")
@@ -86,7 +85,7 @@ static func marsh_pixel(tile: int, lx: int, ly: int, tx: int, ty: int, h: int, t
 				col = M_BANK_D
 		ZoneData.TileType.FLOOR:
 			var clump: int = (lx >> 2) + (ly >> 2) * 3 + th
-			col = M_MUD_A if ((tx + ty) & 1) == 0 else M_MUD_B
+			col = M_MUD_A
 			if clump % 7 == 0 and n < 22:
 				col = M_MOSS
 			elif n == 0:
@@ -309,7 +308,7 @@ static func _ao(col: Color, tile: int, lx: int, ly: int, m: int) -> Color:
 	)
 
 
-## Fosos de las demás zonas: lava en la forja, grieta de hielo en el glaciar, vacío en la catedral.
+## Fosos de las demás zonas: laguna en el páramo, lava en la forja, grieta de hielo en el glaciar, vacío en la catedral.
 static func gap_pixel(ztype: int, lx: int, ly: int, tx: int, ty: int, h: int, th: int, m: int) -> Color:
 	var n: int = h & 31
 	var deep: Color
@@ -324,6 +323,12 @@ static func gap_pixel(ztype: int, lx: int, ly: int, tx: int, ty: int, h: int, th
 			glow = Color("#ffb347")
 			bank = Color("#2c2320")
 			lip = Color("#6b4a34")
+		GameEnums.ZoneType.OVERWORLD:
+			deep = Color("#0c2b33")
+			deep_b = Color("#113b42")
+			glow = Color("#3f8f86")
+			bank = Color("#2c4438")
+			lip = Color("#5d8a5e")
 		GameEnums.ZoneType.CRYSTAL_GLACIER:
 			deep = Color("#0b1f3d")
 			deep_b = Color("#0f2a50")
@@ -360,7 +365,7 @@ static func gap_pixel(ztype: int, lx: int, ly: int, tx: int, ty: int, h: int, th
 	return col
 
 
-# --- Paso de la Escarcha Negra (ashfrost_pass) -------------------------------
+# --- Cumbre de los Refrigeradores (ashfrost_pass) -------------------------------
 const AF_ASH_A: Color = Color("#2b303a")
 const AF_ASH_B: Color = Color("#2f3540")
 const AF_ASH_D: Color = Color("#20242d")
@@ -769,6 +774,12 @@ static func _cave_palette(ztype: int) -> Dictionary:
 				"accent": Color("#b46bff"), "accent_l": Color("#72fff2"), "trace": Color("#5c3a85"),
 				"gap_a": Color("#06040b"), "gap_b": Color("#110a1e"),
 			}
+
+
+## Masa de roca y canto de una caverna, para FloorSurface.
+static func cave_wall_tones(ztype: int) -> Array[Color]:
+	var p: Dictionary = _cave_palette(ztype)
+	return [p["w_roof"] as Color, (p["w_top"] as Color).darkened(0.15)]
 
 
 static func cave_pixel(ztype: int, tile: int, lx: int, ly: int, tx: int, ty: int, h: int, th: int, m: int) -> Color:

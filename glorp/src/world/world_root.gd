@@ -413,6 +413,7 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 	Net.world.zone_clearing()
 	_portal_cast.stop()
 	_clear_dynamic_entities()
+	CreatureArt.warm_zone(current_zone.id)
 	_zone_renderer.build_zone(current_zone, _y_sort_world)
 
 	var spawn_world: Vector2 = _arrival(spawn_tag)

@@ -1,15 +1,19 @@
 class_name BiomeArt
 extends RefCounted
-## Props animados de Ciénaga Voltaica, Osario Mecánico, Paso de la Escarcha Negra, Vías Anegadas,
+## Props animados de Ciénaga Voltaica, Osario Mecánico, Cumbre de los Refrigeradores, Vías Anegadas,
 ## cavernas y bocas/escaleras subterráneas. PixelArtFactory delega aquí los ids de FRAMES.
 
 const FRAMES: Dictionary = {
 	"prop_reeds": 4, "prop_volt_bulb": 6, "prop_mangrove": 4, "prop_rod": 6, "prop_lily": 4, "prop_dynamo": 6,
 	"prop_bone_gear": 6, "prop_ribcage": 6, "prop_piston": 6, "prop_skull_lantern": 4, "prop_spine": 6, "decal_cog": 8,
 	"hazard_volt": 5, "hazard_steam": 5,
-	# Paso de la Escarcha Negra (ashfrost_pass)
+	# Cumbre de los Refrigeradores (ashfrost_pass)
 	"prop_frost_brazier": 6, "prop_ice_ember": 6, "prop_frozen_chimney": 6, "prop_frost_girder": 4,
 	"prop_ash_cairn": 4, "prop_basalt_shard": 4, "decal_ash_drift": 1,
+	"prop_fridge": 6, "prop_fridge_sunk": 6, "prop_fridge_heap": 6, "prop_fridge_container": 6,
+	# Gran Fábrica Fundida (ashen_foundry_cave)
+	"prop_giant_bolt": 6, "prop_giant_nut": 6, "prop_giant_gear": 6, "prop_crucible": 6, "prop_girders": 1, "decal_factory_plate": 1,
+	"lore_dump": 6, # ficha del Vertedero
 	# Vías Anegadas (drowned_rails)
 	"prop_rail_cart": 4, "prop_dead_signal": 6, "prop_twisted_rail": 4, "prop_rail_buffer": 1,
 	"prop_sunken_gear": 6, "prop_bone_pile": 4, "decal_rail_ties": 1,
@@ -25,6 +29,8 @@ const FPS: Dictionary = {
 	"prop_bone_gear": 6.0, "prop_ribcage": 4.0, "prop_piston": 7.0, "prop_skull_lantern": 6.0, "prop_spine": 6.0, "decal_cog": 5.0,
 	"prop_frost_brazier": 6.0, "prop_ice_ember": 5.0, "prop_frozen_chimney": 4.5, "prop_frost_girder": 3.0,
 	"prop_ash_cairn": 3.5, "prop_basalt_shard": 3.0,
+	"prop_fridge": 3.0, "prop_fridge_sunk": 2.5, "prop_fridge_heap": 3.0, "prop_fridge_container": 3.0,
+	"prop_giant_bolt": 4.0, "prop_giant_nut": 4.0, "prop_giant_gear": 4.0, "prop_crucible": 5.0,
 	"prop_rail_cart": 3.0, "prop_dead_signal": 5.5, "prop_twisted_rail": 2.5,
 	"prop_sunken_gear": 4.0, "prop_bone_pile": 2.5,
 	"prop_cave_shroom": 3.5, "prop_cave_crystal": 4.0, "prop_cave_roots": 2.5, "prop_cave_torch": 7.5,
@@ -101,6 +107,8 @@ static func _draw(id: String, f: int) -> Image:
 		"cave_mouth_dungeon_boss": return _cave_mouth("dungeon_boss", f)
 		"cave_exit": return _cave_exit(f)
 		"cave_down": return _cave_down(f)
+		"prop_fridge", "prop_fridge_sunk", "prop_fridge_heap", "prop_fridge_container", "prop_giant_bolt", "prop_giant_nut", "prop_giant_gear", "prop_crucible", "prop_girders", "decal_factory_plate", "lore_dump":
+			return RelicProps.draw(id, f)
 	return _cog_decal(f)
 
 
@@ -457,7 +465,7 @@ static func _hazard_steam(f: int) -> Image:
 	return img
 
 
-# --- Paso de la Escarcha Negra (ashfrost_pass) --------------------------------
+# --- Cumbre de los Refrigeradores (ashfrost_pass) --------------------------------
 
 static func _frost_brazier(f: int) -> Image:
 	var img: Image = PixelBrush.canvas(22, 30)

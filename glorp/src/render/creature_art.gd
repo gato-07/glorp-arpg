@@ -28,7 +28,7 @@ static var _lock: Mutex = Mutex.new()
 
 
 static func has_sprite(sprite_id: String) -> bool:
-	return SPRITES.has(sprite_id) or EXTRAS.has(sprite_id)
+	return SPRITES.has(sprite_id) or EXTRAS.has(sprite_id) or CaveFoeArt.has_sprite(sprite_id)
 
 
 static func loop_fps(sprite_id: String, walking: bool) -> float:
@@ -47,10 +47,6 @@ static func release_frame(progress: float) -> int:
 ## Dibuja en segundo plano todas las animaciones de un jefe y de sus esbirros, para que ni la zona
 ## ni el combate den tirones. Llamarla varias veces no repite trabajo.
 static func warm(boss_id: String, minions: Array[String] = []) -> void:
-	for i: int in range(_tasks.size() - 1, -1, -1):
-		if WorkerThreadPool.is_task_completed(_tasks[i]):
-			WorkerThreadPool.wait_for_task_completion(_tasks[i])
-			_tasks.remove_at(i)
 	if _warmed.has(boss_id) or not BossMotion.is_boss(boss_id):
 		return
 	_warmed[boss_id] = true
@@ -60,7 +56,27 @@ static func warm(boss_id: String, minions: Array[String] = []) -> void:
 	for minion: String in minions:
 		for anim: String in anims_of(minion):
 			jobs.append(PackedStringArray([minion, anim]))
-	_tasks.append(WorkerThreadPool.add_task(_warm_job.bind(jobs), false, "Arte de " + boss_id))
+	_start_job(jobs, "Arte de " + boss_id)
+
+
+## Lo mismo con los enemigos que tienen aspecto propio en esta zona o en sus cavernas.
+static func warm_zone(zone_id: String) -> void:
+	var jobs: Array[PackedStringArray] = []
+	for id: String in CaveFoeArt.needed_near(zone_id):
+		if not _warmed.has(id):
+			_warmed[id] = true
+			for anim: String in anims_of(id):
+				jobs.append(PackedStringArray([id, anim]))
+	if not jobs.is_empty():
+		_start_job(jobs, "Arte de " + zone_id)
+
+
+static func _start_job(jobs: Array[PackedStringArray], title: String) -> void:
+	for i: int in range(_tasks.size() - 1, -1, -1):
+		if WorkerThreadPool.is_task_completed(_tasks[i]):
+			WorkerThreadPool.wait_for_task_completion(_tasks[i])
+			_tasks.remove_at(i)
+	_tasks.append(WorkerThreadPool.add_task(_warm_job.bind(jobs), false, title))
 
 
 static func _warm_job(jobs: Array[PackedStringArray]) -> void:
@@ -82,7 +98,7 @@ static func _warm_job(jobs: Array[PackedStringArray]) -> void:
 static func anims_of(id: String) -> Array[String]:
 	if BossMotion.is_boss(id):
 		return BossMotion.all_anims(id)
-	var out: Array[String] = ["idle", "walk", "cast" if id == "void_acolyte" else "attack", "hurt", "death"]
+	var out: Array[String] = ["idle", "walk", "cast" if id.begins_with("void_acolyte") else "attack", "hurt", "death"]
 	if id == "volt_leech":
 		out.append_array(["swim", "open"] as Array[String])
 	elif id == "bone_sentinel":
@@ -122,6 +138,8 @@ static func _build(sprite_id: String, anim_name: String) -> Array[Image]:
 			for i: int in range(5):
 				out.append(BossArtDeep.eel_segment(float(i) / 4.0, anim_name.ends_with(BossMotion.SUFFIX_P2), i == 4))
 			return out
+	if CaveFoeArt.SHOTS.has(sprite_id):
+		return [CaveFoeArt.draw(sprite_id, {})] as Array[Image]
 	if BossMotion.is_boss(sprite_id):
 		for p: Dictionary in BossMotion.poses(sprite_id, anim_name):
 			out.append(_draw(sprite_id, p))
@@ -140,6 +158,8 @@ static func _build(sprite_id: String, anim_name: String) -> Array[Image]:
 
 
 static func _draw(id: String, p: Dictionary) -> Image:
+	if CaveFoeArt.SPRITES.has(id):
+		return CaveFoeArt.draw(id, p)
 	match id:
 		"spore_crawler":
 			return MinionArt.crawler(p)

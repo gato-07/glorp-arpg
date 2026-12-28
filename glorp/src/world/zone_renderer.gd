@@ -196,6 +196,7 @@ func build_zone(zone: ZoneData, props_container: Node2D) -> void:
 	sprite.centered = false
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.z_index = -10
+	sprite.material = FloorSurface.material_for(zone)
 	add_child(sprite)
 	_floor_sprite = sprite
 

@@ -70,6 +70,7 @@ func _paint(zone: ZoneData) -> Image:
 	for ty: int in range(h):
 		for tx: int in range(w):
 			img.blit_rect(atlas[keys[ty * w + tx]] as Image, src, Vector2i(tx * TS, ty * TS))
+	FloorDetails.stamp(img, zone)
 	return img
 
 
@@ -120,8 +121,6 @@ func _variant(tile: int, mask: int, tx: int, ty: int, th: int) -> int:
 			return parity | ((th & 7) << 1)
 		ZoneData.TileType.FLOOR:
 			var v: int = parity | (((th & 15) if mask == 0 else (th & 3)) << 1)
-			if _ztype == GameEnums.ZoneType.OVERWORLD:
-				v |= mini(2, PixelArtFactory._hash2(tx >> 1, ty >> 1, 713) & 7) << 5
 			return v
 		ZoneData.TileType.PATH:
 			if _ztype == GameEnums.ZoneType.ASHEN_FOUNDRY:

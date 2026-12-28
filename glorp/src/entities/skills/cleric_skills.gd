@@ -185,6 +185,8 @@ static func bell(ctx: SkillContext) -> bool:
 	b.damage = (26.0 + ctx.stats.white_damage * 2.2) * ctx.scale
 	b.mastered = mastered
 	b.tolls = 4 if mastered else 3
+	b.mend = ctx.by_rank([0.015, 0.02, 0.025])
+	b.boon = ctx.by_rank([0.10, 0.12, 0.15])
 	ctx.deploy(b, at)
 	# Mira al cielo con la caída y se queda en la campana mientras tañe
 	ctx.camera([

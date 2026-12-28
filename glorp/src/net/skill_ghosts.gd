@@ -38,13 +38,13 @@ const TYPES: Dictionary = {
 	"rage": {"path": "skills/undying_rage.gd", "add": ["radius", "max_hp"], "live": ["life", "stored", "on_demand"], "on": Vector2(0.0, -1.0)},
 	"avatar": {"path": "skills/void_avatar.gd", "add": ["radius", "mastered"], "live": ["life"], "under": true, "on": Vector2(0.0, -1.0)},
 	"totem": {"path": "skills/war_totem.gd", "add": ["radius", "stomp_damage"], "live": ["life", "_landed", "_stomp_in"]},
-	"bell": {"path": "skills/dawn_bell.gd", "add": ["radius", "tolls", "mastered"], "live": ["life"], "under": true},
+	"bell": {"path": "skills/dawn_bell.gd", "add": ["radius", "tolls", "mastered", "mend", "boon"], "live": ["life"], "under": true},
 	"prism": {"path": "skills/prism_ray.gd", "add": ["mastered"], "live": ["life", "_angle", "_length", "_split"], "on": Vector2.ZERO},
 	"maw": {"path": "skills/abyss_maw.gd", "add": ["radius", "mastered"], "live": ["life", "bites"], "under": true},
-	"express": {"path": "skills/scrap_express.gd", "add": ["dir", "length", "mastered"], "live": ["life"], "under": true},
+	"express": {"path": "skills/scrap_express.gd", "add": ["dir", "length", "mastered"], "live": ["life", "rider"], "under": true},
 	"onecut": {"path": "skills/single_cut.gd", "add": ["mastered"], "live": ["life", "line_to"]},
 	"boulder": {"path": "skills/mountain_boulder.gd", "add": ["mastered"], "live": ["life", "_height"]},
-	"battery": {"path": "skills/field_battery.gd", "add": ["mastered"], "live": ["life", "net_fed"], "under": true},
+	"battery": {"path": "skills/field_battery.gd", "add": ["mastered", "haste"], "live": ["life", "net_fed"], "under": true},
 	"twin": {"path": "skills/spell_twin.gd", "add": ["mastered"], "live": ["life", "charges", "_flash"], "on": Vector2.ZERO},
 	"choir": {"path": "skills/dawn_choir.gd", "add": ["radius", "ratio", "mastered"], "live": ["life", "_notes", "_waves"], "under": true, "on": Vector2.ZERO},
 	"step": {"path": "skills/endless_step.gd", "add": ["mastered"], "live": ["life", "charges", "net_marks"], "under": true, "on": Vector2.ZERO},
@@ -62,7 +62,7 @@ const LIMITS: Dictionary = {
 	"radius": [0.0, 400.0], "net_radius": [0.0, 400.0], "life": [0.05, 60.0], "delay": [0.05, 10.0], "damage": [1.0, 1000000.0], "stored": [0.0, 1000000.0],
 	"inherited": [0.0, 1000000.0], "_stored": [0.0, 1000000.0], "max_hp": [1.0, 1000000.0], "stomp_damage": [0.0, 1000000.0],
 	"jumps": [0, 8], "_count": [0, 12], "_fed": [0, 50], "max_catch": [1, 8], "_duration": [0.1, 60.0],
-	"tolls": [1, 6], "bites": [1, 12], "length": [1.0, 600.0], "_length": [0.0, 400.0], "_split": [0.0, 400.0], "charges": [0, 8], "_notes": [0, 4], "ratio": [0.0, 0.05], "_height": [0.0, 80.0],
+	"tolls": [1, 6], "bites": [1, 12], "length": [1.0, 600.0], "_length": [0.0, 400.0], "_split": [0.0, 400.0], "charges": [0, 8], "_notes": [0, 4], "ratio": [0.0, 0.05], "haste": [0.0, 0.18], "mend": [0.0, 0.025], "boon": [0.0, 0.15], "_height": [0.0, 80.0],
 }
 
 ## Pruebas: recibe (op, payload) en vez de la red.

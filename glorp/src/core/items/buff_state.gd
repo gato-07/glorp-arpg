@@ -51,10 +51,24 @@ func add(id: String, bonuses: StatBlock, duration: float, display_name: String =
 		GameState.recompute_stats(true)
 
 
+## Bono que no toca la ficha: lo lee quien lo aplica, con value_of(). Se renueva, no se acumula.
+func mark(id: String, value: float, duration: float, display_name: String, icon_id: String) -> void:
+	_active[id] = {"id": id, "name": display_name, "icon_id": icon_id, "bonuses": null, "value": value, "remaining": duration, "duration": duration}
+
+
+func value_of(id: String) -> float:
+	return float((_active.get(id, {}) as Dictionary).get("value", 0.0))
+
+
+func drop(id: String) -> void:
+	_active.erase(id)
+
+
 func get_total() -> StatBlock:
 	var total := StatBlock.new()
 	for b: Dictionary in _active.values():
-		total.add_inplace(b["bonuses"] as StatBlock)
+		if b["bonuses"] != null:
+			total.add_inplace(b["bonuses"] as StatBlock)
 	return total
 
 
@@ -67,7 +81,7 @@ func tick(delta: float) -> bool:
 		b["remaining"] = float(b["remaining"]) - delta
 		if float(b["remaining"]) <= 0.0:
 			_active.erase(id)
-			expired = true
+			expired = expired or b["bonuses"] != null
 	return expired
 
 

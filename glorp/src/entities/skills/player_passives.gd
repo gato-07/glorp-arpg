@@ -124,10 +124,12 @@ func prime_ambush(duration: float, bonus: float) -> void:
 
 
 ## Ajusta daño y crítico antes de aplicarse. Devuelve {amount, crit}.
-func modify_hit(enemy: Node2D, amount: float, is_crit: bool, source: int) -> Dictionary:
+func modify_hit(enemy: Node2D, amount: float, is_crit: bool, source: int, damage_type: int = -1) -> Dictionary:
 	fight_timer = FIGHT_TIME
 	if totem_timer > 0.0:
 		amount *= 1.0 + totem_bonus
+	if damage_type == GameEnums.DamageType.WHITE_MAGIC:
+		amount *= 1.0 + GameState.buffs.value_of(DawnBell.BUFF_ID)
 	if source == SRC_DIRECT and avatar_timer > 0.0:
 		amount *= 1.0 + avatar_bonus
 	amount *= _mastery_mult(enemy)
@@ -359,7 +361,7 @@ func attack_speed_mult() -> float:
 
 
 func move_speed_mult() -> float:
-	return (1.0 + float(frenzy_stacks) * _by_rank(GameState.get_tag_rank("kill_frenzy"), [0.01, 0.015, 0.02])) * arcane.move_mult() * (1.2 if swift_timer > 0.0 else 1.0)
+	return (1.0 + float(frenzy_stacks) * _by_rank(GameState.get_tag_rank("kill_frenzy"), [0.01, 0.015, 0.02])) * arcane.move_mult() * (1.2 if swift_timer > 0.0 else 1.0) * (1.0 + FieldBattery.haste_at(_player.get_tree(), _player.global_position))
 
 
 # --- Coste de maná --------------------------------------------------------------

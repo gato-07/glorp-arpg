@@ -12,7 +12,7 @@ var half: Vector2 = Vector2(0.0, 46.0)
 var damage: float = 12.0
 var mirror: bool = false
 
-## Alimentada por una Batería de Campo: más larga, más daño y arcos a los cercanos.
+## Alimentada por una Batería Glórpica de Campo: más larga, más daño y arcos a los cercanos.
 var powered: bool = false
 
 var _base: Vector2 = Vector2.ZERO

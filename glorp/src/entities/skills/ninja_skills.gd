@@ -233,6 +233,8 @@ static func onecut(ctx: SkillContext) -> bool:
 	# Se cierra en silencio sobre el ninja y salta atrás con el tajo
 	ctx.camera([
 		{"zoom": 1.5, "at": ctx.origin + ctx.aim * 60.0, "lead": 0.35, "time": 0.40},
+		# Silencio hasta que se abren las heridas
+		{"zoom": 1.5, "at": ctx.origin + ctx.aim * 90.0, "lead": 0.5, "time": 0.10, "hold": SingleCut.HOLD - 0.08, "shake": 2.0},
 		{"zoom": 1.0, "at": ctx.origin + ctx.aim * 90.0, "lead": 0.6, "time": 0.10, "hold": 0.15, "shake": 6.0, "slow": [150, 0.12]},
 	])
 	ctx.sfx("coat_open", 0.03, -6.0)
@@ -244,7 +246,7 @@ static func step(ctx: SkillContext) -> bool:
 		old.queue_free()
 	pose(ctx, "attack_up", 0.30, Vector2(0.84, 1.20))
 	var s := EndlessStep.new()
-	s.life = 5.0
+	s.life = EndlessStep.TIME
 	s.charges = int(ctx.by_rank([4, 5, 6]))
 	s.damage = (8.0 + ctx.phys() * 0.6 + ctx.attr("dexterity") * 1.0) * ctx.scale
 	s.mastered = GameState.is_mastered("ninja_step")

@@ -1,10 +1,13 @@
 class_name FieldBattery
 extends SkillEntity
-## Batería de Campo: alimenta por cable los aparatos del Ingeniero que tenga cerca.
+## Batería Glórpica de Campo: alimenta por cable los aparatos del Ingeniero que tenga cerca.
 ## Torretas y drones preguntan por rate_for(); minas y vallas, por is_fed().
+## A su lado, el Ingeniero y sus compañeros corren más (haste_at).
 ## Con maestría los cables electrocutan a quien los cruza.
 
 const GROUP: String = "field_batteries"
+## Todas las que se ven aquí, también las de los compañeros.
+const HASTE_GROUP: String = "haste_batteries"
 const RANGE: float = 110.0
 const SCAN: float = 0.2
 const MINE_BOOST: float = 1.25
@@ -17,6 +20,7 @@ const WIRE_EVERY: float = 0.5
 const WIRE_TOUCH: float = 9.0
 
 var boost: float = 0.25
+var haste: float = 0.12
 var damage: float = 8.0
 var mastered: bool = false
 ## Aparatos conectados, para dibujar y para la red: x, y del mundo por cada uno.
@@ -24,6 +28,10 @@ var net_fed: PackedFloat32Array = PackedFloat32Array()
 
 var _scan: float = 0.0
 var _next_hit: Dictionary = {}
+
+
+func _enter_tree() -> void:
+	add_to_group(HASTE_GROUP)
 
 
 func _start() -> void:
@@ -47,6 +55,15 @@ static func is_fed(tree: SceneTree, at: Vector2) -> bool:
 static func rate_for(tree: SceneTree, at: Vector2) -> float:
 	var b: FieldBattery = feeding(tree, at)
 	return 1.0 if b == null else 1.0 + b.boost
+
+
+## Velocidad de más al andar en ese punto. Entre varias cuenta solo la mejor.
+static func haste_at(tree: SceneTree, at: Vector2) -> float:
+	var best: float = 0.0
+	for n: Node in tree.get_nodes_in_group(HASTE_GROUP):
+		if not n.is_queued_for_deletion() and (n as Node2D).global_position.distance_to(at) <= RANGE:
+			best = maxf(best, (n as FieldBattery).haste)
+	return best
 
 
 func _step(delta: float) -> void:
@@ -95,6 +112,12 @@ func _finish() -> void:
 func draw_under(ci: CanvasItem) -> void:
 	var frame: int = int(elapsed * VfxForge.FPS)
 	VfxForge.ring(ci, Vector2.ZERO, RANGE, 1.0, Color("#42f5e6", 0.35), 2, frame / 3, ArcaneInk.SQ)
+	# Chispas en los pies de quien corre con ella
+	for g: String in ["player", "remote_players"]:
+		for n: Node in get_tree().get_nodes_in_group(g):
+			var at: Vector2 = (n as Node2D).global_position - global_position
+			if at.length() <= RANGE:
+				VfxForge.ring(ci, at + Vector2(0.0, 1.0), 9.0, 2.0, Color("#42f5e6", 0.8), 3, frame / 2)
 	for i: int in range(0, net_fed.size() - 1, 2):
 		_wire(ci, Vector2(net_fed[i], net_fed[i + 1]) - global_position, frame, i)
 

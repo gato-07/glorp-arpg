@@ -64,7 +64,7 @@ const ACTIVES: Dictionary = {
 ## de objetivo único (60 %) y grupo (40 %). Multiplica al peso de la tabla de arriba, que solo dice
 ## cuánto debe pegar una habilidad por lo que se espera entre lanzamientos. Sin fila = 1.
 const BALANCE: Dictionary = {
-	"cleric_aegis": 2.2, "cleric_hammer": 2.8, "cleric_judgment": 2.6, "cleric_sanctuary": 1.4, "cleric_guard": 3.0, "cleric_chains": 1.8, "cleric_bell": 1.6,
+	"cleric_aegis": 2.2, "cleric_hammer": 2.8, "cleric_judgment": 2.6, "cleric_sanctuary": 1.4, "cleric_guard": 3.0, "cleric_chains": 1.8, "cleric_bell": 1.3,
 	"mage_bolt": 2.65, "mage_nova": 2.6, "mage_meteor": 3.6, "mage_blizzard": 2.2, "mage_blink": 2.0, "mage_singularity": 4.0, "mage_prism": 1.45,
 	"warlock_lance": 1.6, "warlock_entropy": 1.9, "warlock_agony": 2.9, "warlock_tentacle": 1.0, "warlock_debt": 1.4, "warlock_avatar": 1.2, "warlock_maw": 2.0,
 	"eng_tesla": 1.08, "eng_turret": 0.53, "eng_mines": 1.35, "eng_drone": 0.52, "eng_hook": 1.6, "eng_fence": 1.25, "eng_express": 4.3,

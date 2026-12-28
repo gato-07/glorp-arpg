@@ -591,6 +591,7 @@ func _cleanup_after_skill_respec() -> void:
 		for n: Node in tree.get_nodes_in_group(g):
 			if not n.is_queued_for_deletion() and int(n.get("ghost_of")) == 0:
 				n.queue_free()
+	buffs.drop(DawnBell.BUFF_ID)
 	if player == null or not is_instance_valid(player):
 		return
 	var slot_ids: Array = player.get("_slot_skill_ids") as Array

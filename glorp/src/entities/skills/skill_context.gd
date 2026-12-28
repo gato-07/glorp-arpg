@@ -19,7 +19,7 @@ var aim: Vector2 = Vector2.RIGHT
 var cursor: Vector2 = Vector2.ZERO
 ## El handler puede ponerlo a true para que la espera baje a SkillTuning.REFRESH_WAIT.
 var refresh_cooldown: bool = false
-## Repetición de Doble Astral: no mueve al héroe ni se vuelve a copiar.
+## Repetición de Proyección del Espíritu: no mueve al héroe ni se vuelve a copiar.
 var echo: bool = false
 ## Segundos que el handler resta a la espera de este lanzamiento.
 var cooldown_cut: float = 0.0

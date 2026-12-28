@@ -1,7 +1,8 @@
 class_name DawnBell
 extends SkillEntity
-## Campana del Alba: cae, aplasta y tañe. Cada tañido abre una onda que daña al pasar.
-## Con maestría da un tañido más, el más fuerte.
+## Campana del Gozo: cae, aplasta y tañe. Cada tañido abre una onda que daña al pasar.
+## Con maestría da un tañido más, el más fuerte. Cada tañido cura y da daño blanco al jugador y a los
+## aliados cercanos; en los demás equipos, el fantasma se lo da a su propio jugador.
 
 const FALL: float = 0.55
 const EVERY: float = 0.60
@@ -9,14 +10,21 @@ const SPEED: float = 190.0
 const CRUSH_RADIUS: float = 32.0
 const TOLL_SHARE: float = 0.55
 const HEIGHT: float = 230.0
+const BUFF_ID: String = "bell_joy"
+const BUFF_TIME: float = 6.0
 ## Media anchura de cada hilera de 1 px, de la corona al borde.
 const SHAPE: Array[int] = [2, 3, 3, 2, 5, 7, 8, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12, 13, 13, 14, 15, 16, 18, 19, 19]
+
+static var _ally_ready_ms: int = 0
 
 var damage: float = 40.0
 var radius: float = 105.0
 var stun: float = 0.4
 var tolls: int = 3
 var mastered: bool = false
+## Por tañido: parte de la Vida máxima que cura y bono de daño blanco (los ajenos, con tope en SkillGhosts).
+var mend: float = 0.0
+var boon: float = 0.0
 
 var _landed: bool = false
 var _rung: int = 0
@@ -69,6 +77,7 @@ func _land() -> void:
 func _toll() -> void:
 	_rung += 1
 	_hit.append({})
+	_bless()
 	SoundManager.play_sfx("bell_toll", 0.02, -3.0)
 	shake(3.4 if _rung < 4 else 5.5)
 	LightField.flash(self, global_position + Vector2(0.0, -20.0), 110.0, VfxArcane.HOLY[0], 0.28)
@@ -81,6 +90,23 @@ func _ghost_step(_delta: float) -> void:
 	while _rung < tolls and elapsed >= toll_time(_rung):
 		_rung += 1
 		LightField.flash(self, global_position + Vector2(0.0, -20.0), 110.0, VfxArcane.HOLY[0], 0.28)
+		var now: int = Time.get_ticks_msec()
+		# Uno ya pasado (se acaba de entrar) no cuenta, y varias campanas a la vez no se suman
+		if elapsed - toll_time(_rung - 1) < 0.3 and now >= _ally_ready_ms and _bless():
+			_ally_ready_ms = now + int(EVERY * 900.0)
+
+
+## Lo que un tañido da al jugador de este equipo si está cerca. La cura comparte el tope por segundo.
+func _bless() -> bool:
+	var me: Player = player_node()
+	if me == null or me.is_down() or me.global_position.distance_to(global_position) > radius:
+		return false
+	var healed: float = me.apply_leech(GameState.computed_stats.max_hp * mend)
+	if healed >= 1.0:
+		EventBus.floating_text_requested.emit(me.global_position + Vector2(0.0, -20.0), "+%d" % int(healed), Color("#7CFF9E"))
+	GameState.buffs.mark(BUFF_ID, boon, BUFF_TIME, "Campana del Gozo", "skill_cleric_bell")
+	VfxArcane.play(me, "ward_pop", me.global_position + Vector2(0.0, -10.0), {"follow": me})
+	return true
 
 
 func draw_under(ci: CanvasItem) -> void:

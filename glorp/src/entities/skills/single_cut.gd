@@ -1,9 +1,12 @@
 class_name SingleCut
 extends SkillEntity
-## Corte Único: un instante de quietud y un solo tajo en línea. Reparte el daño entre los
-## alcanzados. Con maestría el corte queda abierto y hiere a quien lo cruza.
+## Corte Dimensional: un instante de quietud y un solo tajo en línea. Los alcanzados quedan
+## paralizados y, tras HOLD, se les abren las heridas a la vez: ahí se reparte el daño.
+## Con maestría el corte queda abierto y hiere a quien lo cruza.
 
 const WIND: float = 0.42
+## Silencio entre el tajo y las heridas.
+const HOLD: float = 0.8
 const LENGTH: float = 170.0
 const WIDTH: float = 13.0
 const MIN_SHARE: float = 0.35
@@ -17,11 +20,16 @@ var mastered: bool = false
 var line_to: Vector2 = Vector2.INF
 
 var _cut_at: float = -1.0
+var _aim: Vector2 = Vector2.RIGHT
+## Alcanzados que aún no han recibido su herida, y cuánto le toca a cada uno.
+var _doomed: Array = []
+var _share: float = 0.0
+var _open: bool = false
 var _next_hit: Dictionary = {}
 
 
 func _start() -> void:
-	life = WIND + (RIFT_TIME if mastered else 0.0) + 0.55
+	life = WIND + HOLD + (RIFT_TIME if mastered else 0.0) + 0.55
 
 
 func _step(_delta: float) -> void:
@@ -32,8 +40,24 @@ func _step(_delta: float) -> void:
 		global_position = player.global_position
 		if elapsed >= WIND:
 			_cut(player)
+	elif not _open:
+		if elapsed - _cut_at >= HOLD:
+			_open = true
+			for enemy: Variant in _doomed:
+				if SkillContext.is_alive(enemy):
+					_next_hit[enemy.get_instance_id()] = elapsed + RIFT_EVERY
+			_open_wounds(get_tree(), _doomed, _share, _aim)
+			SoundManager.play_sfx("blade_flurry", 0.05, -3.0)
+			shake(5.0)
+			_glow()
 	elif mastered and elapsed < life - 0.3:
 		_bleed()
+
+
+## Si desaparece antes de tiempo (muerte, reinicio del árbol), las heridas se abren igual.
+func _exit_tree() -> void:
+	if not _open and not _doomed.is_empty():
+		_open_wounds.call_deferred(get_tree(), _doomed, _share, _aim)
 
 
 func touched() -> Array[Node2D]:
@@ -53,16 +77,30 @@ func _cut(player: Player) -> void:
 	if line_to.distance_to(global_position) < 24.0:
 		line_to = global_position + aim * 24.0
 	_cut_at = elapsed
-	var struck: Array[Node2D] = touched()
-	var each: float = damage * maxf(MIN_SHARE, 1.0 / float(maxi(1, struck.size())))
-	for enemy: Node2D in struck:
-		_next_hit[enemy.get_instance_id()] = elapsed + RIFT_EVERY
-		VfxForge.play("cross", enemy.global_position + Vector2(0.0, -8.0), {"ramp": "jade", "radius": 15.0, "life": 0.36, "aim": aim})
-		VfxForge.play("drops", enemy.global_position + Vector2(0.0, -8.0), {"ramp": "violet", "radius": 26.0, "amount": 8, "aim": aim})
-		player.apply_leech(strike_direct(enemy, each, GameEnums.DamageType.PHYSICAL) * GameState.computed_stats.life_leech)
+	_aim = aim
+	_doomed = touched()
+	_share = damage * maxf(MIN_SHARE, 1.0 / float(maxi(1, _doomed.size())))
+	for enemy: Node2D in _doomed:
+		# Un pelo más que la espera: nadie se mueve antes de su herida. Los jefes solo se frenan.
+		(enemy.get("status") as StatusEffects).apply_freeze(HOLD + 0.05)
 	SoundManager.play_sfx("single_cut", 0.03, -2.5)
-	shake(5.0)
-	_glow()
+
+
+## Todas las heridas en el mismo instante. No depende del nodo del corte, que puede haberse ido.
+static func _open_wounds(tree: SceneTree, struck: Array, each: float, aim: Vector2) -> void:
+	var player: Player = tree.get_first_node_in_group("player") as Player
+	var stats: ComputedStats = GameState.computed_stats
+	var dealt: float = 0.0
+	for enemy: Variant in struck:
+		if not SkillContext.is_alive(enemy):
+			continue
+		var at: Vector2 = (enemy as Node2D).global_position + Vector2(0.0, -8.0)
+		VfxForge.play("cross", at, {"ramp": "jade", "radius": 15.0, "life": 0.36, "aim": aim})
+		VfxForge.play("drops", at, {"ramp": "violet", "radius": 26.0, "amount": 8, "aim": aim})
+		var crit: bool = randf() < stats.crit_chance
+		dealt += float((enemy as Node2D).call("take_damage", each * (stats.crit_multiplier if crit else 1.0), GameEnums.DamageType.PHYSICAL, crit))
+	if player != null:
+		player.apply_leech(dealt * stats.life_leech)
 
 
 func _glow() -> void:
@@ -82,6 +120,8 @@ func _bleed() -> void:
 func _ghost_step(_delta: float) -> void:
 	if _cut_at < 0.0 and line_to.is_finite():
 		_cut_at = elapsed
+	elif _cut_at >= 0.0 and not _open and elapsed - _cut_at >= HOLD:
+		_open = true
 		_glow()
 
 
@@ -96,9 +136,21 @@ func _draw() -> void:
 			VfxForge.star(self, mid + Vector2(-6.0, 3.0), 9.0 * (k - 0.75) * 4.0, VfxForge.RAMPS["jade"])
 		return
 	var b: Vector2 = line_to - global_position
-	var t: float = maxf(0.0, elapsed - _cut_at)
+	var t: float = elapsed - _cut_at - HOLD
 	var n: int = maxi(8, int(b.length() / 2.0))
 	var side: Vector2 = b.normalized().orthogonal()
+	if t < 0.0:
+		# El corte ya está hecho: una línea finísima y un destello que la recorre
+		var run: float = clampf((t + HOLD) / 0.06, 0.0, 1.0)
+		var thin: float = 3.0 if run < 1.0 else 1.0
+		VfxForge.line(self, mid, mid + b * run, thin + 2.0, Color("#1a6b4a"))
+		VfxForge.line(self, mid, mid + b * run, thin, Color.WHITE)
+		var glint: float = (t + HOLD) / 0.30
+		if glint < 1.0:
+			VfxForge.star(self, mid + b * glint, 8.0 * (1.0 - glint) + 2.0, VfxForge.RAMPS["jade"])
+		elif t > -0.12: # la hoja entra en la vaina
+			VfxForge.star(self, mid, 7.0, VfxForge.RAMPS["jade"])
+		return
 	if t < 0.42:
 		# Lente enorme: blanca, luego jade, y se afila hasta desaparecer
 		var q: float = t / 0.42

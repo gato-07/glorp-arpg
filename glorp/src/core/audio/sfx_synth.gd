@@ -425,9 +425,9 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 			])
 		"choir":
 			return _layer([
-				[_make_chord(0.70, [392.0, 493.88, 587.33, 783.99], 0.42, "sine"), 0.0, 0.9],
-				[_make_chord(0.60, [784.0, 987.8], 0.20, "triangle"), 0.10, 0.6],
-				[_noise(0.40, 0.14, 5200.0, 2600.0, 1.4), 0.0, 0.5],
+				# Do mayor: coro (do, mi, sol, do) y campanillas de cristal una octava arriba
+				[_choir_voices(1.30, [261.63, 329.63, 392.0, 523.25], 0.60), 0.0, 1.0],
+				[_metal(1.10, [1046.5, 1318.5, 1568.0], 0.09, 2.2), 0.06, 1.0],
 			])
 		"prism_hum":
 			return _layer([
@@ -852,6 +852,27 @@ func _ghost(duration: float, f0: float, f1: float, amp: float) -> PackedFloat32A
 		phase += lerpf(f0, f1, t) * (1.0 + 0.03 * sin(t * 48.0)) / float(MIX_RATE)
 		var w: float = sin(phase * TAU) + 0.6 * sin(phase * TAU * 1.189) + 0.45 * sin(phase * TAU * 2.013)
 		out[i] = w * 0.5 * sin(PI * pow(t, 0.6)) * (0.75 + 0.25 * sin(t * 90.0)) * amp
+	return out
+
+
+# Voces de coro: tres cantantes algo desafinados por nota, ataque suave y cola breve.
+func _choir_voices(duration: float, freqs: Array, amp: float) -> PackedFloat32Array:
+	var count: int = int(duration * MIX_RATE)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var g: float = amp / float(freqs.size() * 3)
+	for f: float in freqs:
+		for cents: float in [-5.0, 0.0, 6.0]:
+			var step: float = f * pow(2.0, cents / 1200.0) * TAU / float(MIX_RATE)
+			var phase: float = _rng.randf() * TAU
+			var sway: float = _rng.randf() * TAU
+			for i: int in range(count):
+				var t: float = float(i) / float(MIX_RATE)
+				phase += step * (1.0 + 0.003 * sin(sway + t * 33.0))
+				out[i] += (sin(phase) + 0.28 * sin(phase * 2.0) + 0.08 * sin(phase * 3.0)) * g
+	for i: int in range(count):
+		var k: float = float(i) / float(count)
+		out[i] *= smoothstep(0.0, 0.07, k) * pow(1.0 - k, 1.6)
 	return out
 
 
