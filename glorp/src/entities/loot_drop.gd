@@ -229,6 +229,8 @@ func _play_drop_sfx_once() -> void:
 		if now_ms - _last_rare_sfx_ms >= 75:
 			_last_rare_sfx_ms = now_ms
 			SoundManager.play_sfx("loot_rare", 0.04, -8.5)
+			LightField.flash(self, global_position, 96.0, _glow_color, 0.6)
+			FxParticles.burst("mote", global_position, 8, [Color.WHITE, _glow_color.lightened(0.4), _glow_color], 60.0)
 	else:
 		if now_ms - _last_drop_sfx_ms >= 95:
 			_last_drop_sfx_ms = now_ms
@@ -312,7 +314,7 @@ func _process(delta: float) -> void:
 		_glow.queue_redraw()
 	queue_redraw()
 
-	var show_label: bool = _hovered or _label_hovered or Input.is_action_pressed("show_loot_labels")
+	var show_label: bool = _hovered or _label_hovered or Input.is_action_pressed("show_loot_labels") and not ChatBox.is_busy()
 	var player_node: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 	if player_node != null:
 		var dist: float = global_position.distance_to(player_node.global_position)

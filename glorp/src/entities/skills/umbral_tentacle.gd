@@ -43,6 +43,7 @@ func _step(delta: float) -> void:
 	_sweeping = mastered and _lashes % SWEEP_EVERY == 0
 	var struck: Array[Node2D] = [target]
 	if _sweeping:
+		Scenery.area(global_position, REACH)
 		struck = enemies_around(global_position, REACH)
 		shake(2.0)
 	for enemy: Node2D in struck:

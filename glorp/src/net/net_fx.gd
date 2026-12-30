@@ -175,15 +175,15 @@ static func _play_one(world: WorldRoot, peer_id: int, kind: String, a: Array) ->
 				if a[0] != "sil" or opts.has("tex"):
 					VfxForge.play(a[0], a[1], opts)
 		"weapon":
-			if _fits(a, [TYPE_STRING, TYPE_VECTOR2, TYPE_VECTOR2, TYPE_FLOAT, TYPE_INT, TYPE_BOOL]) and WeaponFx.LIFE.has(a[0]) and WeaponFx.INKS.has(a[4]):
-				WeaponFx.play(world, a[0], a[1], a[2], clampf(a[3], 0.0, 200.0), a[4], a[5])
+			if _fits(a, [TYPE_STRING, TYPE_VECTOR2, TYPE_VECTOR2, TYPE_FLOAT, TYPE_INT, TYPE_BOOL, TYPE_INT]) and WeaponFx.LIFE.has(a[0]) and WeaponFx.INKS.has(a[4]) and WeaponFlair.is_valid(a[6]):
+				WeaponFx.play(world, a[0], a[1], a[2], clampf(a[3], 0.0, 200.0), a[4], a[5], a[6])
 		"shot":
 			_play_shot(world, peer_id, a)
 	hushed = before
 
 
 static func _play_shot(world: WorldRoot, peer_id: int, a: Array) -> void:
-	if not _fits(a, [TYPE_INT, TYPE_VECTOR2, TYPE_VECTOR2, TYPE_FLOAT, TYPE_INT, TYPE_STRING, TYPE_FLOAT, TYPE_BOOL, TYPE_FLOAT, TYPE_STRING, TYPE_BOOL]):
+	if not _fits(a, [TYPE_INT, TYPE_VECTOR2, TYPE_VECTOR2, TYPE_FLOAT, TYPE_INT, TYPE_STRING, TYPE_FLOAT, TYPE_BOOL, TYPE_FLOAT, TYPE_STRING, TYPE_BOOL, TYPE_INT]) or not WeaponFlair.is_valid(a[11]):
 		return
 	if not ProjectileTuning.is_known(a[5]) or not GameEnums.DamageType.values().has(a[4]):
 		return

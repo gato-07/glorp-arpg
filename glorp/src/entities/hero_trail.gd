@@ -42,10 +42,14 @@ func is_idle() -> bool:
 	return _puffs.is_empty() and _echoes.is_empty()
 
 
+## El polvo sale del color de lo que se pisa.
 func _puff(pos: Vector2, vel: Vector2, size: int, alpha: float) -> void:
+	var tones: Array[Color] = [Color(0.88, 0.84, 0.74), Color(0.56, 0.50, 0.42)]
+	if is_instance_valid(Scenery.foliage) and Scenery.foliage.ground_at(pos) != "":
+		tones = FoliageArt.tones(Scenery.foliage.ground_at(pos))
 	if _puffs.size() >= MAX_PUFFS:
 		_puffs.pop_front()
-	_puffs.append({"pos": pos, "vel": vel, "size": size, "alpha": alpha, "age": randf_range(0.0, 0.08)})
+	_puffs.append({"pos": pos, "vel": vel, "size": size, "alpha": alpha, "light": tones[0], "dark": tones[1], "age": randf_range(0.0, 0.08)})
 
 
 func _process(delta: float) -> void:
@@ -75,6 +79,6 @@ func _draw() -> void:
 		var s: float = roundf(float(p["size"]) + (1.0 - left) * 1.5)
 		var at: Vector2 = ((p["pos"] as Vector2) - global_position).round()
 		var a: float = float(p["alpha"]) * left
-		draw_rect(Rect2((at - Vector2(s, s) * 0.5).round(), Vector2(s, s)), Color(0.56, 0.50, 0.42, a * 0.85))
+		draw_rect(Rect2((at - Vector2(s, s) * 0.5).round(), Vector2(s, s)), Color(p["dark"] as Color, a * 0.85))
 		if s >= 2.0:
-			draw_rect(Rect2((at - Vector2(s, s) * 0.5).round(), Vector2(maxf(1.0, s - 1.0), maxf(1.0, s - 1.0))), Color(0.88, 0.84, 0.74, a))
+			draw_rect(Rect2((at - Vector2(s, s) * 0.5).round(), Vector2(maxf(1.0, s - 1.0), maxf(1.0, s - 1.0))), Color(p["light"] as Color, a))

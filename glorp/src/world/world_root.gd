@@ -47,6 +47,8 @@ var _last_reveal_tile: Vector2i = Vector2i(-999, -999)
 var _transition_queued: bool = false
 var _transition: ZoneTransition = null
 var _hazards: ZoneHazards = null
+var _breakables: BreakableField = null
+var _foliage: FoliageField = null
 var _light: LightField = null
 var _fx_particles: FxParticles = null
 var _sleep_timer: float = 0.0
@@ -100,6 +102,13 @@ func _ready() -> void:
 	_hazards = ZoneHazards.new()
 	_hazards.name = "ZoneHazards"
 	add_child(_hazards)
+
+	_foliage = FoliageField.new()
+	_foliage.name = "FoliageField"
+	add_child(_foliage)
+	_breakables = BreakableField.new()
+	_breakables.name = "BreakableField"
+	add_child(_breakables)
 
 	_y_sort_world = Node2D.new()
 	_y_sort_world.name = "YSortWorld"
@@ -169,8 +178,21 @@ func _ready() -> void:
 	if not EventBus.town_portal_requested.is_connected(_on_town_portal_requested):
 		EventBus.town_portal_requested.connect(_on_town_portal_requested)
 
+	_level_seen = GameState.level
+	EventBus.player_level_changed.connect(_on_level_changed)
+
 	var start_zone: String = GameState.current_zone_id if GameState.current_zone_id != "" else "hub"
 	load_zone(start_zone, "default")
+
+
+## Último nivel visto: la señal salta también al ganar experiencia o cargar.
+var _level_seen: int = 1
+
+
+func _on_level_changed(level: int, _xp: int, _next: int, _points: int) -> void:
+	if level > _level_seen:
+		LevelUpFx.play(_player, level)
+	_level_seen = level
 
 
 func _exit_tree() -> void:
@@ -196,7 +218,7 @@ func get_effects_layer() -> Node2D:
 
 func is_ui_blocking_attack() -> bool:
 	if _hud != null and _hud.has_method("is_modal_open"):
-		return bool(_hud.call("is_modal_open"))
+		return bool(_hud.call("is_modal_open")) or ChatBox.is_busy()
 	return false
 
 
@@ -321,7 +343,7 @@ func _on_camera_step(step: Dictionary) -> void:
 
 
 func _direct_camera(delta: float, weight: float) -> void:
-	if is_ui_blocking_attack():
+	if is_ui_blocking_attack() and not ChatBox.is_busy():
 		_director.cancel()
 	var half: Vector2 = get_viewport_rect().size * 0.5
 	var texel: float = maxf(1.0, get_window().get_final_transform().get_scale().x)
@@ -437,6 +459,8 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 		_ambient_particles.configure(current_zone.zone_type, view_center, get_viewport_rect().size)
 
 	_spawn_interactables(current_zone)
+	_foliage.build(current_zone)
+	_breakables.build(memory, _y_sort_world)
 	pois.build(memory)
 	_refresh_portal()
 	if not Net.is_client(): # al invitado se los manda el anfitrión
@@ -456,6 +480,7 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 	_restore_loot(memory)
 	_hazards.build(current_zone, memory.level)
 	_light.build(current_zone, _zone_renderer.light_sources())
+	_breakables.light()
 	_fx_particles.build(_zone_renderer.light_sources(), current_zone.underground)
 	_update_enemy_sleep()
 
@@ -520,7 +545,7 @@ func net_zone_state() -> Dictionary:
 		if Net.world.opened_chests().has(current_zone.chest_key(current_zone.chests[i])):
 			opened.append(i)
 	var memory: ZoneMemory = current_memory()
-	return {"chests": opened, "pois": pois.net_state(), "boss_dead": memory.boss_dead, "guardian_dead": memory.guardian_dead, "cave": memory.cave, "cleared": memory.cleared, "portal": expedition.portal}
+	return {"chests": opened, "pois": pois.net_state(), "boss_dead": memory.boss_dead, "guardian_dead": memory.guardian_dead, "cave": memory.cave, "cleared": memory.cleared, "portal": expedition.portal, "broken": _breakables.broken_list()}
 
 
 func net_apply_zone_state(d: Dictionary) -> void:
@@ -534,6 +559,8 @@ func net_apply_zone_state(d: Dictionary) -> void:
 				chest.opened = true
 	if d.get("pois") is Array:
 		pois.net_apply(d["pois"] as Array)
+	if d.get("broken") is PackedInt32Array:
+		_breakables.net_already(d["broken"] as PackedInt32Array)
 	memory.cleared = d.get("cleared") is bool and d["cleared"]
 	memory.guardian_dead = d.get("guardian_dead") is bool and d["guardian_dead"]
 	if d.get("cave") is int and memory.cave != ZoneMemory.Cave.NONE:
@@ -703,6 +730,11 @@ func _spawn_interactables(zone: ZoneData) -> void:
 		_spawn_table(zone.tile_to_world(zone.table_tile))
 	if zone.juan_tile.x >= 0:
 		_add_interactable(WorldInteractable.Kind.JUAN, "Encargos", "npc_juan", zone.tile_to_world(zone.juan_tile))
+
+	for t: Vector2i in zone.dummy_tiles:
+		var dummy := TrainingDummy.new()
+		dummy.position = zone.tile_to_world(t)
+		add_zone_node(dummy)
 
 	if zone.waypoint_tile.x >= 0 and zone.waypoint_tile.y >= 0:
 		_add_interactable(
@@ -1172,6 +1204,7 @@ func spawn_burst(world_pos: Vector2, color: Color, radius: float) -> void:
 	if _effects_layer == null:
 		return
 	NetFx.emit("burst", [world_pos, color, radius])
+	Scenery.thump(world_pos, minf(radius, 60.0))
 	CombatFx.burst(_effects_layer, world_pos, color, radius)
 
 
@@ -1300,6 +1333,7 @@ func spawn_aoe_blast(
 		_effects_layer.add_child(blast)
 
 	spawn_burst(world_pos, color, radius)
+	Scenery.area(world_pos, radius)
 	add_shake(2.6)
 
 	var stats: ComputedStats = GameState.computed_stats

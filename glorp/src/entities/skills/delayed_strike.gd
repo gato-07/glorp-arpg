@@ -38,6 +38,7 @@ func _step(_delta: float) -> void:
 	if _landed or elapsed < delay:
 		return
 	_landed = true
+	Scenery.area(global_position, radius)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		var status: StatusEffects = enemy.get("status") as StatusEffects
 		if freeze_time > 0.0:

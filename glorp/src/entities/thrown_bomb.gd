@@ -26,6 +26,12 @@ func _start() -> void:
 	life = FLIGHT
 
 
+## La luz va con la bomba, no con el sitio donde caerá.
+func light_shape() -> Array:
+	var t: float = clampf(elapsed / FLIGHT, 0.0, 1.0)
+	return [(from - global_position) * (1.0 - t) + Vector2(0.0, -ARC * 4.0 * t * (1.0 - t)), Vector2.ZERO, 1.0, net_color]
+
+
 func _finish() -> void:
 	var radius: float = float(params["radius"])
 	var color: Color = params["color"] as Color
@@ -43,6 +49,8 @@ func _finish() -> void:
 				"slow":
 					status.apply_slow(0.45, 3.5)
 		strike(enemy, damage, dmg_type)
+	LightField.flash(self, global_position, radius * 2.6, color, 0.5)
+	FxParticles.burst("spark", global_position, 8, [Color.WHITE, color.lightened(0.4), color, color.darkened(0.4)], 150.0)
 	burst(global_position, color, radius)
 	burst(global_position, Color.WHITE, radius * 0.45)
 	shake(3.0)

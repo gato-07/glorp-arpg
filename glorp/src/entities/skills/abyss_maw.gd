@@ -47,6 +47,7 @@ func _bite() -> void:
 	shake(3.6)
 	LightField.flash(self, global_position, 90.0, VfxArcane.VOID[1], 0.25)
 	var eaten: int = 0
+	Scenery.area(global_position, radius)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		var missing: float = 1.0 - clampf(float(enemy.get("hp")) / maxf(1.0, float(enemy.get("max_hp"))), 0.0, 1.0)
 		var at: Vector2 = enemy.global_position

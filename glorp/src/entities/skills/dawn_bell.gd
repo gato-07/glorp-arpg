@@ -66,6 +66,7 @@ func _step(_delta: float) -> void:
 
 func _land() -> void:
 	_landed = true
+	Scenery.area(global_position, CRUSH_RADIUS)
 	for enemy: Node2D in enemies_around(global_position, CRUSH_RADIUS):
 		strike_direct(enemy, damage, GameEnums.DamageType.WHITE_MAGIC)
 	VfxArcane.play(self, "hammer_hit", global_position, {"radius": 46.0, "mastered": mastered})

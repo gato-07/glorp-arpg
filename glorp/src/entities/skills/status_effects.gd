@@ -21,6 +21,9 @@ var freeze_time: float = 0.0
 var dots: Dictionary = {}
 
 var _owner: Node2D = null
+## Lo que alumbra al portador mientras arde o está helado.
+var _lamp: Node2D = null
+var _lamp_tone: Color = Color.TRANSPARENT
 
 
 func _init(p_owner: Node2D, p_is_boss: bool = false) -> void:
@@ -134,6 +137,7 @@ func clear() -> void:
 	slow_time = 0.0
 	freeze_time = 0.0
 	dots.clear()
+	_shine()
 
 
 func tick(delta: float) -> void:
@@ -147,12 +151,38 @@ func tick(delta: float) -> void:
 		d["tick"] = float(d["tick"]) - delta
 		if float(d["tick"]) <= 0.0001:
 			d["tick"] = float(d["tick"]) + TICK
+			if id == "burn":
+				FxParticles.burst("ember", _owner.global_position + Vector2(randf_range(-6.0, 6.0), 0.0), 2, FxParticles.HOT, 22.0)
 			var amount: float = float(d["dps"]) * float(d["stacks"]) * TICK
 			_owner.call("take_dot_damage", amount, int(d["type"]), DOT_COLORS.get(id, Color.WHITE) as Color)
 			if float(_owner.get("hp")) <= 0.0:
 				return
 		if float(d["time"]) <= 0.0001:
 			dots.erase(id)
+	_shine()
+
+
+## Luz del estado que más se ve: hielo, fuego y los demás. La sangre no brilla.
+func _shine() -> void:
+	var tone := Color.TRANSPARENT
+	if freeze_time > 0.0:
+		tone = LightSources.ICE
+	else:
+		for id: String in ["burn", "agony", "poison"]:
+			if dots.has(id):
+				tone = DOT_COLORS[id]
+				break
+	if tone == _lamp_tone:
+		return
+	_lamp_tone = tone
+	if not is_instance_valid(_lamp):
+		if tone.a <= 0.0 or _owner == null or not _owner.is_inside_tree():
+			return
+		_lamp = Node2D.new()
+		_owner.add_child(_lamp)
+		LightField.glow(_lamp, 46.0, tone, Vector2(0.0, -8.0), "blaze", 0.62)
+	_lamp.visible = tone.a > 0.0
+	LightField.tune(_lamp, tone)
 
 
 func tint() -> Color:

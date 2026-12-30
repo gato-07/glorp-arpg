@@ -52,6 +52,15 @@ func _start() -> void:
 	life = last + GLOW_TIME
 
 
+## La grieta se enciende según avanza y se enfría entera.
+func light_shape() -> Array:
+	var tip := Vector2.ZERO
+	for s: Dictionary in _steps:
+		if float(s["t"]) <= elapsed and not s["fork"]:
+			tip = s["p"]
+	return [Vector2(0.0, 6.0), tip, clampf((life - elapsed) / 0.8, 0.0, 1.0)]
+
+
 func _add_branch(from: Vector2, d: Vector2, count: int, start: float, fork: bool) -> Vector2:
 	var prev: Vector2 = from
 	for i: int in range(count):
@@ -64,6 +73,7 @@ func _add_branch(from: Vector2, d: Vector2, count: int, start: float, fork: bool
 func _step(_delta: float) -> void:
 	while _done < _steps.size() and elapsed >= float(_steps[_done]["t"]):
 		var here: Vector2 = global_position + (_steps[_done]["p"] as Vector2)
+		Scenery.area(here, HIT_RADIUS)
 		for enemy: Node2D in enemies_around(here, HIT_RADIUS):
 			var id: int = enemy.get_instance_id()
 			if _hit.has(id):

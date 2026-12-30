@@ -27,6 +27,10 @@ var _collision: CollisionShape2D = null
 var _configured: bool = false
 var _has_texture: bool = false
 var _lit: bool = false
+## Color de su luz; transparente = el de su tipo de daño. Se pone antes de setup().
+var light_tone: Color = Color.TRANSPARENT
+## Firma del arma que lo lanza (WeaponFlair.code_of); 0 = ninguna. Se pone con wear(), antes de setup().
+var flair: int = 0
 ## Disparo enemigo con el aspecto de su caverna: [dibujo, color]. No cambia vuelo ni tamaño.
 var _look: Array = []
 var world_zone: RefCounted = null
@@ -99,6 +103,17 @@ static func tuned_speed_for(raw: float, from_player: bool, sprite_id: String) ->
 	return ProjectileTuning.tuned_speed(raw, from_player, sprite_id, tier, stats.move_speed if stats != null else ProjectileTuning.PLAYER_BASE_SPEED)
 
 
+## Firma del arma que lo lanza: dibujo, rastro, impacto y luz. No cambia vuelo ni choques.
+func wear(code: int) -> void:
+	flair = code
+	if code != 0:
+		light_tone = WeaponFlair.of(code).ink[1]
+
+
+func _flair() -> WeaponFlair:
+	return WeaponFlair.of(flair) if flair != 0 else null
+
+
 func configure_player_bonus(is_crit: bool, life_leech: float) -> void:
 	_is_crit = is_crit
 	_life_leech = life_leech
@@ -124,7 +139,7 @@ func net_write() -> Array:
 	return [net_shot, global_position, _dir, _speed, _damage_type, _sprite_id, _lifetime, _piercing]
 
 
-## Lo que se le añade justo después de lanzarlo: vuelta de boomerang y piel arcana.
+## Lo que se le añade justo después de lanzarlo: vuelta de boomerang, piel arcana y firma del arma.
 func net_write_extras() -> Array:
 	var kind: String = ""
 	var skilled: bool = false
@@ -132,12 +147,13 @@ func net_write_extras() -> Array:
 		if child is ArcaneSkin:
 			kind = (child as ArcaneSkin).kind
 			skilled = (child as ArcaneSkin).mastered
-	return [_return_after if _is_boomerang else -1.0, kind, skilled]
+	return [_return_after if _is_boomerang else -1.0, kind, skilled, flair]
 
 
 func net_read(a: Array, thrower: Node2D) -> void:
 	ghost = true
 	net_shot = a[0]
+	wear(a[11])
 	setup(a[1], a[2], 100.0, 0.0, a[4], true, a[5], 1.0, a[7])
 	if a[8] >= 0.0:
 		configure_boomerang(thrower)
@@ -163,10 +179,7 @@ func _apply_setup() -> void:
 	_look = [] if _from_player else CaveFoeArt.shot_for(_sprite_id, GameState.current_zone_id)
 	if not _lit:
 		_lit = true
-		if _look.is_empty():
-			LightSources.light_shot(self, _sprite_id, _damage_type)
-		else:
-			LightField.glow(self, 54.0, _look[1] as Color)
+		LightSources.light_shot(self, _light_id(), _damage_type)
 	collision_layer = 0
 	if _from_player:
 		collision_mask = 1 | 4
@@ -195,19 +208,33 @@ func _apply_setup() -> void:
 	_has_texture = false
 	if _sprite != null:
 		var tex: Texture2D = null if FirearmFx.draws(_sprite_id) else PixelArtFactory.get_sprite(_sprite_id if _look.is_empty() else str(_look[0]))
+		if flair != 0 and tex != null:
+			var own: Texture2D = FlairArt.shot_texture(_flair())
+			tex = own if own != null else tex
 		_sprite.visible = tex != null
 		if tex != null:
 			_sprite.texture = tex
 			_has_texture = true
 	if ProjectileTuning.is_bullet(_sprite_id):
-		FirearmFx.muzzle(get_parent(), global_position, _dir, _sprite_id, _damage_type)
+		FirearmFx.muzzle(get_parent(), global_position, _dir, _sprite_id, _damage_type, _flair())
 	queue_redraw()
 
 
+# El dibujo que se ve es el que alumbra.
+func _light_id() -> String:
+	return _sprite_id if _look.is_empty() else str(_look[0])
+
+
 func _draw() -> void:
+	if flair != 0:
+		# En las que giran el nodo no se orienta: atrás es lo contrario del vuelo
+		var back: Vector2 = Vector2.LEFT if _spin_speed == 0.0 else -_dir
+		FlairArt.trail(self, _flair(), back, Vector2.UP.rotated(-rotation), _origin.distance_to(global_position) if not _returning else 99.0, _elapsed, 4.0 if ProjectileTuning.is_bullet(_sprite_id) else 7.0)
 	if FirearmFx.draws(_sprite_id):
-		FirearmFx.draw_shot(self, _sprite_id, _damage_type, _origin.distance_to(global_position), _elapsed)
+		FirearmFx.draw_shot(self, _sprite_id, _damage_type, _origin.distance_to(global_position), _elapsed, _flair())
 		return
+	if flair != 0 and _has_texture:
+		return # su dibujo ya lleva borde y color
 	var col: Color = GameEnums.damage_type_color(_damage_type) if _look.is_empty() else _look[1] as Color
 	var glow_col: Color = Color(col.r, col.g, col.b, 0.35)
 	if _has_texture:
@@ -222,7 +249,7 @@ func _physics_process(delta: float) -> void:
 	if _elapsed >= _lifetime:
 		_impact(false)
 		return
-	if FirearmFx.draws(_sprite_id):
+	if flair != 0 or FirearmFx.draws(_sprite_id):
 		queue_redraw() # la estela crece y el humo se mueve
 
 	if _is_boomerang:
@@ -245,6 +272,7 @@ func _physics_process(delta: float) -> void:
 	var move_speed: float = _speed * (1.18 if (_is_boomerang and _returning) else 1.0)
 	if not _advance(_dir * move_speed * delta):
 		return
+	Scenery.breeze(global_position, _dir)
 	if _spin_speed != 0.0 and _sprite != null:
 		_sprite.rotation += _spin_speed * delta
 	else:
@@ -260,6 +288,8 @@ func _advance(motion: Vector2) -> bool:
 		global_position += motion / float(steps)
 		if i < steps - 1:
 			_touch_bodies()
+		if _from_player and _collision != null and Scenery.shot(global_position, (_collision.shape as CircleShape2D).radius, _hit_ids, ghost):
+			_struck()
 		if is_queued_for_deletion():
 			return false
 		if world_zone != null and _is_blocked_by_zone(global_position):
@@ -276,8 +306,16 @@ func _advance(motion: Vector2) -> bool:
 func _struck() -> void:
 	if not _piercing:
 		_impact(true)
-	elif ProjectileTuning.is_bullet(_sprite_id):
-		FirearmFx.impact(get_parent(), global_position, _dir, _sprite_id, _damage_type)
+	else:
+		_spark()
+
+
+# Impacto a la vista. Las balas llevan el suyo; el resto de armas, la marca de su firma.
+func _spark() -> void:
+	if ProjectileTuning.is_bullet(_sprite_id):
+		FirearmFx.impact(get_parent(), global_position, _dir, _sprite_id, _damage_type, _flair(), (flair & WeaponFlair.CRIT) != 0)
+	if flair != 0 and (not ProjectileTuning.is_bullet(_sprite_id) or _flair().detail != "" or flair & WeaponFlair.CRIT):
+		WeaponFx.shot_hit(self, global_position, _dir, _damage_type, flair)
 
 
 # Fin del vuelo. hit: contra algo; si no, se agotó por el camino.
@@ -285,10 +323,12 @@ func _impact(hit: bool) -> void:
 	if is_queued_for_deletion():
 		return
 	queue_free()
-	if ProjectileTuning.is_bullet(_sprite_id) and (hit or blast_radius > 0.0 or _sprite_id == "proj_cannonball"):
-		FirearmFx.impact(get_parent(), global_position, _dir, _sprite_id, _damage_type)
+	LightSources.light_impact(self, _light_id(), _damage_type, hit, _dir)
+	if hit or blast_radius > 0.0 or _sprite_id == "proj_cannonball":
+		_spark()
 	if blast_radius <= 0.0 or ghost:
 		return
+	Scenery.area(global_position, blast_radius)
 	for enemy: Node2D in SkillContext.enemies_in(get_tree(), global_position, blast_radius):
 		if not _hit_ids.has(enemy.get_instance_id()):
 			enemy.call("take_damage", _damage * 0.5, _damage_type, false, PlayerPassives.SRC_INDIRECT)
@@ -362,4 +402,5 @@ func _on_body_entered(body: Node2D) -> void:
 			else:
 				GameState.damage_player(_damage, _damage_type)
 			if not _piercing:
+				LightSources.light_impact(self, _light_id(), _damage_type, true, _dir)
 				queue_free()

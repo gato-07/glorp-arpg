@@ -62,6 +62,7 @@ La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo
 - **Reinicios por Esquirlas:** atributos en `TrainerPanel` y habilidades en `SkillTreePanel` (`GameState.respec_attributes` y `respec_skills`). El primero de cada uno es gratis hasta el nivel 5. **Una habilidad con estado propio debe limpiarse en `respec_skills`.**
 - Cámara de la **Sala cooperativa** al noreste (`Kind.ROOM` → `RoomPanel`, arte en `room_art.gd`): crear, buscar en la red local o entrar con código.
 - Cocina de **Moraga** al suroeste (`Kind.COOK` y la mesa redonda, `Kind.TABLE`). Ver «Cocina».
+- **Sala de prácticas** al sureste: `ZoneData.dummy_tiles` coloca un `TrainingDummy` por baldosa (también los tres del patio). Está en el grupo `enemies` para que todo ataque lo alcance, pero no es `Enemy`: no muere, no da experiencia, no viaja por la red y vive a media vida para no activar ejecuciones. Quien recorra `enemies` buscando peleas debe saltárselo.
 - Diálogo: hablar con un NPC emite `EventBus.dialog_requested(id)` → viñeta `DialogBox`, cuyas opciones emiten `shop_requested` / `trainer_requested`. Textos según contexto en `src/core/npc/npc_dialogue.gd`; voces en `npc_voice.gd`.
 - `src/core/shop/merchant_stock.gd`: precios, ofertas, venta, recompra y reposición (al subir de nivel, derrotar un jefe o salir de expedición). Trastienda en `bizarre_market.gd`: se abre tras el primer jefe. Un bono propio del mercado bizarro tiene que conocerlo `TradeItem`, o la pieza no se podrá comerciar.
 - **Juan** (`Kind.JUAN`): encargos en `src/core/quests/` (`QuestCatalog` los datos, `QuestLog` las reglas). El jefe suelta lo que diga `GameState.quests.boss_drop()`. Diario con la tecla L.
@@ -106,6 +107,8 @@ La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo
 - **Ritmo:** `1 / stats.attack_speed` segundos entre golpes, con tope de 2,3 por segundo. La reducción de espera solo afecta a las habilidades. El daño sale en `HeroMotion.STRIKE_AT` del gesto (`Player._strike`), no al pulsar.
 - **Peso:** `StatCalculator.ATTACK_WEIGHT` lleva al golpe de arma lo que suman atributos y bonos; `physical_damage` es la base de las habilidades y no lo lleva.
 - **Armas de fuego:** `ItemData.firearm` elige una fila de `ProjectileTuning.FIREARMS` (pistola, rifle, escopeta o cañón); fogonazo, casquillo y balas en `src/world/firearm_fx.gd`.
+- **Firma del arma:** `WeaponFlair` (`src/world/weapon_flair.gd`) da a cada arma sus colores, motas, filo, remate, proyectil, fogonazo y tono: una fila en `ROWS` y, si es un Único, otra en `UNIQUES`. El tipo de daño manda en el color; `matter` decide cómo se mueven las motas. Sin fila, `_guess` la saca de su identificador. Los dibujos están en `FlairArt`; `WeaponFx`, `FirearmFx` y `Projectile` solo los piden.
+- **Firma en la red:** viaja como un entero (`WeaponFlair.code_of`) en los mensajes `weapon` y `shot`, y `is_valid` descarta lo que no exista. El número del arma es su posición en la lista ordenada: añadir o quitar un arma obliga a subir `PROTOCOL`. El 0 es «sin firma» (puños, habilidades, torretas).
 - **Nivel:** solo las armas lo exigen (`ItemInstance.level_block`). Una que ya se llevaba puesta se conserva.
 
 ## Zonas, cavernas y jefes
@@ -132,6 +135,9 @@ Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el t
 - `TileType.GAP` (agua, lava, foso) no se pisa pero deja pasar disparos. Los peligros del suelo están en `ZoneHazards`.
 - Los enemigos a más de 700 px se duermen (`WorldRoot._update_enemy_sleep`). En un test con el jugador lejos, pon `_sleep_timer` alto.
 - `ZoneTransition.play(zona, tipo, al_tapar)`: la zona se carga con la pantalla cubierta. En headless no anima salvo `force_animation`.
+- **Objetos que se rompen:** `BreakableField.spread(zone)` los coloca con un generador propio sembrado con la zona; no toca `ZoneData`, y `_leaves_way` descarta lo que corte el paso. Están fuera de todos los grupos y su capa de colisión (32) solo frena al jugador. Los rotos se guardan en `ZoneMemory.broken`. En sala el invitado pide, el anfitrión rompe y avisa, y cada equipo tira su botín.
+- **`Scenery`:** punto único por el que un ataque del jugador afecta al sitio (`area`, `swing`, `line`, `shot`, `breeze`, `thump`). Un ataque nuevo que no pase por `SkillContext.hit_area` ni por un proyectil debe llamarlo.
+- **Follaje:** `FoliageField` dibuja las matas en un MultiMesh por bloque de 16×16 baldosas, creado al asomar por pantalla; un shader las dobla según quién pisa y las ondas recientes. Las huellas son otro MultiMesh circular. Es solo dibujo y no viaja por la red.
 
 ## Expediciones, portal y lugares de interés
 
@@ -164,6 +170,11 @@ El suelo se pinta en tres pasos. `FloorPainter` compone las baldosas y `FloorDet
 
 `LightField` (z 17) reúne hasta 48 luces visibles, las suma en un mapa de 656×376 y con él aplica penumbra, color, neblina, sombra de muros y viñeta; en las cavernas es también la oscuridad. Las luces fijas salen de `LightSources`; las breves se piden con `LightField.flash()` y las pegadas a un nodo con `LightField.glow()`. `FlameArt` genera las llamas y su parpadeo, y `FxParticles` (z 18) agrupa brasas, humo, chispas y polvo con tope. El ajuste «Efectos de luz» se guarda en `settings.cfg`, sección `video`, clave `light`.
 
+- **Reparto:** peligros, fogonazos, brasas, móviles y fijas tienen cada una su tope (`MOVING_AT` y `FLASHES_AT` según la calidad). Las móviles se reparten por fuerza y cercanía, con ventaja para las ya encendidas y fundido, para que no parpadeen. Una luz puede ser alargada (`tail`): estela, rayo o corte.
+- **Dar luz a algo nuevo.** Proyectil: una fila en `LightSources.SHOTS`. Habilidad: una fila en `SKILLS`. Otro nodo: `LightField.glow(...)`; si cambia de forma o fuerza, que implemente `light_shape()`. Golpe puntual: `LightField.flash(...)`.
+- **Partículas con luz:** `FxParticles` agrupa las brasas en puñados (4 como mucho) y cada puñado es una sola luz. Las sueltas nunca crean luces.
+- **Subir de nivel:** `LevelUpFx.play(quién, nivel, propio)`. Lo lanzan `WorldRoot` para el jugador y `RemotePlayer.dress` cuando sube el nivel de un compañero; no necesita mensaje propio.
+
 ## Maestrías
 
 Al rango máximo cada nodo gana un efecto propio. Texto en `skill_masteries.gd`; se consulta con `GameState.is_mastered(id)`. Lógica: `arcane_masteries.gd` (Clérigo, Mago, Brujo) y `player_passives.gd` (Ingeniero, Ninja, Orco). Efectos visuales en `vfx_arcane.gd` y `vfx_forge.gd`.
@@ -184,6 +195,8 @@ P2P con ENet: uno abre la sala (anfitrión) y los demás se conectan a él; los 
 - Todo lo que llega se valida por tipo, tamaño y rango. Nada de rutas ni objetos de Godot por la red; las piezas de un trato viajan como datos y se rehacen con el catálogo (`TradeItem`).
 - Reglas: +60 % de vida por compañero (jefes +80 %), experiencia para todos, botín propio de cada uno, quien cae se levanta a los 6 s en la entrada y, si caen todos, vuelven al Bastión. En sala no hay pausa.
 - Comercio (`src/core/trade/`, se propone desde el panel de sala o el botón junto al nombre; `net_trade.gd` = `Net.trade`, `trade_panel.gd`): el anfitrión arbitra siempre, también entre dos invitados. Lo ofrecido queda reservado (`GameState.reserved`): quien quite algo del inventario debe mirar `GameState.reserved_of(item)`. Cualquier cambio retira los dos «Aceptar» y obliga a esperar 1,5 s.
+- Chat (`net_chat.gd` = `Net.chat`, canal 5; `chat_box.gd`, `chat_bubble.gd`): el anfitrión pone el remitente, limpia el texto y frena a cada persona por separado. Es texto plano, vive en memoria y se borra al entrar en otra sala. Mientras se escribe, `ChatBox.is_busy()` es true y `WorldRoot.is_ui_blocking_attack()` también: quien lea `Input` directamente debe mirar uno de los dos.
+- Flechas de compañero (`ally_arrows.gd`): usan la transformación real de la vista y esquivan `HUD.busy_rects()`. Un elemento fijo nuevo del HUD debe añadirse ahí.
 - Cierre del trato en dos fases: (1) cada equipo comprueba que ve lo mismo (resumen idéntico) y que le cabe, **aparta** lo suyo, guarda y vota; (2) el anfitrión apunta la decisión, guarda y la comunica; cada uno entrega o recupera y guarda. Un corte antes de la decisión lo cancela todo. Un corte después no cambia nada: lo apartado sigue en la partida (`TradeJournal`) y se resuelve al volver a coincidir con ese anfitrión. Si nunca vuelve, se queda apartado: antes perder que duplicar.
 - Red local: puerto UDP 24847 (o 24849, 24851…) y anuncio por UDP 24848.
 - Internet (`net_bridge.gd`): el código de sala es un secreto al azar. De él salen un tema y unas claves; anfitrión e invitado se dejan ahí sus direcciones, cifradas, en brókeres MQTT públicos (`room_beacon.gd`). `net_tunnel.gd` averigua la dirección pública por STUN, abre camino desde los dos lados a la vez y lleva los paquetes de ENet por él. El bróker no ve la partida.

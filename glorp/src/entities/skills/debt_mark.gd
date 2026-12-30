@@ -38,6 +38,7 @@ func _step(_delta: float) -> void:
 func _finish() -> void:
 	var defaulted: bool = not SkillContext.is_alive(target)
 	var dmg: float = damage + _stored * ratio
+	Scenery.area(global_position, radius)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		strike_direct(enemy, dmg, GameEnums.DamageType.DARK_MAGIC, false)
 	VfxArcane.play(self, "debt_pay", global_position, {"radius": radius})

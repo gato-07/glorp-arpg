@@ -552,6 +552,7 @@ func _build_modals() -> void:
 		["Esc", "Cerrar / Pausa"],
 		["M", "Silenciar"],
 		["B", "Portal al Bastión"],
+		["Enter", "Chat de la sala"],
 	]
 	for pair: Array in entries:
 		for i: int in range(2):

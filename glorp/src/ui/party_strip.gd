@@ -18,6 +18,11 @@ func _init() -> void:
 	size = custom_minimum_size
 
 
+## Lo que ocupan de verdad las filas.
+func used_rect() -> Rect2:
+	return Rect2(position, Vector2(size.x, ROW.y * float(mini(3, _shown.size())))) if visible else Rect2()
+
+
 func _trade_rect(row: int) -> Rect2:
 	return Rect2(Vector2(ROW.x + 3.0, ROW.y * float(row) + 2.0), TRADE)
 

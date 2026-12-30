@@ -46,6 +46,7 @@ func _ready() -> void:
 	_load_frames()
 	_update_animation(0.0)
 	queue_redraw()
+	LightField.glow(self, 50.0, LightSources.WARM if _burst else LightSources.TESLA, MUZZLE_OFFSET, "zap", 0.50)
 
 
 func setup(p_damage: float, p_duration: float = 9.0, p_chain_jumps: int = 0) -> void:

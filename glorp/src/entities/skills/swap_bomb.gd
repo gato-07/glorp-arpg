@@ -7,6 +7,7 @@ var damage: float = 20.0
 
 
 func _finish() -> void:
+	Scenery.area(global_position, radius)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		strike_direct(enemy, damage, GameEnums.DamageType.PHYSICAL)
 	VfxForge.play("scorch", global_position, {"ramp": "jade", "radius": radius * 0.55, "life": 1.3, "ground": true})

@@ -45,6 +45,7 @@ func _ready() -> void:
 	_load_frames()
 	_update_animation()
 	queue_redraw()
+	LightField.glow(self, 38.0, LightSources.JADE if _guardian else LightSources.VIOLET, Vector2(0.0, -8.0), "breath", 0.42)
 
 
 func setup(p_damage: float, p_duration: float = 10.0) -> void:

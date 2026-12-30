@@ -28,7 +28,7 @@ func ask(peer_id: int, method: String, args: Array = []) -> Variant:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _order(id: int, method: String, args: Array) -> void:
-	_answer.rpc_id(1, id, callv(method, args))
+	_answer.rpc_id(1, id, await callv(method, args))
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -299,3 +299,58 @@ func guardian() -> Dictionary:
 		if e != null and e.is_guardian() and not e.is_queued_for_deletion():
 			return {"puppet": e.puppet, "max": e.max_hp, "name": str(ZoneRegistry.guardian_of(world().current_zone.id).get("name", ""))}
 	return {}
+
+
+# --- Chat -------------------------------------------------------------------------------
+
+## Lo que se lee en el chat de este equipo, con el bocadillo que lleve cada figura.
+func chat_view() -> Dictionary:
+	var heads: Dictionary = {}
+	for r: RemotePlayer in Net.remotes():
+		var b: ChatBubble = r.get_node_or_null("ChatBubble") as ChatBubble
+		if b != null:
+			heads[Net.member_name(r.peer_id)] = " ".join(b._lines)
+	return {
+		"lines": Net.chat.entries.map(func(e: Dictionary) -> String: return "%s|%s" % [e["name"], e["text"]]),
+		"heads": heads, "rows": (world().get("_hud") as HUD).chat_box._shown_rows().size(),
+	}
+
+
+func chat_say(text: String) -> String:
+	return Net.chat.say(text)
+
+
+## Mensajes crudos al anfitrión, como haría un cliente trucado (sin freno ni limpieza).
+func chat_raw(texts: Array) -> bool:
+	for t: Variant in texts:
+		Net.chat.rpc_id(1, "_say_up", t)
+	return true
+
+
+## Un invitado intenta hablar en nombre de otro.
+func chat_forge(as_peer: int, text: String) -> bool:
+	Net.chat.rpc_id(1, "_say_down", as_peer, text)
+	return true
+
+# --- Objetos que se rompen --------------------------------------------------------------
+
+## Los rotos que ve este equipo y cuántos hay en total.
+func crates() -> Dictionary:
+	return {"broken": Array(Scenery.breakables.broken_list()), "total": Scenery.breakables.items.size(), "kinds": hash(Scenery.breakables.items.map(func(i: BreakableField.Item) -> Array: return [i.kind, i.at]))}
+
+
+## Golpea uno de verdad, a su lado, hasta que cae.
+func smash(index: int) -> bool:
+	var it: BreakableField.Item = Scenery.breakables.items[index]
+	put(it.at + Vector2(0.0, 12.0))
+	await get_tree().create_timer(0.4).timeout
+	for i: int in range(it.hits):
+		Scenery.breakables.hit_area(it.at, 1.0)
+		await get_tree().create_timer(0.2).timeout
+	return true
+
+
+## Peticiones crudas al anfitrión, como haría un cliente trucado.
+func crates_raw(list: PackedInt32Array) -> bool:
+	Net.world._ask_break.rpc_id(1, list)
+	return true

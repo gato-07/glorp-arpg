@@ -37,6 +37,7 @@ static func dress(proj: Projectile, p_kind: String, p_mastered: bool, p_on_hit: 
 
 func _ready() -> void:
 	global_rotation = 0.0
+	LightField.tune(_proj, _colors()[1] as Color, 1.18 if mastered else 1.0) # la luz es de la habilidad, no del tipo de daño
 	_proj.body_entered.connect(_on_body)
 	EventBus.zone_changed.connect(_drop.unbind(2))
 	EventBus.player_died.connect(_drop)

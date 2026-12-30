@@ -102,7 +102,9 @@ func dress(member: Dictionary, color: Color) -> void:
 		var items: Array = member["items"]
 		_wield(_main, items[0] as Dictionary, true)
 		_wield(_off, items[1] as Dictionary, false)
-	_look = {"appearance": appearance.duplicate(), "items": (member["items"] as Array).duplicate(true)}
+	if int(member["level"]) > int(_look.get("level", 999)):
+		LevelUpFx.play(self, int(member["level"]), false)
+	_look = {"level": int(member["level"]), "appearance": appearance.duplicate(), "items": (member["items"] as Array).duplicate(true)}
 
 
 # Los gestos de cada tipo de arma se dibujan al ver a alguien con ella.

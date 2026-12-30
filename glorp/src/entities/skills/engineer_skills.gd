@@ -170,6 +170,7 @@ static func scrap_blast(at: Vector2, tree: SceneTree) -> void:
 	VfxForge.play("blast", at + Vector2(0.0, -6.0), {"ramp": "forge", "radius": SCRAP_RADIUS * 0.8, "amount": 8, "life": 0.5})
 	VfxForge.play("shock", at, {"ramp": "tesla", "radius": SCRAP_RADIUS, "life": 0.3, "ground": true})
 	SoundManager.play_sfx("explosion", 0.12, -9.0)
+	Scenery.area(at, SCRAP_RADIUS)
 	for enemy: Node2D in SkillContext.enemies_in(tree, at, SCRAP_RADIUS):
 		enemy.call("take_damage", 14.0 + GameState.computed_stats.tech_damage * 1.3, TECH, false, PlayerPassives.SRC_INDIRECT)
 

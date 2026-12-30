@@ -31,6 +31,11 @@ func _start() -> void:
 	_track_hero(0.0)
 
 
+## Alumbra todo el haz.
+func light_shape() -> Array:
+	return [Vector2.ZERO, Vector2.from_angle(_shown) * _length * clampf(elapsed / 0.18, 0.0, 1.0), clampf((life - elapsed) / 0.20, 0.0, 1.0)]
+
+
 func _track_hero(delta: float) -> void:
 	var player: Player = player_node()
 	if player == null:
@@ -67,6 +72,7 @@ func _step(delta: float) -> void:
 func _burn(from: Vector2, angle: float, length: float, share: float, skip: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	var to: Vector2 = from + Vector2.from_angle(angle) * length
+	Scenery.line(from, to, WIDTH)
 	for enemy: Node2D in enemies_around((from + to) * 0.5, length * 0.5 + WIDTH):
 		var id: int = enemy.get_instance_id()
 		var c: Vector2 = Geometry2D.get_closest_point_to_segment(enemy.global_position, from, to)

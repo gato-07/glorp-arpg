@@ -8,6 +8,10 @@ var radius: float = 48.0
 var line_to: Vector2 = Vector2.INF
 
 
+func light_shape() -> Array:
+	return [Vector2.ZERO, line_to - global_position if line_to.is_finite() else Vector2.ZERO, 1.0]
+
+
 func _finish() -> void:
 	var player: Player = player_node()
 	if player == null:

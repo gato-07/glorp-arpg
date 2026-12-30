@@ -73,6 +73,7 @@ func _step(_delta: float) -> void:
 
 
 func _cross(from: Vector2, to: Vector2) -> void:
+	Scenery.line(from, to, TOUCH)
 	for enemy: Node2D in enemies_around((from + to) * 0.5, from.distance_to(to) * 0.5 + TOUCH):
 		var id: int = enemy.get_instance_id()
 		var c: Vector2 = Geometry2D.get_closest_point_to_segment(enemy.global_position, from, to)

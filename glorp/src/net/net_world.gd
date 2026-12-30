@@ -18,6 +18,8 @@ const MAX_HIT: float = 1.0e7
 const CHANNEL: int = 2
 ## Lo más lejos que puede estar un invitado de lo que dice estar usando.
 const ASK_DIST: float = 120.0
+## Lo mismo para lo que rompe un golpe suyo, que puede ser un disparo largo.
+const BREAK_DIST: float = 480.0
 
 var epoch: int = 0
 ## Zona que este equipo tiene cargada; -1 mientras se cambia.
@@ -289,7 +291,7 @@ func scale_foe(foe: Node2D, is_boss: bool) -> void:
 
 ## El anfitrión da número a un enemigo recién creado y lo anuncia.
 func register(foe: Node2D) -> void:
-	if not Net.is_host() or foe == null:
+	if not Net.is_host() or foe == null or foe is TrainingDummy:
 		return
 	foe.set("net_id", _next_id)
 	_foes[_next_id] = foe
@@ -391,6 +393,35 @@ func _ask_chest(index: int) -> void:
 func _chest(p_epoch: int, index: int) -> void:
 	if Net.is_client() and p_epoch == loaded_epoch and root() != null:
 		root().echo_chest(index)
+
+
+## Lo que el anfitrión ha roto, para los demás.
+func share_broken(list: PackedInt32Array) -> void:
+	_tell(&"_broken", [list])
+
+
+func ask_break(list: PackedInt32Array) -> void:
+	if Net.is_client():
+		_ask_break.rpc_id(1, list)
+
+
+## Un invitado ha roto algo con su golpe. Vale lo que tenga a tiro; se rompe para todos.
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_break(list: PackedInt32Array) -> void:
+	var at: Vector2 = _asker_pos()
+	if at == Vector2.INF or list.size() > BreakableField.MAX or not is_instance_valid(Scenery.breakables):
+		return
+	var good := PackedInt32Array()
+	for i: int in list:
+		if Scenery.breakables.can_break(i, at, BREAK_DIST):
+			good.append(i)
+	Scenery.breakables.break_all(good)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _broken(p_epoch: int, list: PackedInt32Array) -> void:
+	if Net.is_client() and p_epoch == loaded_epoch and list.size() <= BreakableField.MAX and is_instance_valid(Scenery.breakables):
+		Scenery.breakables.net_break(list)
 
 
 func ask_poi(index: int, choice: int) -> void:

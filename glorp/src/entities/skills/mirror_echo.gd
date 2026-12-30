@@ -29,6 +29,7 @@ func _step(_delta: float) -> void:
 
 
 func _shatter() -> void:
+	Scenery.area(global_position, radius)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		(enemy.get("status") as StatusEffects).apply_freeze(freeze_time)
 		strike_direct(enemy, damage, GameEnums.DamageType.WHITE_MAGIC)

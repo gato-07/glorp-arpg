@@ -106,6 +106,7 @@ func advance(delta: float, player: Node2D) -> Array[Dictionary]:
 		var im: Dictionary = h.duplicate()
 		im["age"] = 0.0
 		_impacts.append(im)
+		_sparks(h)
 		if float(h.get("linger", 0.0)) > 0.0:
 			h["age"] = 0.0
 			h["tick"] = TICK_EVERY
@@ -132,6 +133,19 @@ func advance(delta: float, player: Node2D) -> Array[Dictionary]:
 			_air.queue_redraw()
 	_dirty = busy
 	return blown
+
+
+# El estallido suelta brasas de su color a lo largo de lo que ha barrido.
+func _sparks(h: Dictionary) -> void:
+	var at: Vector2 = h["pos"] as Vector2
+	var tone: Color = h["color"] as Color
+	var colors: Array = [Color.WHITE, tone.lightened(0.4), tone, tone.darkened(0.45)]
+	if str(h.get("shape", "circle")) == "line":
+		for i: int in range(3):
+			FxParticles.burst("spark", at + Vector2.from_angle(float(h["dir"])) * float(h["len"]) * (0.2 + 0.3 * float(i)), 3, colors, 90.0)
+		return
+	FxParticles.burst("spark", at, 5, colors, 60.0 + float(h["radius"]) * 1.2)
+	FxParticles.burst("ember", at, 4, colors, 40.0 + float(h["radius"]) * 0.8)
 
 
 static func hurt(player: Node2D, dmg: float, dmg_type: int) -> void:

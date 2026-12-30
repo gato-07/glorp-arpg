@@ -99,27 +99,63 @@ static func stamp(img: Image, zone: ZoneData) -> void:
 			if zone.tiles[i - 1] != kind or zone.tiles[i + 1] != kind or zone.tiles[i + w] != kind or (zone.tiles[i - w] != kind and not at_foot):
 				continue
 			var roll: int = PixelArtFactory._hash2(tx, ty, zone.zone_seed + 5501)
-			var chance: int = 40
-			var bag: Array[Image] = base_set
-			if kind == ZoneData.TileType.PATH:
-				bag = road_set
-				chance = 7
-			elif not at_foot:
-				bag = floor_set
-				# A corros: hay rincones poblados y otros casi pelados
-				chance = [6, 11, 18, 30][PixelArtFactory._hash2(tx / 5, ty / 5, zone.zone_seed + 77) & 3]
-			if roll % 100 >= chance:
+			if roll % 100 >= _chance(zone, tx, ty, kind, at_foot):
 				continue
+			var bag: Array[Image] = road_set if kind == ZoneData.TileType.PATH else (base_set if at_foot else floor_set)
 			var art: Image = bag[(roll >> 8) % bag.size()]
+			if art == null: # esta la dibuja FoliageField, que la mueve
+				continue
 			var free: Vector2i = Vector2i(TS, TS) - art.get_size()
 			var at := Vector2i(tx * TS, ty * TS) + Vector2i((roll >> 14) % (free.x + 1), (roll >> 19) % (free.y + 1))
 			img.blend_rect(art, Rect2i(Vector2i.ZERO, art.get_size()), at)
 
 
-## Cada dibujo, repetido según su peso, del derecho y del revés.
+static func _chance(zone: ZoneData, tx: int, ty: int, kind: int, at_foot: bool) -> int:
+	if kind == ZoneData.TileType.PATH:
+		return 7
+	if at_foot:
+		return 40
+	# A corros: hay rincones poblados y otros casi pelados
+	return [6, 11, 18, 30][PixelArtFactory._hash2(tx / 5, ty / 5, zone.zone_seed + 77) & 3]
+
+
+## La mata que toca en esta baldosa, si es de las que se mueven: [dibujo, colores, punto del suelo
+## dentro de la baldosa, del revés]. Vacío si no hay o si stamp() ya la pinta.
+static func live_at(zone: ZoneData, tx: int, ty: int) -> Array:
+	var kind: int = zone.get_tile(tx, ty)
+	if kind != ZoneData.TileType.FLOOR and kind != ZoneData.TileType.PATH:
+		return []
+	var roll: int = PixelArtFactory._hash2(tx, ty, zone.zone_seed + 5501)
+	var at_foot: bool = zone.get_tile(tx, ty - 1) == ZoneData.TileType.WALL
+	if roll % 100 >= _chance(zone, tx, ty, kind, at_foot):
+		return []
+	if zone.get_tile(tx - 1, ty) != kind or zone.get_tile(tx + 1, ty) != kind or zone.get_tile(tx, ty + 1) != kind or (zone.get_tile(tx, ty - 1) != kind and not at_foot):
+		return []
+	var sets: Dictionary = SETS.get(zone.zone_type, SETS[GameEnums.ZoneType.HUB])
+	var list: Array = sets["road" if kind == ZoneData.TileType.PATH else ("base" if at_foot else "floor")]
+	var total: int = 0
+	for e: Array in list:
+		total += int(e[2]) * 2
+	var pick: int = (roll >> 8) % total
+	for e: Array in list:
+		if pick < int(e[2]) * 2:
+			if not FoliageArt.LIVE.has(e[0]):
+				return []
+			var free := Vector2i(TS - str(SHAPES[e[0]][0]).length(), TS - (SHAPES[e[0]] as Array).size())
+			var at := Vector2((roll >> 14) % (free.x + 1), (roll >> 19) % (free.y + 1))
+			return [e[0], e[1], at + Vector2(str(SHAPES[e[0]][0]).length() / 2, (SHAPES[e[0]] as Array).size() - 1), pick % 2 == 1]
+		pick -= int(e[2]) * 2
+	return []
+
+
+## Cada dibujo, repetido según su peso, del derecho y del revés. null = lo lleva FoliageField.
 static func _bag(entries: Array, zone: ZoneData) -> Array[Image]:
 	var out: Array[Image] = []
 	for e: Array in entries:
+		if FoliageArt.LIVE.has(e[0]):
+			for n: int in range(int(e[2]) * 2):
+				out.append(null)
+			continue
 		var art: Image = _draw(str(e[0]), e[1] as Array, zone.underground)
 		var turned: Image = art.duplicate() as Image
 		turned.flip_x()

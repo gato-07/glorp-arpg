@@ -30,6 +30,8 @@ var quest_journal_panel: QuestJournalPanel
 var quest_tracker: QuestHudTracker
 var trade_panel: TradePanel
 var trade_notice: TradePanel.Notice
+var chat_box: ChatBox
+var ally_arrows: AllyArrows
 var meal_scene: MealScene
 var _dish: Dictionary = {}
 var settings_panel: SettingsPanel
@@ -352,6 +354,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+	if is_typing(): # lo que la caja del chat no quiso tampoco es un atajo
+		get_viewport().set_input_as_handled()
+		return
+
 	# Mientras se escribe en un campo de texto, los atajos del juego no se disparan.
 	var focus_owner: Control = get_viewport().gui_get_focus_owner()
 	if focus_owner is LineEdit or focus_owner is TextEdit:
@@ -375,7 +381,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused:
 		return
 
-	if event.is_action_pressed("toggle_inventory"):
+	if event.is_action_pressed("chat") and not event.is_echo():
+		if not is_modal_open():
+			chat_box.open()
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("toggle_inventory"):
 		toggle_inventory()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("toggle_character"):
@@ -424,6 +434,26 @@ func is_modal_open() -> bool:
 	if meal_scene != null and meal_scene.visible:
 		return true
 	return _pause_backdrop != null and _pause_backdrop.visible or origin_story_panel != null and origin_story_panel.visible
+
+
+## Se está escribiendo en el chat de la sala: el jugador no recibe teclas ni clics.
+func is_typing() -> bool:
+	return chat_box != null and chat_box.is_typing()
+
+
+## Zonas de la pantalla que el HUD usa ahora mismo (las esquivan las flechas de compañeros).
+func busy_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = [Rect2(CONSOLE_POS, Vector2(UiArt.CONSOLE_SIZE)), party_strip.used_rect(), chat_box.used_rect()]
+	if _top_row.visible:
+		out.append_array([Rect2(4.0, 2.0, 100.0, 34.0), Rect2(488.0, 2.0, 150.0, 30.0)] as Array[Rect2])
+	if _buff_strip.visible and not _buff_strip.entries.is_empty():
+		out.append(Rect2(7.0, 38.0, 24.0 * float(mini(_buff_strip.entries.size(), _BuffStrip.MAX_SHOWN)), 31.0))
+	if _boss_container.visible:
+		out.append(Rect2(170.0, 0.0, 300.0, 28.0))
+	for c: Control in [minimap_overlay, quest_tracker, trade_notice]:
+		if c.visible:
+			out.append(Rect2(c.position, c.size))
+	return out.filter(func(r: Rect2) -> bool: return r.has_area())
 
 
 func _close_panel(p: Control) -> void:
@@ -829,6 +859,10 @@ func _build_overlays_and_modals() -> void:
 	_root.add_child(party_strip)
 	party_strip.position = Vector2(7.0, 72.0)
 
+	ally_arrows = AllyArrows.new()
+	ally_arrows.hud = self
+	_root.add_child(ally_arrows)
+
 	quest_tracker = QuestHudTracker.new()
 	_root.add_child(quest_tracker)
 
@@ -851,6 +885,9 @@ func _build_overlays_and_modals() -> void:
 	dialog_box.quest_panel_requested.connect(func() -> void: _open_panel(quest_panel))
 	trade_notice = TradePanel.Notice.new()
 	_root.add_child(trade_notice)
+	chat_box = ChatBox.new()
+	chat_box.hud = self
+	_root.add_child(chat_box)
 	meal_panel.ordered.connect(_on_meal_ordered)
 	meal_panel.closed.connect(_leave_table)
 	meal_scene = MealScene.new()

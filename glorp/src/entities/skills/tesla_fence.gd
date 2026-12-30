@@ -37,6 +37,11 @@ func _start() -> void:
 	_full = half.normalized() * long
 
 
+## De poste a poste.
+func light_shape() -> Array:
+	return [-half, half * 2.0, 1.0 + _flare]
+
+
 func end_a() -> Vector2:
 	return global_position - half
 

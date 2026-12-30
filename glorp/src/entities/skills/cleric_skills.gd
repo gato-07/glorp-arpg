@@ -92,6 +92,7 @@ static func hammer(ctx: SkillContext) -> bool:
 
 
 static func _hammer_splash(player: Player, struck: Node2D, dmg: float) -> void:
+	Scenery.area(struck.global_position, 28.0)
 	for enemy: Node2D in SkillContext.enemies_in(player.get_tree(), struck.global_position, 28.0):
 		if enemy != struck:
 			enemy.call("take_damage", dmg, WHITE, false, PlayerPassives.SRC_INDIRECT)

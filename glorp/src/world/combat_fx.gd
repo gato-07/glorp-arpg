@@ -488,7 +488,7 @@ static func chain_lightning(layer: Node2D, points: Array[Vector2]) -> void:
 	fx.points = local_pts
 	layer.add_child(fx)
 	for i: int in range(1, mini(points.size(), 6)):
-		LightField.flash(layer, points[i], 62.0, Color("#48e8f0"), 0.24)
+		LightField.flash(layer, points[i - 1], 58.0, Color("#48e8f0"), 0.26, points[i] - points[i - 1])
 		FxParticles.burst("spark", points[i], 3, FxParticles.TESLA, 70.0)
 
 
@@ -506,7 +506,7 @@ static func slash_arc(layer: Node2D, origin: Vector2, dir: Vector2, radius: floa
 	fx.radius = maxf(10.0, radius)
 	fx.color = color
 	layer.add_child(fx)
-	LightField.flash(layer, fx.global_position + fx.dir * radius * 0.6, radius * 1.5, Color(color, 0.42), 0.16)
+	LightField.flash(layer, fx.global_position + fx.dir * radius * 0.6, radius * 1.6, Color(color, 0.55), 0.18)
 
 
 static func thrust(layer: Node2D, from_pos: Vector2, to_pos: Vector2, color: Color) -> void:
@@ -521,7 +521,7 @@ static func thrust(layer: Node2D, from_pos: Vector2, to_pos: Vector2, color: Col
 	fx.to_local = to_pos - from_pos
 	fx.color = color
 	layer.add_child(fx)
-	LightField.flash(layer, to_pos, 46.0, Color(color, 0.42), 0.14)
+	LightField.flash(layer, from_pos, 44.0, Color(color, 0.55), 0.16, to_pos - from_pos)
 
 
 static func slam(layer: Node2D, world_pos: Vector2, color: Color, radius: float) -> void:
@@ -536,9 +536,9 @@ static func slam(layer: Node2D, world_pos: Vector2, color: Color, radius: float)
 	fx.radius = maxf(16.0, radius)
 	fx.color = color
 	layer.add_child(fx)
-	LightField.flash(layer, world_pos, radius * 1.9, Color(color, 0.85), 0.38)
+	LightField.flash(layer, world_pos, radius * 2.2, Color(color, 1.0), 0.45)
 	FxParticles.burst("ember", world_pos, 7, _ramp(color), radius * 1.6)
-	FxParticles.burst("dust", world_pos, 5, FxParticles.DUST, radius * 1.8)
+	FxParticles.burst("dust", world_pos, 6, FxParticles.DUST, radius * 2.0)
 
 
 static func burst(layer: Node2D, world_pos: Vector2, color: Color, radius: float) -> void:
@@ -576,8 +576,8 @@ static func beam(layer: Node2D, from_pos: Vector2, to_pos: Vector2, color: Color
 	fx.color = color
 	layer.add_child(fx)
 	# El haz alumbra todo su recorrido, no solo las puntas
-	for i: int in range(4):
-		LightField.flash(layer, from_pos.lerp(to_pos, float(i) / 3.0), 72.0, Color(color, 0.75), 0.24)
+	LightField.flash(layer, from_pos, 76.0, Color(color, 0.95), 0.28, to_pos - from_pos)
+	LightField.flash(layer, to_pos, 88.0, Color(color, 0.8), 0.30)
 	FxParticles.burst("spark", to_pos, 6, _ramp(color), 90.0, from_pos - to_pos)
 
 
@@ -596,5 +596,5 @@ static func impact(layer: Node2D, pos: Vector2, dir: Vector2, weight: float, col
 	fx.color = color
 	fx.is_crit = is_crit
 	layer.add_child(fx)
-	LightField.flash(layer, pos, lerpf(26.0, 48.0, fx.weight), Color(color, 0.40 if not is_crit else 0.65), 0.12)
+	LightField.flash(layer, pos, lerpf(34.0, 60.0, fx.weight) * (1.25 if is_crit else 1.0), Color(color, 0.50 if not is_crit else 0.80), 0.15)
 	FxParticles.burst("spark", pos, 3 + int(fx.weight * 4.0) + (3 if is_crit else 0), _ramp(Color("#FFD94A") if is_crit else color), lerpf(70.0, 130.0, fx.weight), fx.dir)

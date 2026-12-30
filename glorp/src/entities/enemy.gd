@@ -255,7 +255,7 @@ func _apply_visuals() -> void:
 		_anims["act" if anim == "cast" or anim == "attack" else anim] = PixelArtFactory.get_animation_frames(look, anim)
 
 	_anim_names = _anims.keys()
-	if not _look_colors.is_empty() and not _lit:
+	if not _lit:
 		_lit = true
 		_shine.call_deferred()
 	_has_texture = not (_anims["idle"] as Array).is_empty()
@@ -292,8 +292,7 @@ func _tag_name() -> void:
 
 # Su propia lumbre: en la caverna a oscuras se le tiene que ver.
 func _shine() -> void:
-	if not _look_colors.is_empty():
-		LightField.glow(self, 64.0 if is_guardian() else 34.0, _look_colors["tone"], Vector2(0.0, -10.0))
+	LightSources.light_foe(self, enemy_type, _look_colors.get("tone", Color.TRANSPARENT), is_champion, is_guardian())
 
 
 func _bar_y() -> float:

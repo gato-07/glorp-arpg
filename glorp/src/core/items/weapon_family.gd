@@ -64,9 +64,10 @@ static func steps_in(family: String) -> bool:
 	return family in ["light", "heavy", "stab", "lance"]
 
 
-static func play_sound(family: String, damage_type: int) -> void:
+## tone: matiz propio del arma (WeaponFlair.pitch).
+static func play_sound(family: String, damage_type: int, tone: float = 1.0) -> void:
 	var s: Array = SPECS[family]["sound"]
-	SoundManager.play_sfx(s[0], 0.06, s[1], float(s[2]) * type_pitch(damage_type))
+	SoundManager.play_sfx(s[0], 0.06, s[1], float(s[2]) * type_pitch(damage_type) * tone)
 
 
 ## Matiz de cada tipo de daño: lo blanco suena más claro, lo oscuro más hondo.

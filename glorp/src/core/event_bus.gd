@@ -74,6 +74,7 @@ func _setup_input_map() -> void:
 	_ensure_key_action("toggle_quests", [KEY_L])
 	_ensure_key_action("toggle_mute", [KEY_M])
 	_ensure_key_action("pause", [KEY_ESCAPE])
+	_ensure_key_action("chat", [KEY_ENTER, KEY_KP_ENTER])
 
 
 func _ensure_key_action(action_name: String, keys: Array) -> void:

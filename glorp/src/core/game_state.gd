@@ -441,7 +441,7 @@ func respec_combat_reason() -> String:
 	var here: Vector2 = player.global_position
 	for node: Node in tree.get_nodes_in_group("enemies"):
 		var foe: Node2D = node as Node2D
-		if foe == null or not is_instance_valid(foe) or foe.is_queued_for_deletion():
+		if foe == null or not is_instance_valid(foe) or foe.is_queued_for_deletion() or foe is TrainingDummy:
 			continue
 		if bool(foe.get("_dead")) or float(foe.get("hp")) <= 0.0:
 			continue

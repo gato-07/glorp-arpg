@@ -66,6 +66,7 @@ func _finish() -> void:
 	var mastered: bool = on_demand
 	_settle()
 	player.passives.undying = null
+	Scenery.area(global_position, radius)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		if enemy.has_method("apply_knockback"):
 			enemy.call("apply_knockback", (enemy.global_position - global_position).normalized() * 200.0)

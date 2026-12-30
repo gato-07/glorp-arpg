@@ -41,6 +41,8 @@ const SHINE: Dictionary = {
 	"rift": [VOID, 34.0, 1.8, 0.8, "mote", 7], "debt_pay": [BLOOD, 40.0, 1.6, 0.8, "ember", 9],
 	"avatar_in": [BLOOD, 50.0, 1.6, 0.8, "mote", 9], "avatar_out": [VOID, 60.0, 0.0, 0.6, "smoke", 5],
 	"rip": [BLOOD, 40.0, 0.0, 0.5, "spark", 4],
+	"chain_snap": [HOLY, 48.0, 0.0, 0.6, "spark", 4], "swallow": [VOID, 46.0, 0.0, 0.6, "mote", 3], "fizzle": [ASTRAL, 40.0, 0.0, 0.4, "mote", 2],
+	"hunt": [VOID, 40.0, 0.0, 0.5, "", 0], "debt_sign": [BLOOD, 40.0, 0.0, 0.5, "", 0], "debt_fly": [BLOOD, 40.0, 0.0, 0.6, "", 0],
 }
 
 var kind: String = "charge"
@@ -116,7 +118,11 @@ func _shine() -> void:
 		return
 	var s: Array = SHINE[kind]
 	var tones: Array = s[0]
-	LightField.flash(self, global_position, float(s[1]) + radius * float(s[2]), Color(tones[1] as Color, float(s[3])), minf(0.7, life * 0.8))
+	if kind == "fizzle":
+		tones = colors
+	# Los que van de un sitio a otro alumbran el recorrido
+	var span: Vector2 = to if kind == "debt_fly" else Vector2.ZERO
+	LightField.flash(self, global_position, float(s[1]) + radius * float(s[2]), Color(tones[1] as Color, float(s[3])), minf(0.7, life * 0.8), span)
 	if int(s[5]) > 0:
 		FxParticles.burst(str(s[4]), global_position, int(s[5]), tones, maxf(70.0, radius * 1.7))
 	if kind == "meteor_land":

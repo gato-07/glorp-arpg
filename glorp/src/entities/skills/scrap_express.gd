@@ -46,6 +46,11 @@ func _exit_tree() -> void:
 		player.leave_ride()
 
 
+## El faro va con la máquina y alumbra por delante de ella.
+func light_shape() -> Array:
+	return [dir * head(), dir * (-46.0 if _backing() else 46.0), 1.0 if _running() else 0.0]
+
+
 func travel() -> float:
 	return length / SPEED
 
@@ -99,6 +104,7 @@ func _step(delta: float) -> void:
 		_blast()
 		_hit.clear()
 	var at: Vector2 = global_position + dir * head()
+	Scenery.line(at, at - dir * CAR_GAP, TOUCH)
 	for enemy: Node2D in enemies_around(at - dir * CAR_GAP * 0.5, TOUCH + CAR_GAP * 0.5):
 		var id: int = enemy.get_instance_id()
 		var c: Vector2 = Geometry2D.get_closest_point_to_segment(enemy.global_position, at, at - dir * CAR_GAP)
@@ -121,6 +127,7 @@ func _step(delta: float) -> void:
 func _blast() -> void:
 	_blown = true
 	var at: Vector2 = global_position + dir * length
+	Scenery.area(at, BLAST_RADIUS)
 	for enemy: Node2D in enemies_around(at, BLAST_RADIUS):
 		enemy.call("apply_knockback", (enemy.global_position - at).normalized() * 150.0)
 		strike(enemy, damage * BLAST_SHARE, GameEnums.DamageType.BIZARRE_TECH)

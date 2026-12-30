@@ -50,6 +50,7 @@ func _step(delta: float) -> void:
 	_tick += TICK
 	var drained: float = 0.0
 	var wisps: int = 0
+	Scenery.area(player.global_position, radius)
 	for enemy: Node2D in enemies_around(player.global_position, radius):
 		if wisps < 3:
 			var at: Vector2 = enemy.global_position + Vector2(0.0, -8.0)

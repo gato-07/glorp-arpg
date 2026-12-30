@@ -60,6 +60,12 @@ func _exit_tree() -> void:
 		_open_wounds.call_deferred(get_tree(), _doomed, _share, _aim)
 
 
+func light_shape() -> Array:
+	if not line_to.is_finite():
+		return [Vector2.ZERO, Vector2.ZERO, clampf(elapsed / WIND, 0.0, 1.0)]
+	return [Vector2.ZERO, line_to - global_position, clampf((life - elapsed) / 0.4, 0.0, 1.0)]
+
+
 func touched() -> Array[Node2D]:
 	var out: Array[Node2D] = []
 	for enemy: Node2D in enemies_around((global_position + line_to) * 0.5, LENGTH * 0.5 + WIDTH):
@@ -79,6 +85,7 @@ func _cut(player: Player) -> void:
 	_cut_at = elapsed
 	_aim = aim
 	_doomed = touched()
+	Scenery.line(global_position, line_to, WIDTH)
 	_share = damage * maxf(MIN_SHARE, 1.0 / float(maxi(1, _doomed.size())))
 	for enemy: Node2D in _doomed:
 		# Un pelo más que la espera: nadie se mueve antes de su herida. Los jefes solo se frenan.

@@ -119,6 +119,7 @@ static func shadow_ring(player: Player, at: Vector2, radius: float, dmg: float, 
 	VfxForge.play("smoke", mid, {"ramp": "smoke", "radius": radius * 0.45, "amount": 6, "life": 0.36})
 	SoundManager.play_sfx("swing", 0.12, -9.0)
 	var stats: ComputedStats = GameState.computed_stats
+	Scenery.area(at, radius)
 	for enemy: Node2D in SkillContext.enemies_in(player.get_tree(), at, radius):
 		var crit: bool = randf() < stats.crit_chance
 		var dealt: float = float(enemy.call("take_damage", dmg * (stats.crit_multiplier if crit else 1.0), GameEnums.DamageType.DARK_MAGIC, crit))
@@ -147,6 +148,7 @@ static func rush(ctx: SkillContext) -> bool:
 	var to: Vector2 = ctx.player.last_walkable_towards(from + ctx.aim * ctx.node.range_px, true)
 	var dmg: float = (12.0 + ctx.phys() * 1.25 + ctx.attr("dexterity") * 1.8) * ctx.scale
 	var mastered: bool = GameState.is_mastered("ninja_rush")
+	Scenery.line(from, to, 18.0)
 	for enemy: Node2D in rush_targets(ctx.player.get_tree(), from, to):
 		VfxForge.play("cross", enemy.global_position + Vector2(0.0, -7.0), {"ramp": "jade", "radius": 12.0, "aim": ctx.aim, "life": 0.32, "delay": 0.05})
 		ctx.leech(ctx.hit(enemy, dmg, PHYS) * ctx.stats.life_leech)

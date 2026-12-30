@@ -18,6 +18,7 @@ func _step(_delta: float) -> void:
 
 
 func _finish() -> void:
+	Scenery.area(global_position, RADIUS)
 	for enemy: Node2D in enemies_around(global_position, RADIUS):
 		strike(enemy, damage, GameEnums.DamageType.BIZARRE_TECH, false)
 	VfxForge.play("shock", global_position, {"ramp": "tesla", "gold": true, "radius": RADIUS, "life": 0.3, "ground": true})

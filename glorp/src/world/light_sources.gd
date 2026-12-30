@@ -17,6 +17,11 @@ class Source:
 	var phase: float = 0.0
 	## Donde nace la luz de verdad (la llama, el farol), para las partículas.
 	var tip: Vector2 = Vector2.ZERO
+	## Del decorado: el mismo objeto toda la zona.
+	var fixed: bool = false
+	## Reparto de LightField: si le toca sitio y lo encendida que está.
+	var want: bool = true
+	var gain: float = 1.0
 
 
 const FIRE: Color = Color("#ff8628")
@@ -24,6 +29,10 @@ const WARM: Color = Color("#ffb050")
 const VOLT: Color = Color("#bfe848")
 const TESLA: Color = Color("#48cfff")
 const ICE: Color = Color("#50b4ff")
+const VIOLET: Color = Color("#a45cf0")
+const HOLY: Color = Color("#ffdc78")
+const ASTRAL: Color = Color("#6cc0ff")
+const JADE: Color = Color("#48e59b")
 
 ## prop -> [radio, color, fuerza, neblina, tipo, altura de la luz (parte de la altura del dibujo)]
 const PROPS: Dictionary = {
@@ -81,6 +90,7 @@ static func of_prop(prop_id: String, foot: Vector2, height: float, phase: float)
 	var up: float = height * float(d[5])
 	var s: Source = make(foot + Vector2(0.0, -minf(up, 12.0)), d[0], d[1], d[2], d[3], d[4], phase)
 	s.tip = foot + Vector2(0.0, 0.08 * height - up)
+	s.fixed = true
 	return s
 
 
@@ -109,6 +119,24 @@ static func of_interactable(n: Node2D, dark: bool) -> Source:
 	return make(at, 58.0, Color("#ffe8c8"), 0.55, 0.0, "lamp", phase) if dark else null
 
 
+## Pulsos de lo que se mueve: el fuego tiembla, el rayo chispea, el vacío respira, lo sagrado late
+## apenas y lo helado es fijo.
+const BEATS: Array[String] = ["blaze", "zap", "breath", "halo", "still"]
+
+
+static func beat(which: int, phase: float, time: float) -> float:
+	match which:
+		0:
+			return FlameArt.power(phase, time * 1.7)
+		1:
+			return 1.30 if fposmod(sin(floorf(time * 24.0) * 12.9898 + phase) * 43.7585, 1.0) > 0.76 else 0.90
+		2:
+			return 0.92 + 0.24 * sin(time * 7.0 + phase)
+		3:
+			return 1.0 + 0.09 * sin(time * 5.0 + phase)
+	return 1.0
+
+
 ## Pulso 0,5..1,2 según el tipo de fuente.
 static func flicker(style: String, phase: float, time: float) -> float:
 	match style:
@@ -127,14 +155,21 @@ static func flicker(style: String, phase: float, time: float) -> float:
 	return 0.94 + 0.09 * sin(time * 1.6 + phase)
 
 
-## Entidades de habilidad que alumbran mientras duran: [radio, color]. Las que no están no dan luz.
+## Entidades de habilidad que alumbran mientras duran: [radio, color, pulso, fuerza]. SmokeCloud no
+## está a propósito: es hollín.
 const SKILLS: Dictionary = {
-	"TeslaFence": [72.0, TESLA], "TeslaCharge": [44.0, TESLA], "HornetDrone": [40.0, TESLA],
-	"PercussiveMine": [30.0, FIRE], "WarTotem": [70.0, FIRE], "SeismicFissure": [80.0, FIRE],
-	"Singularity": [104.0, Color("#9c8cff")], "HolyGuard": [62.0, Color("#ffe08c")],
-	"PenanceChains": [58.0, Color("#ffe08c")], "UmbralTentacle": [52.0, Color("#a45cf0")],
-	"VoidAvatar": [66.0, Color("#c05cf0")], "ReapedSoul": [38.0, Color("#b480ff")],
-	"SwapBomb": [32.0, FIRE], "SwapMark": [34.0, Color("#b46bff")], "UndyingRage": [60.0, Color("#ff5038")],
+	"TeslaFence": [46.0, TESLA, "zap", 0.70], "TeslaCharge": [52.0, TESLA, "zap", 0.70], "HornetDrone": [46.0, TESLA, "zap", 0.50],
+	"FieldBattery": [72.0, TESLA, "zap", 0.55], "MagnetHook": [46.0, TESLA, "zap", 0.60], "ScrapExpress": [92.0, FIRE, "blaze", 0.85],
+	"PercussiveMine": [32.0, FIRE, "", 0.55], "WarTotem": [74.0, FIRE, "blaze", 0.70], "SeismicFissure": [46.0, FIRE, "blaze", 0.80],
+	"MountainBoulder": [58.0, FIRE, "blaze", 0.50], "UndyingRage": [66.0, Color("#ff5038"), "blaze", 0.70],
+	"Singularity": [110.0, Color("#9c8cff"), "breath", 0.80], "UmbralTentacle": [56.0, VIOLET, "breath", 0.65],
+	"AbyssMaw": [84.0, VIOLET, "breath", 0.70], "DebtMark": [44.0, Color("#ff63a5"), "breath", 0.55],
+	"VoidAvatar": [74.0, Color("#c05cf0"), "breath", 0.75], "ReapedSoul": [44.0, Color("#b480ff"), "breath", 0.65],
+	"HolyGuard": [68.0, HOLY, "halo", 0.62], "PenanceChains": [60.0, HOLY, "halo", 0.62], "DawnBell": [92.0, HOLY, "halo", 0.75],
+	"DawnChoir": [70.0, HOLY, "halo", 0.55], "PrismRay": [54.0, Color("#bfe6ff"), "halo", 0.95], "MirrorEcho": [52.0, ICE, "still", 0.60],
+	"SpellTwin": [44.0, ASTRAL, "halo", 0.50], "SwapBomb": [38.0, FIRE, "blaze", 0.65], "SwapMark": [36.0, VIOLET, "breath", 0.62],
+	"EndlessStep": [42.0, JADE, "halo", 0.45], "ShadowEcho": [30.0, VIOLET, "breath", 0.55], "ThousandShadows": [60.0, VIOLET, "breath", 0.55],
+	"SingleCut": [52.0, JADE, "halo", 0.60], "ThrownBomb": [44.0, FIRE, "blaze", 0.70],
 }
 
 
@@ -142,16 +177,104 @@ static func light_skill(node: Node2D) -> void:
 	var id: String = str((node.get_script() as Script).get_global_name())
 	if id == "GroundZone" or id == "DelayedStrike":
 		var tone: Color = node.get("color") as Color
+		var kind: String = str(node.get("kind"))
 		if id == "GroundZone":
-			tone = {"blizzard": ICE, "crater": FIRE}.get(str(node.get("kind")), Color("#ffe08c"))
-		LightField.glow(node, clampf(float(node.get("radius")) * 1.35, 40.0, 170.0), tone)
+			tone = {"blizzard": ICE, "crater": FIRE}.get(kind, Color("#ffe08c"))
+		var style: String = {"blizzard": "still", "crater": "blaze", "meteor": "blaze"}.get(kind, "halo")
+		LightField.glow(node, clampf(float(node.get("radius")) * 1.35, 40.0, 170.0), tone, Vector2.ZERO, style, 0.70)
 	elif SKILLS.has(id):
-		LightField.glow(node, float(SKILLS[id][0]), SKILLS[id][1] as Color, Vector2(0.0, -6.0))
+		var d: Array = SKILLS[id]
+		LightField.glow(node, d[0], d[1], Vector2(0.0, -6.0), d[2], d[3])
 
 
-## Un proyectil mágico lleva su luz; las balas, un punto de brasa; flechas y cuchillas, nada.
+## Lumbre propia de cada enemigo: [color, pulso]. Los de carne y hueso no brillan.
+const FOES: Dictionary = {
+	"coil_drone": [TESLA, "zap"], "void_acolyte": [VIOLET, "breath"], "volt_leech": [Color("#ffe95a"), "zap"],
+}
+
+
+## `tone`: el de su aspecto de caverna; transparente = el normal. Un campeón brilla más que los suyos.
+static func light_foe(foe: Node2D, enemy_type: String, tone: Color, champion: bool, guardian: bool) -> void:
+	var d: Array = FOES.get(enemy_type, [Color("#5ca8ff"), "halo"])
+	if tone.a <= 0.0 and not FOES.has(enemy_type) and not champion:
+		return
+	var color: Color = Color("#ffd98a") if guardian and tone.a <= 0.0 else tone if tone.a > 0.0 else d[0]
+	LightField.glow(foe, 64.0 if guardian else (46.0 if champion else 36.0), color, Vector2(0.0, -10.0), d[1], 0.62 if guardian else (0.50 if champion else 0.40))
+
+
+# --- Proyectiles --------------------------------------------------------------------------
+
+## dibujo -> [radio, color (transparente = el del tipo de daño), pulso, fuerza, estela]. Lo que es de
+## metal o hueso apenas brilla, salvo que lleve magia o un light_tone.
+const SHOTS: Dictionary = {
+	"proj_magma": [92.0, FIRE, "blaze", 1.0, 104.0], "proj_ember": [80.0, FIRE, "blaze", 0.95, 90.0], "proj_slag": [80.0, FIRE, "blaze", 0.95, 90.0],
+	"proj_tech": [80.0, TESLA, "zap", 0.92, 100.0], "proj_ice": [84.0, ICE, "still", 0.95, 112.0], "proj_frost": [80.0, ICE, "still", 0.95, 100.0],
+	"proj_void": [88.0, Color.TRANSPARENT, "breath", 1.0, 92.0], "proj_arcane": [92.0, Color("#6fb4ff"), "halo", 1.05, 112.0],
+	"proj_holy": [90.0, HOLY, "halo", 0.95, 100.0], "proj_spore": [64.0, Color("#7ce85a"), "breath", 0.75, 60.0],
+	"proj_bullet": [36.0, FIRE, "still", 0.55, 90.0], "proj_slug": [42.0, FIRE, "still", 0.60, 110.0], "proj_pellet": [28.0, FIRE, "still", 0.50, 60.0],
+	"proj_cannonball": [96.0, FIRE, "blaze", 0.95, 96.0], "proj_gear": [62.0, Color("#ffcf5a"), "halo", 0.62, 70.0],
+}
+const COLD_STEEL: Array = [30.0, Color("#dfe6f2"), "still", 0.24, 40.0]
+## Metal con magia o con color propio.
+const KEEN: Array = [62.0, Color.TRANSPARENT, "halo", 0.75, 80.0]
+const BOSS_GROW: float = 1.12
+
+
+## [radio, color, pulso, fuerza, estela] de un proyectil. `tone` transparente = el que le toca.
+static func shot_look(sprite_id: String, damage_type: int, tone: Color = Color.TRANSPARENT) -> Array:
+	var d: Array = SHOTS.get(sprite_id, COLD_STEEL)
+	if not SHOTS.has(sprite_id) and (tone.a > 0.0 or damage_type != GameEnums.DamageType.PHYSICAL):
+		d = KEEN
+	d = d.duplicate()
+	if tone.a > 0.0:
+		d[1] = Color(tone, 1.0)
+	elif (d[1] as Color).a <= 0.0:
+		d[1] = GameEnums.damage_type_color(damage_type)
+	return d
+
+
+## Lleva su luz mientras vuela y da un destello al salir (el de las balas es de FirearmFx).
 static func light_shot(shot: Node2D, sprite_id: String, damage_type: int) -> void:
-	if damage_type != GameEnums.DamageType.PHYSICAL:
-		LightField.glow(shot, 54.0, GameEnums.damage_type_color(damage_type))
-	elif ProjectileTuning.is_bullet(sprite_id):
-		LightField.glow(shot, 30.0, FIRE)
+	var tone: Variant = shot.get("light_tone")
+	var d: Array = shot_look(sprite_id, damage_type, tone if tone is Color else Color.TRANSPARENT)
+	var big: float = _boss_shot(shot)
+	LightField.glow(shot, float(d[0]) * big, d[1], Vector2.ZERO, d[2], d[3], d[4])
+	if float(d[3]) >= 0.6 and not ProjectileTuning.is_bullet(sprite_id):
+		LightField.flash(shot, shot.global_position, float(d[0]) * 1.1 * big, Color(d[1] as Color, 0.75), 0.14)
+
+
+## Fin del vuelo. `hit`: contra algo (muro, cuerpo); si no, se apagó por el camino.
+static func light_impact(shot: Node2D, sprite_id: String, damage_type: int, hit: bool, dir: Vector2) -> void:
+	if ProjectileTuning.is_bullet(sprite_id):
+		return # lo hace FirearmFx
+	var tone: Variant = shot.get("light_tone")
+	var d: Array = shot_look(sprite_id, damage_type, tone if tone is Color else Color.TRANSPARENT)
+	var color: Color = d[1]
+	if float(d[3]) >= 0.6:
+		LightField.flash(shot, shot.global_position, float(d[0]) * (1.5 if hit else 0.95) * _boss_shot(shot), color, 0.30 if hit else 0.18)
+	if not hit or FxParticles.crowded() or shot.self_modulate.a <= 0.0: # las habilidades (ArcaneSkin) ponen su propio remate
+		return
+	var ramp: Array = [Color.WHITE, color.lightened(0.45), color, color.darkened(0.45)]
+	match str(d[2]):
+		"blaze":
+			FxParticles.burst("ember", shot.global_position, 2, ramp, 60.0, -dir)
+			FxParticles.burst("spark", shot.global_position, 2, ramp, 100.0, -dir)
+		"zap":
+			FxParticles.burst("spark", shot.global_position, 3, ramp, 105.0, -dir)
+		"still":
+			FxParticles.burst("shard" if float(d[3]) >= 0.6 else "spark", shot.global_position, 3, ramp, 70.0, -dir)
+		_:
+			FxParticles.burst("mote", shot.global_position, 3, ramp, 65.0)
+
+
+# Los de jefe salen de su cuerpo: así se reconocen también en los equipos invitados.
+static func _boss_shot(shot: Node2D) -> float:
+	if not shot.is_inside_tree() or shot.get("_from_player") != false:
+		return 1.0
+	if shot.has_meta("boss_light"):
+		return BOSS_GROW
+	for b: Node in shot.get_tree().get_nodes_in_group("boss"):
+		if (b as Node2D).global_position.distance_squared_to(shot.global_position) < 2500.0:
+			shot.set_meta("boss_light", true)
+			return BOSS_GROW
+	return 1.0

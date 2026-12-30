@@ -67,6 +67,7 @@ func _launch(to: Vector2) -> void:
 
 func _impact() -> void:
 	var r: float = radius if _first else HOP_RADIUS
+	Scenery.area(global_position, r)
 	for enemy: Node2D in enemies_around(global_position, r):
 		_seen[enemy.get_instance_id()] = true
 		enemy.call("apply_knockback", (enemy.global_position - global_position).normalized() * (170.0 if _first else 90.0))
@@ -103,6 +104,7 @@ func _shatter() -> void:
 	VfxForge.play("rocks", global_position, {"radius": BREAK_RADIUS, "amount": 14, "life": 0.9, "gold": mastered})
 	VfxForge.play("smoke", global_position + Vector2(0.0, -8.0), {"ramp": "dust", "radius": 26.0, "amount": 9, "life": 0.5})
 	if mastered:
+		Scenery.area(global_position, BREAK_RADIUS)
 		for enemy: Node2D in enemies_around(global_position, BREAK_RADIUS):
 			(enemy.get("status") as StatusEffects).apply_freeze(0.8)
 			strike(enemy, damage * BREAK_SHARE, GameEnums.DamageType.PHYSICAL)

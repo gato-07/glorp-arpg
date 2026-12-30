@@ -24,6 +24,8 @@ var cave: int = Cave.NONE
 var pois: Array[Dictionary] = []
 ## Ya se cobró el premio por despejarla.
 var cleared: bool = false
+## Objetos ya rotos: su número en BreakableField.spread().
+var broken: Dictionary = {}
 
 
 func _init(p_zone: ZoneData = null, p_level: int = 1) -> void:

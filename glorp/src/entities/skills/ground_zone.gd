@@ -45,6 +45,8 @@ func _step(delta: float) -> void:
 		EventBus.floating_text_requested.emit(player.global_position + Vector2(0.0, -20.0), "+%d" % int(_heal_shown), Color("#7CFF9E"))
 		_heal_shown = 0.0
 	var inside: Dictionary = {}
+	if damage > 0.0:
+		Scenery.area(global_position, radius)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		var status: StatusEffects = enemy.get("status") as StatusEffects
 		if slow > 0.0:

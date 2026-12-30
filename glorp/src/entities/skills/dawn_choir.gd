@@ -57,6 +57,7 @@ func _sing() -> void:
 	_gate = GATE
 	_since = 0.0
 	GameState.add_shield(GameState.computed_stats.max_hp * ratio)
+	Scenery.area(global_position, radius)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		strike(enemy, damage, GameEnums.DamageType.WHITE_MAGIC)
 	var player: Player = player_node()

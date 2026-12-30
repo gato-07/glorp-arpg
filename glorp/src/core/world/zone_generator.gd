@@ -93,6 +93,8 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	_carve_rect(zone, Rect2i(30, 3, 9, 5), ZoneData.TileType.FLOOR)
 	# Cocina de Moraga: al sur del bazar, con entrada desde el patio de llegada
 	_carve_rect(zone, Rect2i(4, 24, 13, 6), ZoneData.TileType.FLOOR)
+	# Sala de prácticas: al sur del patio de armas, simétrica a la cocina
+	_carve_rect(zone, Rect2i(30, 24, 14, 6), ZoneData.TileType.FLOOR)
 
 	# Esquinas achaflanadas de los dos patios y pilares que los separan de la plaza
 	var piers: Array[Vector2i] = [
@@ -118,6 +120,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	_carve_rect(zone, Rect2i(11, 6, 11, 2), ZoneData.TileType.PATH)
 	_carve_rect(zone, Rect2i(25, 6, 11, 2), ZoneData.TileType.PATH)
 	_carve_rect(zone, Rect2i(16, 25, 7, 2), ZoneData.TileType.PATH)
+	_carve_rect(zone, Rect2i(24, 25, 9, 2), ZoneData.TileType.PATH)
 
 	# Runas solo donde señalan algo: fuente, portal, punto de control y sala cooperativa
 	var accent_tiles: Array[Vector2i] = [
@@ -140,6 +143,8 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	zone.cook_tile = Vector2i(9, 26)
 	zone.table_tile = Vector2i(13, 27)
 	zone.juan_tile = Vector2i(21, 21)
+	# Uno solo para medir y una pareja para probar golpes de área; y los tres del patio
+	zone.dummy_tiles = [Vector2i(36, 26), Vector2i(40, 26), Vector2i(42, 27), Vector2i(33, 15), Vector2i(41, 15), Vector2i(41, 19)]
 
 	zone.portals.append({
 		"tile": portal_tile,
@@ -164,6 +169,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	]
 	var blocked: Array[Vector2i] = key_tiles.duplicate()
 	blocked.append(zone.spawns["default"] as Vector2i)
+	blocked.append_array(zone.dummy_tiles)
 	for t: Vector2i in accent_tiles:
 		if zone.is_walkable(t.x, t.y):
 			zone.set_tile(t.x, t.y, ZoneData.TileType.ACCENT)
@@ -224,13 +230,20 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		{"tile": Vector2i(37, 11), "prop_id": "prop_orrery", "solid": Vector2(24.0, 9.0)},
 		{"tile": Vector2i(34, 11), "prop_id": "prop_banner_yard"},
 		{"tile": Vector2i(40, 11), "prop_id": "prop_banner_yard"},
-		{"tile": Vector2i(33, 15), "prop_id": "prop_dummy", "solid": Vector2(9.0, 6.0)},
-		{"tile": Vector2i(41, 15), "prop_id": "prop_dummy", "solid": Vector2(9.0, 6.0)},
-		{"tile": Vector2i(41, 19), "prop_id": "prop_dummy", "solid": Vector2(9.0, 6.0)},
 		{"tile": Vector2i(33, 21), "prop_id": "prop_weapon_rack", "solid": Vector2(28.0, 7.0)},
 		{"tile": Vector2i(39, 21), "prop_id": "prop_anvil", "solid": Vector2(17.0, 7.0)},
 		{"tile": Vector2i(32, 11), "prop_id": "prop_brazier"},
 		{"tile": Vector2i(42, 12), "prop_id": "prop_brazier"},
+		# Sala de prácticas
+		{"tile": Vector2i(36, 27), "prop_id": "decal_ring"},
+		{"tile": Vector2i(32, 24), "prop_id": "prop_weapon_rack", "solid": Vector2(28.0, 7.0)},
+		{"tile": Vector2i(39, 24), "prop_id": "prop_weapon_rack", "solid": Vector2(28.0, 7.0)},
+		{"tile": Vector2i(34, 24), "prop_id": "prop_banner_yard"},
+		{"tile": Vector2i(37, 24), "prop_id": "prop_banner_yard"},
+		{"tile": Vector2i(30, 24), "prop_id": "prop_brazier"},
+		{"tile": Vector2i(43, 24), "prop_id": "prop_brazier"},
+		{"tile": Vector2i(43, 29), "prop_id": "prop_crates", "solid": Vector2(20.0, 10.0)},
+		{"tile": Vector2i(31, 29), "prop_id": "prop_barrel", "solid": Vector2(11.0, 8.0)},
 	]
 	for p: Dictionary in hub_props:
 		if not zone.is_walkable((p["tile"] as Vector2i).x, (p["tile"] as Vector2i).y) or blocked.has(p["tile"]):

@@ -31,6 +31,8 @@ var room_tile: Vector2i = Vector2i(-1, -1)
 var cook_tile: Vector2i = Vector2i(-1, -1)
 var table_tile: Vector2i = Vector2i(-1, -1)
 var juan_tile: Vector2i = Vector2i(-1, -1)
+## Muñecos de prácticas (TrainingDummy).
+var dummy_tiles: Array[Vector2i] = []
 ## Boca de la caverna de esta zona (o de la planta siguiente, dentro de una caverna).
 var cave_tile: Vector2i = Vector2i(-1, -1)
 ## Caverna: mismo bioma que su zona principal (zone_type), pero bajo tierra y a oscuras.

@@ -18,6 +18,10 @@ var ghost_of: int = 0
 var _tracked: bool = false
 
 
+func _ready() -> void:
+	LightField.glow(self, ORBIT + 34.0, LightSources.ASTRAL, Vector2(0.0, -6.0), "halo", 0.42)
+
+
 func orb_offset(i: int, count: int, lag: float = 0.0) -> Vector2:
 	var a: float = (_time - lag) * 2.6 + TAU * float(i) / float(count)
 	var r: float = lerpf(ORBIT, FLARE_ORBIT, _flare)
@@ -56,6 +60,7 @@ func _physics_process(delta: float) -> void:
 	var stats: ComputedStats = GameState.computed_stats
 	var dmg: float = 6.0 + float(stats.attributes.intelligence) * 0.9
 	for i: int in range(count):
+		Scenery.area(global_position + orb_offset(i, count), HIT_RADIUS)
 		for enemy: Node2D in SkillContext.enemies_in(get_tree(), global_position + orb_offset(i, count), HIT_RADIUS):
 			var id: int = enemy.get_instance_id()
 			if _hit_until.has(id):

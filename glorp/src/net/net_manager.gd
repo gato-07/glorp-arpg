@@ -17,7 +17,7 @@ enum State { OFFLINE, CONNECTING, CLIENT, HOST }
 const MAX_PLAYERS: int = 4
 const DEFAULT_PORT: int = 24847
 ## Sube al cambiar cualquier mensaje: dos versiones distintas no pueden jugar juntas.
-const PROTOCOL: int = 6
+const PROTOCOL: int = 7
 const ROOM_NAME_MAX: int = 24
 ## Si el puerto está ocupado (dos copias en el mismo equipo) se prueban los siguientes.
 const PORT_TRIES: int = 5
@@ -37,6 +37,7 @@ var state: int = State.OFFLINE
 var world: NetWorld = null
 var ghosts: SkillGhosts = null
 var trade: NetTrade = null
+var chat: NetChat = null
 ## Los tests lo apagan para no tocar el router ni la red.
 var open_to_network: bool = true
 ## Versión con la que se presenta; los tests la cambian para probar el rechazo.
@@ -78,6 +79,9 @@ func _ready() -> void:
 	trade = NetTrade.new()
 	trade.name = "Trade"
 	add_child(trade)
+	chat = NetChat.new()
+	chat.name = "Chat"
+	add_child(chat)
 	_discovery = LanDiscovery.new()
 	_discovery.name = "Discovery"
 	add_child(_discovery)

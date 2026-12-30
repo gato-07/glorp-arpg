@@ -37,6 +37,7 @@ func _step(delta: float) -> void:
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick += TICK
+		Scenery.area(global_position, radius)
 		for enemy: Node2D in enemies_around(global_position, radius):
 			strike(enemy, tick_damage, GameEnums.DamageType.WHITE_MAGIC, false)
 

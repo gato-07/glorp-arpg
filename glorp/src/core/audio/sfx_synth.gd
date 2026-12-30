@@ -172,7 +172,13 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 		"potion":
 			return _make_sweep(0.19, 340.0, 760.0, 0.24, 0.06, "sine")
 		"level_up":
-			return _make_arpeggio([392.0, 493.88, 587.33, 783.99, 987.77], 0.075, 0.28, "triangle")
+			# Recogida, golpe y acorde mayor que se abre: casa con LevelUpFx (estalla a los 0,38 s)
+			return _layer([
+				[_make_sweep(0.38, 180.0, 900.0, 0.16, 0.20, "sine"), 0.0, 0.8],
+				[_make_arpeggio([392.0, 493.88, 587.33, 783.99, 987.77], 0.07, 0.26, "triangle"), 0.03, 0.8],
+				[_make_impact(0.30, 170.0, 48.0, 0.40), 0.38, 0.9],
+				[_make_chord(1.30, [392.0, 587.33, 783.99, 987.77, 1174.66], 0.42, "triangle"), 0.38, 0.9],
+			])
 		"skill_unlock":
 			return _make_arpeggio([440.0, 659.25, 880.0], 0.055, 0.24, "sine")
 		"portal":

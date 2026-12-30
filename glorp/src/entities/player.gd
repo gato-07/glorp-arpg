@@ -141,7 +141,7 @@ var _lift: float = 0.0
 func _ready() -> void:
 	add_to_group("player")
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | BreakableField.LAYER
 	_ensure_nodes()
 	_load_animations()
 	_refresh_equipped_weapons()
@@ -579,6 +579,7 @@ func _physics_process(delta: float) -> void:
 	if _dash_timer > 0.0:
 		_dash_timer = maxf(0.0, _dash_timer - delta)
 		velocity = _dash_dir * DASH_SPEED
+		Scenery.area(global_position + _dash_dir * 9.0, 7.0) # el Impulso se lleva lo que pille
 	else:
 		velocity = input_vec * walk_speed() + _body_push
 		if input_vec.length_squared() > 0.01:
@@ -905,7 +906,8 @@ func spawn_projectile(
 	lifetime: float,
 	piercing: bool,
 	is_crit: bool,
-	leech: float
+	leech: float,
+	flair: int = 0 # WeaponFlair.code_of del arma que dispara
 ) -> Projectile:
 	var proj: Projectile = Projectile.new()
 	if proj == null:
@@ -920,6 +922,7 @@ func spawn_projectile(
 		proj.queue_free()
 		return null
 	parent_layer.add_child(proj)
+	proj.wear(WeaponFlair.with_crit(flair, is_crit))
 	proj.setup(origin, dir, speed, dmg, dmg_type, true, sprite_id, lifetime, piercing)
 	proj.configure_player_bonus(is_crit, leech)
 	if wr != null and wr.has_method("get_current_zone"):
@@ -1150,21 +1153,23 @@ func _strike() -> void:
 	var weapon: ItemData = _weapon_in(_attack_slot)
 	var family: String = WeaponFamily.of(weapon)
 	var w_icon_id: String = weapon.icon_id if weapon != null else ""
-	var effect_col: Color = Color("#F4F8FF") if w_dmg_type == GameEnums.DamageType.PHYSICAL else GameEnums.damage_type_color(w_dmg_type)
+	var code: int = WeaponFlair.code_of(GameState.equipment.get_item(_attack_slot)) if weapon != null else 0
+	var flair: WeaponFlair = WeaponFlair.of(code, w_dmg_type)
 	var origin: Vector2 = global_position + Vector2(0.0, -6.0)
 	var wr: Node = _get_world_root()
 	if weapon != null and ProjectileTuning.FIREARMS.has(weapon.firearm):
-		_fire_gun(weapon.firearm, origin, aim, w_dmg_type, push)
-		WeaponFx.play(self, family, origin + aim * float(ProjectileTuning.FIREARMS[weapon.firearm]["muzzle"]), aim, 24.0, w_dmg_type)
+		_fire_gun(weapon.firearm, origin, aim, w_dmg_type, push, code)
+		WeaponFx.play(self, family, origin + aim * float(ProjectileTuning.FIREARMS[weapon.firearm]["muzzle"]), aim, 24.0, w_dmg_type, false, code)
 		return
-	WeaponFamily.play_sound(family, w_dmg_type)
+	WeaponFamily.play_sound(family, w_dmg_type, flair.pitch)
 
 	match attack_style:
 		GameEnums.WeaponAttackStyle.THRUST:
 			_squash_scale = Vector2(1.24, 0.84)
 			var thrust_len: float = 64.0
 			var end_pt: Vector2 = origin + aim * thrust_len
-			WeaponFx.play(self, family, origin, aim, thrust_len, w_dmg_type)
+			Scenery.line(origin, end_pt, 9.0)
+			WeaponFx.play(self, family, origin, aim, thrust_len, w_dmg_type, false, code)
 			var t_hit: bool = false
 			var t_crit: bool = false
 			var t_first: Node2D = null
@@ -1180,7 +1185,7 @@ func _strike() -> void:
 					var crit_t: bool = bool(hit_t["is_crit"])
 					var dealt_t: float = float(enemy.call("take_damage", dmg_t, w_dmg_type, crit_t))
 					_shove(enemy, aim, push)
-					WeaponFx.hit(self, e_pos, aim, w_dmg_type)
+					WeaponFx.hit(self, e_pos, aim, w_dmg_type, WeaponFlair.with_crit(code, crit_t))
 					t_hit = true
 					if crit_t:
 						t_crit = true
@@ -1209,11 +1214,12 @@ func _strike() -> void:
 				0.95,
 				false,
 				bool(hit_p["is_crit"]),
-				stats.life_leech
+				stats.life_leech,
+				code
 			)
 			if shot != null:
 				shot.push = push - HIT_PUSH
-			WeaponFx.play(self, family, origin + aim * 13.0, aim, 14.0, w_dmg_type)
+			WeaponFx.play(self, family, origin + aim * 13.0, aim, 14.0, w_dmg_type, false, code)
 
 		GameEnums.WeaponAttackStyle.BURST_SHOT:
 			_squash_scale = Vector2(0.86, 1.14)
@@ -1236,9 +1242,10 @@ func _strike() -> void:
 					0.48,
 					false,
 					bool(hit_b["is_crit"]),
-					stats.life_leech
+					stats.life_leech,
+					code
 				)
-			WeaponFx.play(self, family, origin + aim * 13.0, aim, 20.0, w_dmg_type)
+			WeaponFx.play(self, family, origin + aim * 13.0, aim, 20.0, w_dmg_type, false, code)
 			if wr != null and wr.has_method("add_shake"):
 				wr.call("add_shake", 2.2)
 
@@ -1247,10 +1254,11 @@ func _strike() -> void:
 			var beam_len: float = 190.0
 			var beam_half_w: float = 7.0
 			var beam_end: Vector2 = origin + aim * beam_len
-			var beam_col: Color = Color("#74C7FF") if w_dmg_type == GameEnums.DamageType.PHYSICAL else GameEnums.damage_type_color(w_dmg_type)
+			Scenery.line(origin, beam_end, beam_half_w)
+			var beam_col: Color = flair.ink[1]
 			if wr != null and wr.has_method("spawn_beam_effect"):
 				wr.call("spawn_beam_effect", origin + aim * 6.0, beam_end, beam_col)
-			WeaponFx.play(self, family, origin + aim * 12.0, aim, beam_len - 12.0, w_dmg_type)
+			WeaponFx.play(self, family, origin + aim * 12.0, aim, beam_len - 12.0, w_dmg_type, false, code)
 			var bm_first: Node2D = null
 			for node: Node in get_tree().get_nodes_in_group("enemies"):
 				var enemy: Node2D = node as Node2D
@@ -1261,6 +1269,7 @@ func _strike() -> void:
 				if _dist_point_to_segment(e_pos, origin, beam_end) <= beam_half_w + e_rad:
 					var hit_bm: Dictionary = _compute_weapon_hit(stats, w_dmg_type, 0.0, 1.05)
 					var dealt_bm: float = float(enemy.call("take_damage", float(hit_bm["damage"]), w_dmg_type, bool(hit_bm["is_crit"])))
+					WeaponFx.hit(self, e_pos, aim, w_dmg_type, WeaponFlair.with_crit(code, bool(hit_bm["is_crit"])))
 					_shove(enemy, aim, push)
 					if bm_first == null:
 						bm_first = enemy
@@ -1274,7 +1283,7 @@ func _strike() -> void:
 		GameEnums.WeaponAttackStyle.BOOMERANG:
 			_squash_scale = Vector2(1.12, 0.90)
 			_swing_flies = true
-			WeaponFx.play(self, family, origin, aim, 16.0, w_dmg_type)
+			WeaponFx.play(self, family, origin, aim, 16.0, w_dmg_type, false, code)
 			var hit_br: Dictionary = _compute_weapon_hit(stats, w_dmg_type, 0.0, 0.85)
 			var b_proj: Projectile = spawn_projectile(
 				origin + aim * 9.0,
@@ -1286,7 +1295,8 @@ func _strike() -> void:
 				2.0,
 				true,
 				bool(hit_br["is_crit"]),
-				stats.life_leech
+				stats.life_leech,
+				code
 			)
 			if b_proj != null:
 				b_proj.configure_boomerang(self, 0.36)
@@ -1295,9 +1305,10 @@ func _strike() -> void:
 		GameEnums.WeaponAttackStyle.NOVA_SLAM:
 			_squash_scale = Vector2(1.26, 0.78)
 			var slam_r: float = 56.0
+			Scenery.area(global_position, slam_r)
 			if wr != null and wr.has_method("spawn_burst"):
-				wr.call("spawn_burst", origin, effect_col, slam_r)
-			WeaponFx.play(self, family, origin + Vector2(0.0, 5.0), aim, slam_r, w_dmg_type)
+				wr.call("spawn_burst", origin, flair.ink[1], slam_r)
+			WeaponFx.play(self, family, origin + Vector2(0.0, 5.0), aim, slam_r, w_dmg_type, false, code)
 			var s_first: Node2D = null
 			for node: Node in get_tree().get_nodes_in_group("enemies"):
 				var enemy: Node2D = node as Node2D
@@ -1310,6 +1321,7 @@ func _strike() -> void:
 					var push_dir: Vector2 = offset / dist if dist > 0.001 else aim
 					var hit_ns: Dictionary = _compute_weapon_hit(stats, w_dmg_type, 0.0, 1.15)
 					var dealt_ns: float = float(enemy.call("take_damage", float(hit_ns["damage"]), w_dmg_type, bool(hit_ns["is_crit"])))
+					WeaponFx.hit(self, enemy.global_position + Vector2(0.0, -6.0), push_dir, w_dmg_type, WeaponFlair.with_crit(code, bool(hit_ns["is_crit"])))
 					_shove(enemy, push_dir, push * 1.25)
 					if s_first == null:
 						s_first = enemy
@@ -1324,7 +1336,8 @@ func _strike() -> void:
 			# SWING clásico
 			_squash_scale = Vector2(1.16, 0.88)
 			var range_px: float = BASE_ATTACK_RANGE + (8.0 if _is_two_hand else 0.0)
-			WeaponFx.play(self, family, origin, aim, range_px * 0.85, w_dmg_type, _swing_parity * (-1.0 if aim.x < 0.0 else 1.0) < 0.0)
+			Scenery.swing(global_position, aim, range_px)
+			WeaponFx.play(self, family, origin, aim, range_px * 0.85, w_dmg_type, _swing_parity * (-1.0 if aim.x < 0.0 else 1.0) < 0.0, code)
 			var any_hit: bool = false
 			var any_crit: bool = false
 			var first_struck: Node2D = null
@@ -1345,7 +1358,7 @@ func _strike() -> void:
 				var is_crit: bool = bool(hit_s["is_crit"])
 				var dealt: float = float(enemy.call("take_damage", base_dmg, w_dmg_type, is_crit))
 				_shove(enemy, offset.normalized() if dist > 0.001 else aim, push)
-				WeaponFx.hit(self, enemy.global_position + Vector2(0.0, -6.0), aim, w_dmg_type)
+				WeaponFx.hit(self, enemy.global_position + Vector2(0.0, -6.0), aim, w_dmg_type, WeaponFlair.with_crit(code, is_crit))
 				any_hit = true
 				if is_crit:
 					any_crit = true
@@ -1373,12 +1386,12 @@ func _weapon_in(slot: int) -> ItemData:
 
 
 # Pistola, rifle, escopeta o cañón: las cifras de cada una están en ProjectileTuning.FIREARMS.
-func _fire_gun(kind: String, origin: Vector2, aim: Vector2, dmg_type: int, push: float) -> void:
+func _fire_gun(kind: String, origin: Vector2, aim: Vector2, dmg_type: int, push: float, code: int) -> void:
 	var stats: ComputedStats = GameState.computed_stats
 	var gun: Dictionary = ProjectileTuning.FIREARMS[kind]
 	var count: int = int(gun["count"])
 	var spread: float = deg_to_rad(float(gun["spread"]))
-	SoundManager.play_sfx(str(gun["sfx"]), 0.05, -6.5, WeaponFamily.type_pitch(dmg_type))
+	SoundManager.play_sfx(str(gun["sfx"]), 0.05, -6.5, WeaponFamily.type_pitch(dmg_type) * WeaponFlair.of(code, dmg_type).pitch)
 	# La boca no asoma al otro lado de un muro ni de quien esté pegado
 	var tip: Vector2 = last_walkable_between(global_position, global_position + aim * float(gun["muzzle"])) + (origin - global_position)
 	for enemy: Node2D in SkillContext.enemies_in(get_tree(), global_position, float(gun["muzzle"])):
@@ -1393,7 +1406,7 @@ func _fire_gun(kind: String, origin: Vector2, aim: Vector2, dmg_type: int, push:
 		var hit: Dictionary = _compute_weapon_hit(stats, dmg_type, float(gun["crit"]), float(gun["damage"]))
 		var shot: Projectile = spawn_projectile(
 			tip, dir, float(gun["speed"]), float(hit["damage"]), dmg_type,
-			str(gun["sprite"]), float(gun["life"]), bool(gun["pierce"]), bool(hit["is_crit"]), stats.life_leech)
+			str(gun["sprite"]), float(gun["life"]), bool(gun["pierce"]), bool(hit["is_crit"]), stats.life_leech, code)
 		if shot != null:
 			shot.push = push / sqrt(float(count)) - HIT_PUSH
 			shot.blast_radius = float(gun["blast"])
@@ -1589,6 +1602,8 @@ func _tick_force_move(delta: float) -> void:
 	if _forced_time <= 0.0 and _forced_on_arrive.is_valid():
 		var cb: Callable = _forced_on_arrive
 		_forced_on_arrive = Callable()
+		if _forced_arc > 0.0:
+			Scenery.thump(global_position, 18.0)
 		cb.call()
 
 
@@ -1851,6 +1866,7 @@ func _do_whirlwind_pulse() -> void:
 		base_dmg = (12.0 + stats.physical_damage * 1.23) * _whirlwind_dmg_mult * phys_mult
 
 	var hit_any: bool = false
+	Scenery.area(global_position, _whirlwind_radius)
 	for enemy_node: Node in get_tree().get_nodes_in_group("enemies"):
 		var enemy: Node2D = enemy_node as Node2D
 		if enemy == null or not is_instance_valid(enemy) or not enemy.has_method("take_damage"):

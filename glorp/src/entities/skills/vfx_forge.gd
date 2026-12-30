@@ -60,9 +60,11 @@ const SHINE: Dictionary = {
 	"shock": [20.0, 1.5, 0.30, 0.70, ["mote", 5, 120.0]],
 	"rocks": [0.0, 0.0, 0.0, 0.0, ["dust", 5, 110.0]],
 	"crater": [24.0, 1.7, 0.50, 0.85, ["ember", 8, 70.0], ["dust", 5, 130.0]],
-	"slash": [20.0, 1.3, 0.16, 0.45], "cut": [40.0, 0.4, 0.14, 0.45, ["spark", 3, 100.0]],
+	"slash": [24.0, 1.4, 0.18, 0.60], "cut": [40.0, 0.4, 0.20, 0.70, ["spark", 3, 100.0]],
 	"cross": [30.0, 1.2, 0.18, 0.55, ["spark", 5, 110.0]], "fan": [30.0, 1.4, 0.14, 0.75, ["spark", 5, 130.0]],
 	"sigil": [24.0, 1.3, 0.40, 0.45], "roar": [20.0, 1.2, 0.35, 0.50, ["dust", 5, 120.0]],
+	"sil": [30.0, 0.6, 0.30, 0.50, ["mote", 3, 40.0]], "plates": [44.0, 0.0, 0.30, 0.45], "drops": [26.0, 0.8, 0.30, 0.40],
+	"reticle": [22.0, 1.1, 0.30, 0.35],
 }
 const UNLIT: Array[String] = ["steel", "smoke", "dust", "rock", "paper"]
 
@@ -165,14 +167,16 @@ func _shine() -> void:
 	var lit: bool = not UNLIT.has(_ramp_id)
 	if kind == "bolt":
 		for i: int in range(mini(points.size(), 7)):
-			LightField.flash(self, points[i], 68.0, Color(glow, 0.85), maxf(0.2, life * 0.7))
 			if i > 0:
+				LightField.flash(self, points[i - 1], 62.0, Color(glow, 0.9), maxf(0.22, life * 0.7), points[i] - points[i - 1])
 				FxParticles.burst("spark", points[i], 4, [Color.WHITE, ramp[2], ramp[1], ramp[0]], 90.0)
 		return
 	if not SHINE.has(kind):
 		return
 	var s: Array = SHINE[kind]
-	if lit and float(s[2]) > 0.0:
+	if lit and kind == "cut": # `to` va en coordenadas del mundo: alumbra todo el tajo
+		LightField.flash(self, global_position, 44.0, Color(glow, float(s[3])), float(s[2]), to - global_position)
+	elif lit and float(s[2]) > 0.0:
 		LightField.flash(self, global_position, float(s[0]) + radius * float(s[1]), Color(glow, float(s[3])), float(s[2]))
 	for i: int in range(4, s.size()):
 		var bits: Array = s[i]

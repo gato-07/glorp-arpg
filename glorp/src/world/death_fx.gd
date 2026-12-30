@@ -176,7 +176,8 @@ func spawn_enemy(enemy_type: String, pos: Vector2, color: Color, push: Vector2, 
 	var body: Ghost = _body(enemy_type, pos + Vector2(0.0, 6.0), color, 0.58 if champion else 0.52)
 	body.push = push * (24.0 if champion else 20.0)
 	body.grow = 1.24 if champion else 1.0
-	_flash(pos, 18.0 if champion else 11.0, 64.0 if champion else 0.0, Color.WHITE if champion else color.lerp(Color.WHITE, 0.6), 0.24 if champion else 0.13)
+	_flash(pos, 18.0 if champion else 11.0, 64.0 if champion else 0.0, Color.WHITE if champion else color.lerp(Color.WHITE, 0.6), 0.24 if champion else 0.13, color)
+	FxParticles.burst("ember", pos + Vector2(0.0, 6.0), 9 if champion else 4, [Color.WHITE, color.lightened(0.4), color, color.darkened(0.4)], 60.0)
 	match enemy_type:
 		"spore_crawler_ember", "coil_drone_ember", "void_acolyte_ember", "coil_drone_ember_chief", "void_acolyte_ember_chief":
 			_ember(pos, push, m, enemy_type.begins_with("coil_drone"))
@@ -285,6 +286,8 @@ func _run_stage(d: Dictionary) -> void:
 	_ring(pos, 76.0, Color.WHITE, 0.40, 4)
 	_ring(pos, 128.0, pal[0], 0.78, 4)
 	_ring(pos, 168.0, pal[1], 1.08, 2)
+	LightField.flash(self, pos, 240.0, pal[0], 1.3) # el último fogonazo llena la sala
+	FxParticles.burst("ember", pos, 26, [Color.WHITE, pal[1], pal[0], pal[3]], 130.0)
 	_emit(Kind.SPARK, pos, 54, [Color.WHITE, pal[0], pal[1]], 130.0, 340.0, 0.35, 0.85, 2, 3, Vector2.ZERO)
 	_emit(Kind.CHUNK, pos, 44, pal, 45.0, 175.0, 1.4, 2.4, 2, 5, Vector2.ZERO)
 	_emit(Kind.GLOB, pos, 26, pal, 35.0, 140.0, 1.0, 1.8, 2, 4, Vector2.ZERO)
@@ -326,6 +329,7 @@ func _void_pop(d: Dictionary) -> void:
 	var m: float = float(d["m"])
 	_ring(pos, 12.0 * m, Color.WHITE, 0.12, 3)
 	_ring(pos, 32.0 * m, Color("#b46bff"), 0.32, 2)
+	LightField.flash(self, pos, 60.0 * m, Color("#b46bff"), 0.30)
 	_emit(Kind.SPARK, pos, int(18 * m), [Color("#e28eff"), Color("#ffffff"), Color("#a566f0")], 90.0, 190.0, 0.25, 0.5, 2, 2, Vector2.ZERO)
 
 
@@ -441,7 +445,8 @@ func _ring(pos: Vector2, radius: float, color: Color, total: float, thick: int) 
 	_rings.append(r)
 
 
-func _flash(pos: Vector2, radius: float, pillar: float, color: Color, total: float) -> void:
+# `glow`: color de la luz, si no es el del destello.
+func _flash(pos: Vector2, radius: float, pillar: float, color: Color, total: float, glow: Color = Color.TRANSPARENT) -> void:
 	if _flashes.size() >= MAX_FLASHES:
 		_flashes.pop_front()
 	var f := Flash.new()
@@ -451,7 +456,7 @@ func _flash(pos: Vector2, radius: float, pillar: float, color: Color, total: flo
 	f.color = color
 	f.total = total
 	_flashes.append(f)
-	LightField.flash(self, pos, 34.0 + radius * 2.4 + pillar * 0.5, color, total * 1.8)
+	LightField.flash(self, pos, 40.0 + radius * 2.8 + pillar * 0.5, glow if glow.a > 0.0 else color, total * 2.2)
 
 
 func _stain(pos: Vector2, color: Color, radius: float, blobs: int) -> void:
@@ -563,6 +568,7 @@ func _step(p: Particle, delta: float) -> void:
 				p.height = 0.0
 				p.climb = absf(p.climb) * 0.45
 				p.vel *= 0.7
+				p.color = p.color.darkened(0.18) # cada bote la enfría
 		Kind.SMOKE, Kind.WISP:
 			p.height += p.climb * delta
 			p.vel *= maxf(0.0, 1.0 - 1.8 * delta)

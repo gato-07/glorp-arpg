@@ -8,7 +8,7 @@ if ($AtOnce -lt 1) { $AtOnce = [Math]::Max(2, [int]([Environment]::ProcessorCoun
 $tmp = Join-Path $env:TEMP ('glorp_tests_{0:x}' -f $proj.GetHashCode())
 $realAppData = $env:APPDATA
 # Estas lanzan otros procesos del juego y miden tiempos de red: van después y de dos en dos.
-$alone = @('net_suite', 'net_boss_suite', 'net_bridge_suite', 'net_trip_suite', 'net_caves_suite', 'net_trade_suite', 'net_trade_guests_suite')
+$alone = @('net_suite', 'net_boss_suite', 'net_bridge_suite', 'net_trip_suite', 'net_caves_suite', 'net_trade_suite', 'net_trade_guests_suite', 'chat_suite', 'breakables_suite')
 $bad = 0
 
 function Start-Suite([string]$n) {

@@ -22,6 +22,7 @@ func _ready() -> void:
 	z_index = 21
 	add_to_group("boss_gears")
 	_tex = PixelArtFactory.get_sprite("proj_gear")
+	LightSources.light_shot(self, "proj_gear", GameEnums.DamageType.PHYSICAL)
 
 
 func setup(origin: Vector2, velocity: Vector2, dmg: float, zone: ZoneData, p_bounces: int = 3) -> void:
@@ -55,6 +56,7 @@ func _physics_process(delta: float) -> void:
 		if hit_y:
 			vel.y = -vel.y
 		_spark = 0.14
+		FxParticles.burst("spark", global_position, 4, FxParticles.HOT, 90.0, vel)
 		SoundManager.play_sfx("boss_gear", 0.12, -13.0)
 		if bounces < 0 or _blocked(global_position):
 			_shatter()

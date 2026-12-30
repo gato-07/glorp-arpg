@@ -44,6 +44,7 @@ func on_block() -> void:
 	_blocks += 1
 	if _blocks <= SHIELD_BLOCKS:
 		GameState.add_shield(GameState.computed_stats.max_hp * shield_ratio)
+	Scenery.area(global_position, radius)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		(enemy.get("status") as StatusEffects).apply_freeze(0.6)
 		strike_direct(enemy, damage, GameEnums.DamageType.WHITE_MAGIC)

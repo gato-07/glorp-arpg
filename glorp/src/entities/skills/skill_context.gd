@@ -50,6 +50,7 @@ func roll_crit() -> bool:
 ## Daña a todos los enemigos del área y devuelve el daño total.
 func hit_area(center: Vector2, radius: float, dmg: float, dmg_type: int, knockback: float = 0.0, can_crit: bool = true) -> float:
 	var total: float = 0.0
+	Scenery.area(center, radius)
 	for enemy: Node2D in enemies_in(player.get_tree(), center, radius):
 		if knockback > 0.0 and enemy.has_method("apply_knockback"):
 			var push: Vector2 = (enemy.global_position - center).normalized()

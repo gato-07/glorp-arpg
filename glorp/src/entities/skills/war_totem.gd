@@ -47,6 +47,7 @@ func _impact(r: float) -> void:
 
 
 func _stomp() -> void:
+	Scenery.area(global_position, radius)
 	for enemy: Node2D in enemies_around(global_position, radius):
 		(enemy.get("status") as StatusEffects).apply_slow(0.30, 1.5)
 		strike(enemy, stomp_damage, GameEnums.DamageType.PHYSICAL)

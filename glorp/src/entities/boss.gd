@@ -108,6 +108,7 @@ func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 1
 	_ensure_nodes()
+	LightField.glow(self, 104.0, _aura_color, Vector2.ZERO, "breath", 0.55)
 	# El mundo lo añade y lo configura justo después: aún no se sabe qué arte dibujar
 	if _is_set_up:
 		_apply_visuals()
@@ -205,6 +206,12 @@ func patterns() -> Array:
 
 func pattern_count() -> int:
 	return patterns().size() if _phase2 else int(_data["phase1"])
+
+
+## Su lumbre: tenue dormido, viva despierto y más con el segundo aspecto. Sube con él cuando salta.
+func light_shape() -> Array:
+	var power: float = 0.45 if not _activated else (1.35 if _second_look else 1.0)
+	return [Vector2(0.0, -14.0 - _height), Vector2.ZERO, power, aura_now()]
 
 
 func aura_now() -> Color:

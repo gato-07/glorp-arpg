@@ -11,6 +11,11 @@ const MAX_SOURCES: int = 16
 const STEP: float = 1.0 / 30.0
 const SCAN_EVERY: float = 0.25
 const GRAVITY: float = 300.0
+## Con tantas vivas se ahorran las de puro adorno (estela y roce de proyectil).
+const BUSY: int = 130
+const MAX_PUFFS: int = 4
+## Brasas que hacen falta para que la luz de un puñado llegue a su tope.
+const PUFF_FULL: float = 9.0
 
 const HOT: Array = [Color("#fff3b8"), Color("#ffc850"), Color("#ff8a30"), Color("#d8481c"), Color("#6e2418")]
 const SMOKE: Array = [Color("#4a4450"), Color("#5c5664"), Color("#6c6674")]
@@ -61,9 +66,24 @@ class Bit:
 	var alpha: float = 1.0
 	var phase: float = 0.0
 	var ambient: bool = false
+	## Puñado al que pertenece, si alumbra.
+	var puff: Puff = null
 
 
-enum { DOT, STREAK, PUFF, GLINT, ARC, MOTH, SHARD }
+## Brasas o chispas de un mismo golpe: dan UNA luz, en medio de las que quedan vivas.
+class Puff:
+	extends RefCounted
+
+	var at: Vector2 = Vector2.ZERO
+	var color: Color = Color.WHITE
+	var radius: float = 30.0
+	var power: float = 0.0
+	var sum: Vector2 = Vector2.ZERO
+	var spread: float = 0.0
+	var heat: float = 0.0
+
+
+enum { DOT, STREAK, PUFF, GLINT, ARC, MOTH, SHARD, CLOUD }
 
 static var _live: FxParticles = null
 
@@ -75,6 +95,7 @@ var _seen: Array[LightSources.Source] = []
 var _scan: float = 0.0
 var _clock: float = 0.0
 var _dim: float = 1.0
+var _puffs: Array[Puff] = []
 
 
 func _init() -> void:
@@ -100,12 +121,22 @@ func build(sources: Array[LightSources.Source], dark: bool) -> void:
 
 func clear() -> void:
 	_bits.clear()
+	_puffs.clear()
 	_ambient = 0
 	queue_redraw()
 
 
 func alive() -> int:
 	return _bits.size()
+
+
+static func crowded() -> bool:
+	return is_instance_valid(_live) and _live._bits.size() > BUSY
+
+
+## Puñados encendidos, para que LightField los alumbre.
+static func embers() -> Array[Puff]:
+	return _live._puffs if is_instance_valid(_live) else ([] as Array[Puff])
 
 
 # --- Golpes y habilidades -----------------------------------------------------------------
@@ -118,6 +149,7 @@ static func burst(what: String, at: Vector2, count: int, colors: Array, force: f
 		return
 	# Con mucho en pantalla se suelta menos, en vez de cortar de golpe
 	var room: float = clampf(2.0 - 2.0 * float(_live._bits.size()) / float(MAX_ALIVE), 0.0, 1.0)
+	var puff: Puff = _live._puff_for(at, colors) if count >= 3 and (what == "spark" or what == "ember") else null
 	for i: int in range(int(ceilf(float(count) * room))):
 		var b: Bit = _live._add()
 		if b == null:
@@ -126,6 +158,7 @@ static func burst(what: String, at: Vector2, count: int, colors: Array, force: f
 		b.at = at
 		b.vel = Vector2(cos(ang), sin(ang) * 0.66) * force * randf_range(0.35, 1.15)
 		b.colors = colors
+		b.puff = puff
 		match what:
 			"spark":
 				b.shape = STREAK
@@ -144,12 +177,22 @@ static func burst(what: String, at: Vector2, count: int, colors: Array, force: f
 				b.life = randf_range(0.6, 1.5)
 				b.size = 2.0 if randf() < 0.2 else 1.0
 			"dust":
-				b.shape = PUFF
-				b.climb = randf_range(3.0, 12.0)
-				b.drag = 4.5
-				b.life = randf_range(0.35, 0.8)
-				b.size = randf_range(2.0, 4.0)
-				b.alpha = 0.42
+				if i % 3 == 2: # entre el polvo saltan piedrecitas
+					b.shape = SHARD
+					b.climb = randf_range(35.0, 85.0)
+					b.height = 1.0
+					b.pull = GRAVITY
+					b.bounce = 0.4
+					b.drag = 0.6
+					b.life = randf_range(0.45, 0.8)
+				else:
+					b.shape = CLOUD
+					b.vel *= 1.25
+					b.climb = randf_range(2.0, 9.0)
+					b.drag = 5.0
+					b.life = randf_range(0.45, 0.95)
+					b.size = randf_range(2.0, 4.0)
+					b.alpha = 0.40 * _live._dim
 			"smoke":
 				b.shape = PUFF
 				b.vel *= 0.35
@@ -158,7 +201,7 @@ static func burst(what: String, at: Vector2, count: int, colors: Array, force: f
 				b.sway = 7.0
 				b.life = randf_range(0.6, 1.3)
 				b.size = randf_range(2.0, 5.0)
-				b.alpha = 0.34
+				b.alpha = 0.34 * lerpf(1.0, _live._dim, 0.7)
 			"shard":
 				b.shape = SHARD
 				b.climb = randf_range(40.0, 120.0)
@@ -193,10 +236,54 @@ func _add(ambient: bool = false) -> Bit:
 	b.alpha = 1.0
 	b.phase = randf() * TAU
 	b.ambient = ambient
+	b.puff = null
 	if ambient:
 		_ambient += 1
 	_bits.append(b)
 	return b
+
+
+# Un golpe junto a otro recién dado aviva su luz en vez de abrir una nueva.
+func _puff_for(at: Vector2, colors: Array) -> Puff:
+	for p: Puff in _puffs:
+		if p.at.distance_squared_to(at) < 1600.0:
+			return p
+	if _puffs.size() >= MAX_PUFFS:
+		return null
+	var p := Puff.new()
+	p.at = at
+	var mid: Color = colors[mini(colors.size() - 1, colors.size() / 2)] as Color
+	p.color = mid.lightened(0.15)
+	_puffs.append(p)
+	return p
+
+
+# Los proyectiles de fuego sueltan pavesas y los eléctricos, chispas, por el camino.
+func _shed(dt: float) -> void:
+	for s: Array in LightField.shedding():
+		if randf() > 4.0 * dt or _bits.size() > BUSY:
+			continue
+		var b: Bit = _add()
+		if b == null:
+			return
+		var tone: Color = s[2]
+		b.at = (s[0] as Vector2) + Vector2(randf_range(-3.0, 3.0), 7.0 + randf_range(-3.0, 3.0))
+		b.height = 7.0
+		b.colors = [tone.lightened(0.6), tone.lightened(0.2), tone, tone.darkened(0.5)]
+		b.vel = Vector2(randf_range(-12.0, 12.0), randf_range(-6.0, 6.0))
+		if s[1] == "blaze":
+			b.climb = randf_range(4.0, 20.0)
+			b.pull = -8.0
+			b.sway = 12.0
+			b.life = randf_range(0.35, 0.8)
+		else:
+			b.shape = STREAK
+			b.vel *= 3.0
+			b.climb = randf_range(5.0, 40.0)
+			b.pull = GRAVITY
+			b.bounce = 0.4
+			b.life = randf_range(0.2, 0.4)
+		b.total = b.life
 
 
 # --- Fuentes de luz -----------------------------------------------------------------------
@@ -326,20 +413,39 @@ func _process(delta: float) -> void:
 		for e: Array in EMITS[s.style]:
 			if randf() < float(e[1]) * dt:
 				_emit(e[0], s)
+	_shed(dt)
 	if _bits.is_empty():
+		_puffs.clear()
 		return
+	for p: Puff in _puffs:
+		p.sum = Vector2.ZERO
+		p.heat = 0.0
 	var keep: int = 0
 	for b: Bit in _bits:
 		b.life -= dt
 		if b.life <= 0.0:
 			if b.ambient:
 				_ambient -= 1
+			b.puff = null
 			_spare.append(b)
 			continue
 		_step(b, dt)
+		if b.puff != null:
+			var left: float = b.life / b.total
+			b.puff.heat += left
+			b.puff.sum += Vector2(b.at.x, b.at.y - b.height * 0.5) * left
 		_bits[keep] = b
 		keep += 1
 	_bits.resize(keep)
+	for i: int in range(_puffs.size() - 1, -1, -1):
+		var p: Puff = _puffs[i]
+		if p.heat < 0.15:
+			_puffs.remove_at(i)
+			continue
+		var full: float = minf(1.0, p.heat / PUFF_FULL)
+		p.at = p.at.lerp(p.sum / p.heat, 0.5)
+		p.radius = 34.0 + 34.0 * full
+		p.power = lerpf(p.power, 0.62 * sqrt(full), 0.6) # sin saltos al sumarse otro golpe
 	queue_redraw()
 
 
@@ -356,10 +462,14 @@ func _step(b: Bit, dt: float) -> void:
 		if b.bounce > 0.0 and b.climb < -22.0:
 			b.climb *= -b.bounce
 			b.vel *= 0.6
+			if b.shape == STREAK: # cada bote la enfría y la desvía un poco
+				b.life = maxf(b.life - b.total * 0.10, 0.01)
+				b.vel = b.vel.rotated(randf_range(-0.5, 0.5))
 		else:
 			b.climb = 0.0
 			b.pull = 0.0
 			b.vel *= 0.3
+			b.sway *= 0.2 # posada en el suelo ya no se mece
 
 
 func _draw() -> void:
@@ -370,6 +480,9 @@ func _draw() -> void:
 		var a: float = b.alpha * minf(1.0, (1.0 - q) * 3.0)
 		match b.shape:
 			DOT:
+				# La pavesa late: se aviva y se apaga mientras sube
+				if b.sway > 0.0 and b.life < b.total * 0.7 and sin(b.phase + b.life * 19.0) < -0.35:
+					a *= 0.45
 				draw_rect(Rect2(p, Vector2(b.size, b.size)), Color(col, a))
 			STREAK:
 				var tail := Vector2(b.vel.x, b.vel.y - b.climb) * 0.028
@@ -385,6 +498,13 @@ func _draw() -> void:
 				draw_rect(Rect2(p.x - r, p.y - half, r * 2.0, maxf(1.0, half * 2.0)), c)
 				draw_rect(Rect2(p.x - half, p.y - r, maxf(1.0, half * 2.0), r - half), c)
 				draw_rect(Rect2(p.x - half, p.y + half, maxf(1.0, half * 2.0), r - half), c)
+			CLOUD:
+				# Polvo a ras de suelo: se abre a lo ancho, plano por abajo, y se deshace por los lados
+				var w: float = roundf(b.size * (1.0 + q * 1.6))
+				var h: float = maxf(1.0, roundf(b.size * (0.8 + q * 0.3)))
+				var dust := Color(col, b.alpha * minf(1.0, q * 8.0) * (1.0 - q))
+				draw_rect(Rect2(p.x - w, p.y - h, w * 2.0, h), dust)
+				draw_rect(Rect2(p.x - roundf(w * 0.55), p.y - h * 2.0, roundf(w * 1.1), h), dust)
 			GLINT:
 				var arm: float = roundf(sin(q * PI) * 3.0)
 				draw_rect(Rect2(p.x - arm, p.y, arm * 2.0 + 1.0, 1.0), Color(col, 0.8))
