@@ -137,10 +137,12 @@ func _rarities() -> void:
 			if not ItemDatabase.unique_template_for(d.id).is_empty():
 				unique += _value(LootGenerator.create_instance(d.id, UNIQUE, l)) / _value(LootGenerator.create_instance(d.id, 0, l + 5))
 				uniques += 1
-		_ok(rare <= plus[3] * 1.03 and rare >= plus[2] * 0.97, "nivel %d: un raro (%.1f) vale como un común de +3 (%.1f)" % [l, rare, plus[3]])
+		_ok(rare <= plus[2] * 1.06 and rare >= plus[1] * 1.03, "nivel %d: un raro (%.1f) vale como un común de +2 (%.1f)" % [l, rare, plus[2]])
+		_ok(rare > magic * 1.04 and unique / uniques * plus[5] > rare * 1.2, "nivel %d: común < mágico < raro < único (%.1f, %.1f, %.1f, x%.2f)" % [l, plus[0], magic, rare, unique / uniques])
+		_ok(plus[2] + magic - plus[0] > rare, "nivel %d: un mágico de dos niveles más supera a un raro" % l)
 		_ok(magic > plus[0] * 1.05 and magic < rare, "nivel %d: el mágico queda en medio" % l)
 		_ok(unique / uniques >= 0.93 and unique / uniques <= 1.05, "nivel %d: un único vale como un común de +5 (x%.2f)" % [l, unique / uniques])
-		_ok(worst < 1.03, "nivel %d: un raro queda superado en cinco niveles (x%.2f)" % [l, worst])
+		_ok(worst < 1.03, "nivel %d: un raro queda superado por un común en cinco niveles (x%.2f)" % [l, worst])
 
 
 func _bands() -> void:
@@ -238,7 +240,7 @@ func _market() -> void:
 	for i: int in range(20):
 		_gs.set("shards", 100)
 		_gs.get("inventory").set_item(39, null)
-		got[(_gs.call("gamble_bizarre_item", 20)["item"] as ItemInstance).item_level] = true
+		got[(_gs.call("gamble_bizarre_item")["item"] as ItemInstance).item_level] = true
 		_gs.get("inventory").set_item(39, null)
 	_ok(got.keys() == [5], "el dispensador da piezas de ese nivel (%s)" % [got.keys()])
 	_gs.call("start_new_run", 4242)
@@ -275,6 +277,8 @@ func _old_saves() -> void:
 				bad.append("%s/%d cambia al volver a cargar" % [d.id, rarity])
 	_ok(bad.is_empty(), "las piezas viejas se reescalan enteras y una sola vez (%s)" % [bad.slice(0, 5)])
 
+	_from_v2()
+
 	_gs.call("start_new_run", 55)
 	_gs.set("level", 9)
 	var eq: Equipment = _gs.get("equipment")
@@ -291,6 +295,74 @@ func _old_saves() -> void:
 	for junk: Variant in [{"id": "horned_helm", "level": -5, "affixes": []}, {"id": "horned_helm", "rarity": 2, "affixes": [{"id": "inventado", "bonuses": {"strength": 900}}]}]:
 		var it: ItemInstance = ItemInstance.from_dict(junk)
 		_ok(it != null and it.item_level >= 1 and it.get_total_bonuses().strength < 20, "una pieza vieja rota no trae cifras infladas")
+
+
+## La misma pieza como la guardaba la versión 2: mismos afijos y tirada, con lo que valían entonces.
+func _v2_piece(it: ItemInstance, roll: float) -> Dictionary:
+	var d: Dictionary = it.to_dict()
+	d["v"] = 2
+	var count: int = 0
+	for a: Dictionary in d["affixes"]:
+		count += int(a["id"] != ItemScaling.DRAWBACK_ID)
+	for a: Dictionary in d["affixes"]:
+		var known: AffixData = AffixDatabase.by_id(a["id"])
+		if known != null and it.rarity != UNIQUE:
+			a["bonuses"] = ItemScaling._affix_block(known.bonuses, it.base_data, it.item_level, count, roll, ItemScaling._levels_of(it.rarity, count, ItemScaling.V2_MAGIC, ItemScaling.V2_RARE)).to_dict()
+	return JSON.parse_string(JSON.stringify(d))
+
+
+func _from_v2() -> void:
+	var bad: Array[String] = []
+	var worse: Array[int] = [0, 0]
+	for d: ItemData in ItemDatabase.get_equippable_pool():
+		for rarity: int in [MAGIC, RARE, UNIQUE]:
+			for l: int in [3, 9, 15]:
+				var now: ItemInstance = LootGenerator.create_instance(d.id, rarity, l)
+				var raw: Dictionary = _v2_piece(now, 1.0)
+				var it: ItemInstance = ItemInstance.from_dict(raw)
+				var before: float = 0.0
+				for a: Dictionary in raw["affixes"]:
+					before += ItemScaling.worth_at(StatBlock.from_dict(a["bonuses"]), l)
+				var after: float = _value(it) - _value(LootGenerator.create_instance(d.id, 0, l))
+				var own: bool = rarity == UNIQUE and it.affixes[0].id == "unique_affix"
+				if it.affixes.size() != now.affixes.size() or it.display_name != now.display_name or it.rarity != rarity or it.item_level != l:
+					bad.append("%s/%d/%d cambia" % [d.id, rarity, l])
+				if own and absf(after - before) > 0.02:
+					bad.append("%s: el único se toca" % d.id)
+				if rarity != UNIQUE:
+					worse[int(after < before - 0.01)] += 1
+					if after > before * 1.01 + 0.01:
+						bad.append("%s/%d/%d sube" % [d.id, rarity, l])
+				if absf(_value(ItemInstance.from_dict(JSON.parse_string(JSON.stringify(it.to_dict())))) - _value(it)) > 0.01:
+					bad.append("%s/%d/%d cambia al volver a cargar" % [d.id, rarity, l])
+				if TradeItem.of(it, 1).is_empty() or TradeItem.clean(raw).is_empty():
+					bad.append("%s/%d/%d no se comercia" % [d.id, rarity, l])
+				if rarity != UNIQUE:
+					for key: String in raw["affixes"][0]["bonuses"]:
+						raw["affixes"][0]["bonuses"][key] = float(raw["affixes"][0]["bonuses"][key]) * 3.0 + 5.0
+					if not TradeItem.clean(raw).is_empty():
+						bad.append("%s/%d/%d hinchada pasa" % [d.id, rarity, l])
+	_ok(bad.is_empty(), "las piezas de la versión 2 pasan a la 3 una sola vez (%s)" % [bad.slice(0, 6)])
+	_ok(worse[1] > worse[0] * 3, "y mágicos y raros bajan a lo que valen ahora (%d de %d)" % [worse[1], worse[0] + worse[1]])
+
+	# Con pega y exclusivas: la pega y el bloque propio no se mueven.
+	var cursed: ItemInstance = LootGenerator.create_instance("horned_helm", RARE, 9)
+	var flaw := AffixData.new()
+	flaw.id = ItemScaling.DRAWBACK_ID
+	flaw.display_name = str(BizarreMarket.CURSED_DRAWBACKS[0]["name"])
+	flaw.bonuses = StatBlock.from_dict(BizarreMarket.CURSED_DRAWBACKS[0]["bonuses"] as Dictionary)
+	cursed.affixes.append(flaw)
+	var back: ItemInstance = ItemInstance.from_dict(_v2_piece(cursed, 1.0))
+	_ok(back.affixes.size() == cursed.affixes.size() and back.affixes[-1].bonuses.to_dict() == flaw.bonuses.to_dict() and not TradeItem.of(back, 1).is_empty(), "una pieza de saldo de la versión 2 conserva su pega entera")
+	for id: String in BizarreMarket.EXCLUSIVE_SPECS:
+		var own: ItemInstance = BizarreMarket.create_exclusive_item(id, 9)
+		var raw: Dictionary = own.to_dict()
+		raw["v"] = 2
+		var same: ItemInstance = ItemInstance.from_dict(JSON.parse_string(JSON.stringify(raw)))
+		_ok(absf(_value(same) - _value(own)) < 0.02 and same.affixes.size() == own.affixes.size(), "%s: la exclusiva no cambia" % id)
+	for mark: Variant in ["x", -1, 99, null, INF]:
+		var junk: Dictionary = {"id": "horned_helm", "rarity": RARE, "level": 5, "v": mark, "affixes": [{"id": cursed.affixes[0].id, "bonuses": {"strength": 900, "flat_hp": 9000}}]}
+		_ok(ItemInstance.from_dict(junk).get_total_bonuses().strength < 60 and TradeItem.clean(junk).is_empty(), "marca de versión %s: ni infla ni se comercia" % str(mark))
 
 
 func _trade() -> void:

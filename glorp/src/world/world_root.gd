@@ -731,6 +731,9 @@ func _spawn_interactables(zone: ZoneData) -> void:
 	if zone.juan_tile.x >= 0:
 		_add_interactable(WorldInteractable.Kind.JUAN, "Encargos", "npc_juan", zone.tile_to_world(zone.juan_tile))
 
+	if zone.slot_tile.x >= 0:
+		_add_interactable(WorldInteractable.Kind.SLOT, "Tragaperras de Bibb", "slot_machine", zone.tile_to_world(zone.slot_tile))
+
 	for t: Vector2i in zone.dummy_tiles:
 		var dummy := TrainingDummy.new()
 		dummy.position = zone.tile_to_world(t)
@@ -755,7 +758,7 @@ func _spawn_interactables(zone: ZoneData) -> void:
 	if zone.dispenser_tile.x >= 0 and zone.dispenser_tile.y >= 0:
 		_add_interactable(
 			WorldInteractable.Kind.DISPENSER,
-			"Dispensador Bizarro (20 Esq.)",
+			MerchantStock.dispenser_label(),
 			"dispenser",
 			zone.tile_to_world(zone.dispenser_tile)
 		)
@@ -888,7 +891,7 @@ func spawn_enemy(
 	enemy.setup(enemy_type, level, is_champion)
 	if poi == GUARDIAN:
 		enemy.make_guardian(ZoneRegistry.guardian_of(current_zone.id))
-	ZoneDifficulty.apply(enemy, _zone_tier())
+	ZoneDifficulty.apply(enemy, ZoneRegistry.step_of(current_zone.id))
 	Net.world.scale_foe(enemy, false)
 	enemy.died.connect(_on_enemy_died)
 	_dynamic_entities.append(enemy)
@@ -989,7 +992,7 @@ func _spawn_boss_if_needed(zone: ZoneData, zone_level: int) -> void:
 	boss.global_position = b_pos
 	_y_sort_world.add_child(boss)
 	boss.setup(maxi(2, zone_level), b_type)
-	ZoneDifficulty.apply(boss, _zone_tier(), true)
+	ZoneDifficulty.apply(boss, ZoneRegistry.step_of(zone.id), true)
 	Net.world.scale_foe(boss, true)
 	# Diferido, igual que el botín de los enemigos: suele morir dentro de una señal de física
 	boss.boss_killed.connect(_on_boss_killed, CONNECT_DEFERRED)

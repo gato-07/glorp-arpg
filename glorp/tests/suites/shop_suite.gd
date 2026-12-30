@@ -1,6 +1,6 @@
 extends RefCounted
 ## Pruebas del mercader: venta, venta múltiple, recompra, variedad en 200 semillas,
-## Mercado bizarro (5 ofertas, exclusivos fuera de 5000 tiradas), anti-ganancia infinita,
+## Mercado bizarro (3 ofertas, exclusivos fuera de 5000 tiradas), anti-ganancia infinita,
 ## guardado tolerante e interfaz de tres pestañas dentro del marco.
 
 
@@ -284,7 +284,7 @@ func _test_bizarre_market_offers(gs: Node, check: Callable) -> void:
 	var tested_reforge: bool = false
 	var tested_cursed: bool = false
 
-	for exp_i: int in range(12):
+	for exp_i: int in range(60):
 		gs.call("begin_expedition")
 		gs.set("shards", 5000)
 		var inv: Inventory = gs.get("inventory")
@@ -292,7 +292,7 @@ func _test_bizarre_market_offers(gs: Node, check: Callable) -> void:
 			inv.set_item(k, null)
 		var offers: Array[BizarreMarket.Offer] = bm.get_offers()
 		if exp_i == 0:
-			check.call(offers.size() >= 4 and offers.size() <= 5, "Mercado bizarro tiene 4-5 ofertas (%d)" % offers.size())
+			check.call(offers.size() == 3, "Mercado bizarro tiene 3 ofertas (%d)" % offers.size())
 			check.call(not bm.refresh_if_needed(), "Mercado bizarro no renueva sin cambiar expedición")
 		for idx: int in range(offers.size()):
 			var o: BizarreMarket.Offer = offers[idx]
@@ -303,7 +303,7 @@ func _test_bizarre_market_offers(gs: Node, check: Callable) -> void:
 						var r: Dictionary = bm.buy(idx)
 						check.call(bool(r["ok"]) and int(gs.get("shards")) == prev_sh - o.price and o.sold, "Exclusivo se compra y cobra exacto")
 						check.call(ItemCatalogExtra.BIZARRE_EXCLUSIVES.has((r["item"] as ItemInstance).base_data.id), "Exclusivo entrega un objeto exclusivo real")
-						check.call(o.price >= 140 and o.price <= 300, "Precio del exclusivo exige ahorrar 1-3 zonas (%d)" % o.price)
+						check.call(o.price == 700, "El exclusivo cuesta 700 a nivel 1 (%d)" % o.price)
 						tested_excl = true
 				BizarreMarket.Kind.MYSTERY_BOX:
 					if not tested_box:
@@ -327,7 +327,7 @@ func _test_bizarre_market_offers(gs: Node, check: Callable) -> void:
 						inv.set_item(25, sac)
 						var prev_sh: int = int(gs.get("shards"))
 						var r: Dictionary = bm.buy(idx, 25)
-						check.call(bool(r["ok"]) and int(gs.get("shards")) == prev_sh and inv.get_item(25) != sac and inv.get_item(25) == r["item"], "Pacto de trueque sustituye el Raro por el exclusivo sin Esquirlas")
+						check.call(bool(r["ok"]) and int(gs.get("shards")) == prev_sh - o.price and o.price == 315 and inv.get_item(25) != sac and inv.get_item(25) == r["item"], "Pacto de trueque cobra y sustituye el Raro por el exclusivo")
 						tested_item_pact = true
 				BizarreMarket.Kind.REFORGE:
 					if not tested_reforge:
@@ -345,10 +345,10 @@ func _test_bizarre_market_offers(gs: Node, check: Callable) -> void:
 						for l: String in o.item.get_total_bonuses().get_summary_lines():
 							if l.begins_with("-"):
 								has_neg = true
-						check.call(has_neg and o.warning_text != "", "Oferta casi gratis tiene pega real y advertencia visible")
-						check.call(o.price > MerchantStock.sell_price(o.item), "Oferta casi gratis cuesta más que su precio de venta")
+						check.call(has_neg and o.warning_text != "", "El saldo tiene pega real y advertencia visible")
+						check.call(o.price > MerchantStock.sell_price(o.item), "El saldo cuesta más que su precio de venta")
 						var r: Dictionary = bm.buy(idx)
-						check.call(bool(r["ok"]) and o.sold, "Oferta casi gratis se compra correctamente")
+						check.call(bool(r["ok"]) and o.sold, "El saldo se compra correctamente")
 						tested_cursed = true
 		if tested_excl and tested_box and tested_hp_pact and tested_item_pact and tested_reforge and tested_cursed:
 			break
@@ -394,7 +394,7 @@ func _test_no_infinite_profit(gs: Node, check: Callable) -> void:
 				var sp: int = MerchantStock.sell_price(bo.item)
 				check.call(sp < bo.price, "Bizarro N%d %s: vender (%d) < comprar (%d)" % [lvl, bo.title, sp, bo.price])
 
-	# 2) Dispensador (20 Esquirlas): 1000 tiradas a niveles 1, 15 y 40 siempre pierden Esquirlas
+	# 2) Dispensador: 600 tiradas a niveles 1, 15 y 40 siempre pierden Esquirlas
 	for lvl: int in [1, 15, 40]:
 		gs.call("start_new_run", 600 + lvl)
 		gs.set("level", lvl)
@@ -402,11 +402,12 @@ func _test_no_infinite_profit(gs: Node, check: Callable) -> void:
 		var spent: int = 0
 		var returned: int = 0
 		for _i: int in range(600):
-			gs.set("shards", 100)
+			var cost: int = MerchantStock.dispenser_price(lvl)
+			gs.set("shards", cost)
 			gs.get("inventory").set_item(39, null)
-			var r: Dictionary = gs.call("gamble_bizarre_item", 20)
+			var r: Dictionary = gs.call("gamble_bizarre_item")
 			if bool(r["ok"]):
-				spent += 20
+				spent += cost
 				returned += MerchantStock.sell_price(r["item"] as ItemInstance)
 				gs.get("inventory").set_item(39, null)
 		check.call(spent > 0 and returned < spent, "Dispensador N%d nunca da ganancia (%d recuperadas de %d gastadas)" % [lvl, returned, spent])
@@ -444,14 +445,15 @@ func _test_save_reload_and_legacy(gs: Node, check: Callable) -> void:
 	old_m.erase("buyback")
 	old_m.erase("stock_expedition")
 	old_m.erase("buyback_expedition")
+	old_m.erase("v")
 	gs.call("load_dict", legacy)
-	check.call(gs.get("merchant").get_buyback().is_empty() and not gs.get("merchant").refresh_if_needed(), "Partida antigua carga sin renovar ofertas guardadas")
-	check.call(gs.get("bizarre_market").get_offers().size() >= 4, "Partida antigua inicializa Mercado bizarro limpio")
+	check.call(gs.get("merchant").get_buyback().is_empty() and gs.get("merchant").refresh_if_needed(), "Partida de precios viejos: las ofertas de Bibb se renuevan")
+	check.call(gs.get("bizarre_market").get_offers().size() == 3, "Partida antigua inicializa Mercado bizarro limpio")
 
 	# Datos corruptos tolerados sin fallar
 	var corrupt: Dictionary = {"run_seed": 12, "merchant": {"offers": ["roto", {}], "buyback": "mal"}, "bizarre_market": {"offers": [42, {"kind": 99}]}}
 	gs.call("load_dict", corrupt)
-	check.call(gs.get("merchant").get_offers().size() >= 16 and gs.get("bizarre_market").get_offers().size() >= 4, "Guardado corrupto se recupera sin errores")
+	check.call(gs.get("merchant").get_offers().size() >= 16 and gs.get("bizarre_market").get_offers().size() == 3, "Guardado corrupto se recupera sin errores")
 
 
 func _test_ui_three_tabs(tree: SceneTree, gs: Node, check: Callable) -> void:

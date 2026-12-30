@@ -65,11 +65,15 @@ static func clean(raw: Variant) -> Dictionary:
 	if rarity < 0 or level < 0 or qty < 0 or not d.get("affixes") is Array:
 		return {}
 	# Pieza de la escala anterior (un trato pendiente de otra versión): se rehace antes de medirla.
-	if not d.has("v"):
-		if (d["affixes"] as Array).size() > MAX_AFFIXES + 1 or not (d["affixes"] as Array).all(_is_affix.bind(base, level)):
+	var version: int = ItemScaling.version_of(d)
+	if version == 0:
+		return {}
+	if version != ItemScaling.VERSION:
+		var old: Array = d["affixes"]
+		if old.size() > MAX_AFFIXES + 1 or not old.all(_is_affix.bind(base, level, rarity, version, old)):
 			return {}
 		d = ItemInstance.from_dict({"id": base.id, "name": Net.clean_text(d.get("name"), NAME_MAX), "rarity": rarity, "level": level, "qty": qty,
-			"unique": Net.clean_text(d.get("unique"), EFFECT_MAX), "look": maxi(0, _whole(d.get("look"), 0, 0x7FFFFFFF)), "affixes": d["affixes"]}).to_dict()
+			"unique": Net.clean_text(d.get("unique"), EFFECT_MAX), "look": maxi(0, _whole(d.get("look"), 0, 0x7FFFFFFF)), "affixes": d["affixes"]}.merged({"v": version} if version > 1 else {})).to_dict()
 	var raw_affixes: Array = d["affixes"]
 	var gear: bool = base.category in [GameEnums.ItemCategory.WEAPON, GameEnums.ItemCategory.ARMOR, GameEnums.ItemCategory.ACCESSORY]
 	# La pega de una pieza de saldo va aparte: no ocupa sitio de bono.
@@ -98,11 +102,15 @@ static func clean(raw: Variant) -> Dictionary:
 
 
 # Bono de la escala anterior: números finitos y dentro de lo que daba el juego entonces.
-static func _is_affix(raw: Variant, base: ItemData, level: int) -> bool:
+static func _is_affix(raw: Variant, base: ItemData, level: int, rarity: int, version: int, all: Array) -> bool:
 	if not raw is Dictionary or not (raw as Dictionary).get("id") is String or not (raw as Dictionary).get("bonuses") is Dictionary:
 		return false
-	return (raw["bonuses"] as Dictionary).values().all(func(v: Variant) -> bool: return (v is int or v is float) and is_finite(float(v))) \
-		and ItemScaling.old_fits(raw["bonuses"], raw["id"], base, level)
+	if not (raw["bonuses"] as Dictionary).values().all(func(v: Variant) -> bool: return (v is int or v is float) and is_finite(float(v))):
+		return false
+	if version == 1:
+		return ItemScaling.old_fits(raw["bonuses"], raw["id"], base, level)
+	var count: int = all.filter(func(r: Variant) -> bool: return not (r is Dictionary and (r as Dictionary).get("id") is String and r["id"] == DRAWBACK_ID)).size()
+	return ItemScaling.v2_fits(raw["bonuses"], raw["id"], base, rarity, level, count)
 
 
 static func _affix_limit(rarity: int) -> int:

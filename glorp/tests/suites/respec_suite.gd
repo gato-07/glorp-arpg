@@ -57,6 +57,7 @@ func _test_pricing_and_free_tier() -> void:
 	GameState.spend_attribute_point("dexterity")
 	var exp_sk6: int = GameState.RESPEC_BASE_COST + GameState.RESPEC_PER_POINT_COST * 1
 	var exp_at6: int = GameState.RESPEC_BASE_COST + GameState.RESPEC_PER_POINT_COST * 3
+	_check.call(exp_sk6 == 52 and exp_at6 == 76, "Reinicios: 40 Esquirlas y 12 por punto")
 	_check.call(GameState.respec_cost_skills() == exp_sk6, "A nivel 6 reiniciar habilidades cuesta %d" % exp_sk6)
 	_check.call(GameState.respec_cost_attributes() == exp_at6, "A nivel 6 reiniciar atributos cuesta %d" % exp_at6)
 
@@ -376,10 +377,10 @@ func _test_ui_panels() -> void:
 	var sk_yes: Button = stp.get("_confirm_yes_btn") as Button
 	var sk_no: Button = stp.get("_confirm_no_btn") as Button
 	_check.call(screen.encloses(Rect2(stp.position, stp.size)) and stp.position.y + stp.size.y <= HUD.PANEL_BOTTOM + 1.0, "SkillTreePanel cabe en 640×360 sin tapar la consola")
-	_check.call(not sk_btn.disabled and sk_btn.text.contains("32 Esq."), "Botón de habilidades muestra el precio (%s)" % sk_btn.text)
+	_check.call(not sk_btn.disabled and sk_btn.text.contains("64 Esq."), "Botón de habilidades muestra el precio (%s)" % sk_btn.text)
 	sk_btn.pressed.emit()
 	await _tree.process_frame
-	_check.call(sk_scrim.visible and (stp.get("_confirm_body") as Label).text.contains("2 puntos") and (stp.get("_confirm_cost") as Label).text.contains("32 Esquirlas"), "Confirmación de habilidades muestra puntos y coste")
+	_check.call(sk_scrim.visible and (stp.get("_confirm_body") as Label).text.contains("2 puntos") and (stp.get("_confirm_cost") as Label).text.contains("64 Esquirlas"), "Confirmación de habilidades muestra puntos y coste")
 	sk_no.pressed.emit()
 	await _tree.process_frame
 	_check.call(not sk_scrim.visible and GameState.respec_skills_spent() == 2, "Cancelar confirmación de habilidades no toca nada")
@@ -387,7 +388,7 @@ func _test_ui_panels() -> void:
 	sk_yes.pressed.emit()
 	sk_yes.pressed.emit() # doble clic
 	await _tree.process_frame
-	_check.call(not sk_scrim.visible and GameState.respec_skills_spent() == 0 and GameState.shards == 168 and sk_btn.disabled, "Confirmar (incluso con doble clic) cobra una vez y desactiva el botón")
+	_check.call(not sk_scrim.visible and GameState.respec_skills_spent() == 0 and GameState.shards == 136 and sk_btn.disabled, "Confirmar (incluso con doble clic) cobra una vez y desactiva el botón")
 
 	# TrainerPanel (Orvelia)
 	hud.call("_open_panel", hud.trainer_panel)
@@ -397,14 +398,14 @@ func _test_ui_panels() -> void:
 	var at_scrim: ColorRect = tp.get("_confirm_scrim") as ColorRect
 	var at_yes: Button = tp.get("_confirm_yes_btn") as Button
 	_check.call(screen.encloses(Rect2(tp.position, tp.size)) and tp.size.y <= 273.0 and tp.position.y + tp.size.y <= HUD.PANEL_BOTTOM + 1.0, "TrainerPanel cabe en 640×360 (%s)" % str(tp.size))
-	_check.call(not at_btn.disabled and at_btn.text.contains("32 Esq."), "Botón de Orvelia muestra el precio (%s)" % at_btn.text)
+	_check.call(not at_btn.disabled and at_btn.text.contains("64 Esq."), "Botón de Orvelia muestra el precio (%s)" % at_btn.text)
 	at_btn.pressed.emit()
 	await _tree.process_frame
 	_check.call(at_scrim.visible and (tp.get("_confirm_body") as Label).text.contains("2 puntos"), "Confirmación de Orvelia muestra puntos devueltos")
 	at_yes.pressed.emit()
 	at_yes.pressed.emit() # doble clic
 	await _tree.process_frame
-	_check.call(not at_scrim.visible and GameState.respec_attributes_spent() == 0 and GameState.shards == 136 and at_btn.disabled, "Confirmar en Orvelia cobra una vez y devuelve todo")
+	_check.call(not at_scrim.visible and GameState.respec_attributes_spent() == 0 and GameState.shards == 72 and at_btn.disabled, "Confirmar en Orvelia cobra una vez y devuelve todo")
 	var speech_text: String = ((tp.get("_speech") as Control).get("_label") as Label).text
 	_check.call((NpcDialogue.LINES[NpcDialogue.TRAINER]["respec"] as Array).has(speech_text), "Orvelia comenta el reinicio en su tono (%s)" % speech_text)
 

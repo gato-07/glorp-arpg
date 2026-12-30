@@ -9,8 +9,8 @@ var xp: int = 0
 var xp_to_next: int = 100
 const ATTR_POINTS_PER_LEVEL: int = 3
 const RESPEC_FREE_MAX_LEVEL: int = 5
-const RESPEC_BASE_COST: int = 20
-const RESPEC_PER_POINT_COST: int = 6
+const RESPEC_BASE_COST: int = 40
+const RESPEC_PER_POINT_COST: int = 12
 const RESPEC_COMBAT_RANGE: float = 240.0
 const PRIMARY_ATTR_KEYS: Array[String] = [
 	"strength", "dexterity", "vitality", "intelligence",
@@ -706,7 +706,7 @@ func get_blood_fury_damage_mult() -> float:
 	return 1.0 + missing_ratio * (0.28 + 0.17 * float(rank))
 
 
-## Experiencia de un enemigo de ese nivel, con lo que ayuda a quien va por debajo.
+## Experiencia de un enemigo de ese nivel, con lo que ayuda a quien va por debajo y lo que recorta a quien va sobrado.
 func gain_foe_xp(amount: int, foe_level: int) -> bool:
 	return gain_xp(roundi(float(amount) * ZoneDifficulty.catch_up(foe_level, level)))
 
@@ -893,7 +893,7 @@ func full_heal() -> void:
 
 
 func damage_player(raw_amount: float, damage_type: int) -> float:
-	var raw: float = raw_amount * ZoneDifficulty.damage_mult(ZoneRegistry.tier_of(current_zone_id))
+	var raw: float = raw_amount * ZoneDifficulty.damage_mult(ZoneRegistry.step_of(current_zone_id))
 	var mitigated: float = StatCalculator.calculate_incoming_damage(raw, damage_type, computed_stats)
 	if mitigated <= 0.0:
 		return 0.0
@@ -996,7 +996,10 @@ func discover_character(id: String) -> void:
 		EventBus.codex_entry_unlocked.emit(id)
 
 
-func gamble_bizarre_item(cost: int = 20) -> Dictionary:
+## Una tirada del dispensador. Sin coste explícito, el de MerchantStock.dispenser_price().
+func gamble_bizarre_item(cost: int = -1) -> Dictionary:
+	if cost < 0:
+		cost = MerchantStock.dispenser_price()
 	if shards < cost:
 		return {
 			"ok": false,
@@ -1016,7 +1019,7 @@ func gamble_bizarre_item(cost: int = 20) -> Dictionary:
 	var rarity: int = GameEnums.ItemRarity.MAGIC
 	if LegendaryOdds.roll("dispenser", tier, rng):
 		rarity = GameEnums.ItemRarity.UNIQUE
-	elif rng.randf() < 0.36:
+	elif rng.randf() < MerchantStock.DISPENSER_RARE:
 		rarity = GameEnums.ItemRarity.RARE
 
 	var tree_pts: Dictionary = skill_tree.get_all_tree_points() if skill_tree != null else {}

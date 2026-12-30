@@ -16,8 +16,18 @@ func _go() -> void:
 	var script: GDScript = load("res://tests/tools/balance_sim.gd") as GDScript
 	var sim: RefCounted = script.new(gs)
 	var t0: int = Time.get_ticks_msec()
-	var normal: Array[Dictionary] = sim.call("average", n)
+	var first: int = 1
+	for a: String in args: # otra tanda de partidas, para repartir la medida entre procesos
+		if a.begins_with("seed="):
+			first = int(a.trim_prefix("seed="))
+	if args.has("rush"): # solo el jugador con prisa
+		sim.set("thoroughness", 0.5)
+		script.call("print_table", "Jugador con prisa (media zona, sin dispensador)", sim.call("average", n, "normal", first))
+		quit()
+		return
+	var normal: Array[Dictionary] = sim.call("average", n, "normal", first)
 	script.call("print_table", "Partida completa", normal)
+	script.call("print_income", "Partida completa", normal)
 	if args.has("quick"): # solo la tabla principal
 		quit()
 		return

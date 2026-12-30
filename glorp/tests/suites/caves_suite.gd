@@ -232,7 +232,7 @@ func _test_guardians() -> void:
 		if g == null:
 			continue
 		var champ: Enemy = _wr.spawn_enemy(g.enemy_type, g.global_position + Vector2(20.0, 0.0), g.enemy_level, true)
-		_check.call(absf(g.max_hp / champ.max_hp - Enemy.GUARDIAN_HP) < 0.02 and g.scale.x > champ.scale.x * 1.2 and g.attack_damage > champ.attack_damage and g.get("_name_tag").text == z["guardian"]["name"], "%s: %s, %.1f veces la vida de un campeón" % [z["id"], z["guardian"]["name"], g.max_hp / champ.max_hp])
+		_check.call(is_equal_approx(g.max_hp, roundf((Enemy.GUARDIAN_HP[0] + Enemy.GUARDIAN_HP[1] * float(g.enemy_level)) * ZoneDifficulty.hp_mult(ZoneRegistry.step_of(z["id"]), false))) and g.max_hp > champ.max_hp * 4.0 and g.scale.x > champ.scale.x * 1.2 and g.attack_damage > champ.attack_damage and g.get("_name_tag").text == z["guardian"]["name"], "%s: %s, %.1f veces la vida de un campeón" % [z["id"], z["guardian"]["name"], g.max_hp / champ.max_hp])
 		champ.dismiss()
 		_check.call(_wr.current_memory().objective().begins_with("Guardián vivo"), "%s: %s" % [z["id"], _wr.current_memory().objective()])
 		_check.call((_wr.get_node("LightField") as LightField).is_dark() == (z["kind"] == "cave"), "%s: %s" % [z["id"], "a oscuras" if z["kind"] == "cave" else "con luz"])

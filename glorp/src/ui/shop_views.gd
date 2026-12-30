@@ -5,7 +5,8 @@ extends RefCounted
 const BUY_CELL := Vector2(52.0, 46.0)
 const SELL_CELL := Vector2(40.0, 29.0)
 const BUYBACK_CARD := Vector2(165.0, 36.0)
-const BIZARRE_CARD := Vector2(334.0, 33.0)
+## Tres por pantalla: llenan justo el alto de la lista.
+const BIZARRE_CARD := Vector2(334.0, 57.0)
 
 const DETAIL_WIDTH: float = 202.0
 
@@ -270,8 +271,8 @@ static func make_bizarre_card(
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.position = Vector2(6.0, 8.0)
-	icon.size = Vector2(16.0, 16.0)
+	icon.position = Vector2(9.0, 12.0)
+	icon.size = Vector2(32.0, 32.0)
 	icon.modulate = Color(0.42, 0.42, 0.48, 0.5) if offer.sold else Color.WHITE
 	card.add_child(icon)
 
@@ -279,31 +280,47 @@ static func make_bizarre_card(
 		add_mark(card, offer.item)
 	var name_col: Color = UiTheme.TEXT_MUTED if offer.sold else (
 		GameEnums.rarity_color(offer.item.rarity) if offer.item != null else accent)
-	var name_lbl := make_label(offer.title, 9, name_col)
+	var name_lbl := make_label(offer.title, 10, name_col)
 	name_lbl.clip_text = true
 	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_lbl.position = Vector2(27.0, 3.0)
-	name_lbl.size = Vector2(218.0, 14.0)
+	name_lbl.position = Vector2(50.0, 5.0)
+	name_lbl.size = Vector2(196.0, 15.0)
 	card.add_child(name_lbl)
 
 	var tag_txt: String = offer.tag
 	if blocked and not offer.sold:
 		tag_txt += " · Nv.%d" % offer.item.required_level()
-	var tag_lbl := make_label(tag_txt, 7, COL_LEVEL_RED if (blocked and not offer.sold) else Color(accent, 0.86))
+	var tag_lbl := make_label(tag_txt, 8, COL_LEVEL_RED if (blocked and not offer.sold) else Color(accent, 0.86))
 	tag_lbl.clip_text = true
-	tag_lbl.position = Vector2(27.0, 18.0)
-	tag_lbl.size = Vector2(218.0, 12.0)
+	tag_lbl.position = Vector2(50.0, 21.0)
+	tag_lbl.size = Vector2(174.0, 13.0)
 	card.add_child(tag_lbl)
+
+	var blurb_lbl := make_label(offer.blurb, 8, UiTheme.TEXT_MUTED)
+	blurb_lbl.clip_text = true
+	blurb_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	blurb_lbl.position = Vector2(50.0, 36.0)
+	blurb_lbl.size = Vector2(276.0, 13.0)
+	card.add_child(blurb_lbl)
 
 	var cost_txt: String = _bizarre_cost_badge(offer)
 	var cost_col: Color = UiTheme.TEXT_MUTED if offer.sold else _bizarre_cost_color(offer)
-	var cost_lbl := make_label(cost_txt, 8, cost_col)
+	var cost_lbl := make_label(cost_txt, 10, cost_col)
 	cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	cost_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cost_lbl.clip_text = true
-	cost_lbl.position = Vector2(250.0, 4.0)
-	cost_lbl.size = Vector2(78.0, 25.0)
+	cost_lbl.position = Vector2(248.0, 5.0)
+	cost_lbl.size = Vector2(78.0, 15.0)
 	card.add_child(cost_lbl)
+
+	# Debajo del precio: lo que falta, o lo que pide además de Esquirlas
+	var short: int = offer.price - GameState.shards
+	var extra: String = "" if offer.sold else ("Faltan %d" % short if short > 0 else ("y 1 Raro" if offer.is_barter() else ""))
+	if extra != "":
+		var extra_lbl := make_label(extra, 8, COL_LEVEL_RED if short > 0 else COL_WARN)
+		extra_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		extra_lbl.position = Vector2(226.0, 21.0)
+		extra_lbl.size = Vector2(100.0, 13.0)
+		card.add_child(extra_lbl)
 	return card
 
 
@@ -337,13 +354,13 @@ static func _bizarre_icon(offer: BizarreMarket.Offer) -> Texture2D:
 static func _bizarre_cost_badge(offer: BizarreMarket.Offer) -> String:
 	if offer.sold:
 		return "Agotado"
-	if offer.kind == BizarreMarket.Kind.PACT:
-		return "-25% Vida" if offer.pact_mode == "hp" else "1 Raro"
+	if offer.kind == BizarreMarket.Kind.PACT and not offer.is_barter():
+		return "-25% Vida"
 	return "◆ %d" % offer.price
 
 
 static func _bizarre_cost_color(offer: BizarreMarket.Offer) -> Color:
-	if offer.kind == BizarreMarket.Kind.PACT:
+	if offer.kind == BizarreMarket.Kind.PACT and not offer.is_barter():
 		return COL_WARN
 	return UiTheme.TESLA_CYAN if GameState.shards >= offer.price else COL_LEVEL_RED
 

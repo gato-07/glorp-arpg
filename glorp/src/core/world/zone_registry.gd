@@ -54,6 +54,12 @@ static func tier_of(zone_id: String) -> int:
 	return int(get_zone(zone_id).get("tier", 0))
 
 
+## Paso del viaje: el nivel mínimo de la zona, cavernas y zonas de paso incluidas (0 = Bastión). De él
+## sale su dureza (ZoneDifficulty); el tier es solo el progreso del botín.
+static func step_of(zone_id: String) -> int:
+	return int(get_zone(zone_id).get("min_level", 0)) if tier_of(zone_id) > 0 else 0
+
+
 ## "hub", "main", "mid" o "cave"; "" si la zona no existe.
 static func kind_of(zone_id: String) -> String:
 	return str(get_zone(zone_id).get("kind", ""))

@@ -26,8 +26,10 @@ const GUARD_MULT: float = 0.25
 const OPEN_MULT: float = 1.25
 ## Guardián de las zonas sin jefe: un campeón con nombre, más grande y con un ataque propio que se
 ## avisa en el suelo. Multiplica lo que ya trae de campeón.
-const GUARDIAN_HP: float = 8.0
-const GUARDIAN_DAMAGE: float = 1.15
+## Vida y golpe del guardián: [a nivel 0, por nivel], sin contar la dureza de la zona. No dependen del
+## bicho que lo encarne: ocho veces la vida de un campeón medio y algo más de pegada.
+const GUARDIAN_HP: Array[float] = [616.0, 229.0]
+const GUARDIAN_DAMAGE: Array[float] = [14.0, 5.6]
 const GUARDIAN_XP: float = 2.5
 const GUARDIAN_SCALE: float = 1.6
 const GUARDIAN_AGGRO: float = 25.0
@@ -214,9 +216,9 @@ func setup(p_type: String, p_level: int = 1, p_champion: bool = false) -> void:
 ## Convierte a un campeón recién preparado en el guardián de la zona. Va justo después de setup().
 func make_guardian(info: Dictionary) -> void:
 	guardian = info
-	max_hp *= GUARDIAN_HP
+	max_hp = GUARDIAN_HP[0] + GUARDIAN_HP[1] * float(enemy_level)
 	hp = max_hp
-	attack_damage *= GUARDIAN_DAMAGE
+	attack_damage = GUARDIAN_DAMAGE[0] + GUARDIAN_DAMAGE[1] * float(enemy_level)
 	xp_reward = roundi(float(xp_reward) * GUARDIAN_XP)
 	_aggro_range += GUARDIAN_AGGRO
 	_move_rest = 2.0

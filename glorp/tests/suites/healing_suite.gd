@@ -149,7 +149,7 @@ func _test_mistakes_kill() -> void:
 	_gs.computed_stats.max_hp = ZoneDifficulty.hero_life(10)
 	_gs.current_hp = _gs.computed_stats.max_hp
 	var time: float = 0.0
-	var blow: float = ZoneDifficulty.boss_hit(2.4, 10, 4)
+	var blow: float = ZoneDifficulty.boss_hit(2.4, 10)
 	while _gs.current_hp > 0.0 and time < 30.0:
 		_gs.current_hp -= blow
 		if _gs.current_hp <= 0.0:
@@ -160,7 +160,7 @@ func _test_mistakes_kill() -> void:
 		time += 2.0
 	_ok(time >= 4.0 and time <= 12.0, "Fallando siempre se muere aunque se robe vida (%.0f s)" % time)
 	_gs.current_hp = _gs.computed_stats.max_hp
-	for tier: int in range(1, 7):
-		var worst: float = ZoneDifficulty.boss_hit(2.75, 10, tier) / ZoneDifficulty.hero_life(10)
-		_ok(worst < 0.40 and ZoneDifficulty.boss_hit(1.0, 10, tier) / ZoneDifficulty.hero_life(10) >= 0.10, "Zona %d: ningún golpe de jefe mata a vida llena (%.0f %%)" % [tier, worst * 100.0])
-		_ok(is_equal_approx(ZoneDifficulty.boss_raw(2.0, 10, tier) * ZoneDifficulty.damage_mult(tier), ZoneDifficulty.boss_hit(2.0, 10, tier)), "Zona %d: el daño de jefe no se multiplica dos veces" % tier)
+	for tier: int in range(1, 16):
+		var worst: float = ZoneDifficulty.boss_hit(2.75, 10) / ZoneDifficulty.hero_life(10)
+		_ok(worst < 0.40 and ZoneDifficulty.boss_hit(1.0, 10) / ZoneDifficulty.hero_life(10) >= 0.10, "Zona %d: ningún golpe de jefe mata a vida llena (%.0f %%)" % [tier, worst * 100.0])
+		_ok(is_equal_approx(ZoneDifficulty.boss_raw(2.0, 10, tier) * ZoneDifficulty.damage_mult(tier), ZoneDifficulty.boss_hit(2.0, 10)), "Zona %d: el daño de jefe no se multiplica dos veces" % tier)

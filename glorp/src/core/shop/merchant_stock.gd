@@ -1,32 +1,48 @@
 class_name MerchantStock
 extends RefCounted
 ## Inventario del mercader. Se paga con Esquirlas y se renueva al subir de nivel, al caer un jefe
-## o al empezar una expedición. También gestiona ventas (individuales, parciales y en lote) y
+## o al empezar una expedición. Tapa huecos: casi todo común y mágico, un nivel por debajo de lo que
+## suelta la zona y nunca un único. También gestiona ventas (individuales, parciales y en lote) y
 ## la cola de recompra de la expedición actual.
 
+## Versión de precios y género que se guarda con las ofertas: las de otra versión se renuevan.
+const VERSION: int = 2
 const GEAR_COUNT: int = 12
 const CONSUMABLE_COUNT: int = 6
 const BUYBACK_LIMIT: int = 8
 const POTION_IDS: Array[String] = ["potion_hp", "potion_mana"]
-const POTION_PRICE: int = 5
 const BARGAIN_DISCOUNT: float = 0.65
+const COMMON_SHARE: float = 0.40
+## Probabilidad de que el escaparate traiga un raro: el único que puede haber en la tienda.
+const SHOWCASE_RARE: float = 0.35
 
-# Una zona limpia rinde unas 80-120 Esquirlas contando ventas: a nivel 1 un raro cuesta unas dos
-# terceras partes de una zona y un único casi zona y media.
+## Precio de compra a nivel 1; sube con Economy.price y el nivel de la pieza.
 const RARITY_PRICE: Dictionary = {
+	GameEnums.ItemRarity.COMMON: 30,
+	GameEnums.ItemRarity.MAGIC: 75,
+	GameEnums.ItemRarity.RARE: 240,
+	GameEnums.ItemRarity.UNIQUE: 800,
+}
+## Consumibles: cuestan 1,6 veces su cifra del catálogo y suben un 5 % por nivel del jugador (con el
+## 12 % general una poción acabaría siendo un lujo).
+const POTION_BASE: int = 5
+const CONSUMABLE_RATIO: float = 1.6
+const CONSUMABLE_STEP: float = 0.05
+
+## Lo que Bibb PAGA sale de esta tabla, aparte de la de compra: no sube con los precios.
+const SELL_BASE: Dictionary = {
 	GameEnums.ItemRarity.COMMON: 12,
 	GameEnums.ItemRarity.MAGIC: 24,
 	GameEnums.ItemRarity.RARE: 55,
 	GameEnums.ItemRarity.UNIQUE: 120,
 }
-
-## Lo que se encarece una pieza por nivel. Las Esquirlas por zona apenas cambian: no puede ir al
-## ritmo del poder del equipo.
-const PRICE_STEP: float = 0.07
 const SELL_RATIO: float = 0.2
-# Tope de escalado del precio de venta: garantiza que apostar en el dispensador (20 Esquirlas)
-# nunca sea rentable ni a niveles altos.
+const SELL_STEP: float = 0.05
 const SELL_LEVEL_CAP: int = 12
+
+## Dispensador del Bastión, a nivel 1; ver dispenser_price().
+const DISPENSER_BASE: int = 45
+const DISPENSER_RARE: float = 0.10
 
 
 class Offer:
@@ -38,6 +54,7 @@ class Offer:
 	var unlimited: bool = false
 	var sold: bool = false
 	var bargain: bool = false
+	var showcase: bool = false
 
 
 class BuybackEntry:
@@ -56,6 +73,8 @@ var _stock_level: int = -1
 var _stock_bosses: int = -1
 var _stock_expedition: int = -1
 var _buyback_expedition: int = 0
+## Nivel y jefes distintos vencidos cuando se montó el escaparate.
+var _showcase_key: String = ""
 
 
 func reset(seed_value: int) -> void:
@@ -64,6 +83,7 @@ func reset(seed_value: int) -> void:
 	_stock_level = -1
 	_stock_bosses = -1
 	_stock_expedition = -1
+	_showcase_key = ""
 	_buyback_expedition = GameState.expedition if GameState != null else 0
 	offers.clear()
 	buyback.clear()
@@ -75,39 +95,44 @@ func to_dict() -> Dictionary:
 		if o.item != null:
 			var entry: Dictionary = {
 				"item": o.item.to_dict(),
-				"price": o.price,
 				"unlimited": o.unlimited,
 				"sold": o.sold,
 			}
 			if o.bargain:
 				entry["bargain"] = true
-				entry["original_price"] = o.original_price
+			if o.showcase:
+				entry["showcase"] = true
 			list.append(entry)
 	var bb: Array = []
 	for b: BuybackEntry in buyback:
 		if b.item != null:
 			bb.append({"item": b.item.to_dict(), "price": b.price})
 	return {
+		"v": VERSION,
 		"seed": _seed,
 		"bosses": _bosses,
 		"stock_level": _stock_level,
 		"stock_bosses": _stock_bosses,
 		"stock_expedition": _stock_expedition,
 		"buyback_expedition": _buyback_expedition,
+		"showcase_key": _showcase_key,
 		"offers": list,
 		"buyback": bb,
 	}
 
 
-## Las ofertas y recompras se guardan tal cual: recargar no renueva la tienda ni borra recompras.
+## Recargar no renueva la tienda ni borra recompras, pero los precios se calculan siempre aquí: nunca se
+## compra al que venga en la partida. Las ofertas de otra versión se renuevan.
 func load_dict(d: Dictionary) -> void:
 	reset(_int_of(d, "seed", 0))
 	_bosses = maxi(0, _int_of(d, "bosses", 0))
 	_stock_level = _int_of(d, "stock_level", -1)
 	_stock_bosses = _int_of(d, "stock_bosses", -1)
 	var cur_exp: int = GameState.expedition if GameState != null else 0
+	_stock_expedition = _int_of(d, "stock_expedition", -1)
+	_showcase_key = str(d.get("showcase_key", ""))
 	var raw_offers: Variant = d.get("offers", [])
-	if raw_offers is Array:
+	if raw_offers is Array and _int_of(d, "v", 1) == VERSION:
 		for raw: Variant in (raw_offers as Array):
 			if not (raw is Dictionary):
 				continue
@@ -119,17 +144,12 @@ func load_dict(d: Dictionary) -> void:
 			offer.item = ItemInstance.from_dict(item_raw as Dictionary)
 			if offer.item == null:
 				continue
-			offer.price = maxi(0, _int_of(od, "price", price_for(offer.item)))
 			offer.unlimited = bool(od.get("unlimited", false))
 			offer.sold = bool(od.get("sold", false))
 			offer.bargain = bool(od.get("bargain", false))
-			offer.original_price = maxi(offer.price, _int_of(od, "original_price", offer.price))
+			offer.showcase = bool(od.get("showcase", false))
+			_set_price(offer, _stock_level)
 			offers.append(offer)
-	# Partidas antiguas sin stock_expedition: conservar las ofertas ya guardadas hasta la próxima salida.
-	if d.has("stock_expedition"):
-		_stock_expedition = _int_of(d, "stock_expedition", -1)
-	else:
-		_stock_expedition = cur_exp if not offers.is_empty() else -1
 	_buyback_expedition = _int_of(d, "buyback_expedition", cur_exp)
 	var raw_bb: Variant = d.get("buyback", [])
 	if raw_bb is Array:
@@ -171,10 +191,17 @@ func refresh_if_needed() -> bool:
 		and not offers.is_empty()
 	):
 		return false
+	var kept: Offer = null
+	var key: String = "%d:%d" % [GameState.level, GameState.defeated_bosses.size()]
+	if key == _showcase_key:
+		for o: Offer in offers:
+			if o.showcase:
+				kept = o
+	_showcase_key = key
 	_stock_level = GameState.level
 	_stock_bosses = _bosses
 	_stock_expedition = GameState.expedition
-	_roll_offers()
+	_roll_offers(kept)
 	if GameState.is_inside_tree():
 		EventBus.merchant_stock_changed.emit()
 	return true
@@ -190,8 +217,8 @@ func get_buyback() -> Array[BuybackEntry]:
 	return buyback
 
 
-## Nivel del equipo que se vende (tienda, trastienda y dispensador): el de la zona más avanzada que ha
-## pisado el jugador, sin pasar del suyo. Subir de nivel sin avanzar no mejora el género.
+## Nivel de lo que suelta la zona más avanzada que ha pisado el jugador, sin pasar del suyo. Lo usa el
+## dispensador; Bibb vende un nivel menos. Subir de nivel sin avanzar no mejora el género.
 static func gear_level() -> int:
 	var best: int = ZoneRegistry.level_for("overworld", GameState.level)
 	for id: String in GameState.discovered_zones:
@@ -199,25 +226,54 @@ static func gear_level() -> int:
 	return clampi(best, 1, maxi(1, GameState.level))
 
 
-static func price_for(item: ItemInstance) -> int:
+## Nivel del género de Bibb: siempre por detrás de lo que cae.
+static func stock_gear_level() -> int:
+	return maxi(1, gear_level() - 1)
+
+
+## Precio de compra. El equipo sube con su propio nivel; los consumibles, con el del jugador.
+static func price_for(item: ItemInstance, player_level: int = -1) -> int:
 	if item == null or item.base_data == null:
 		return 0
 	if item.is_consumable():
-		return item.base_data.shop_price if item.base_data.shop_price > 0 else POTION_PRICE
-	var base: float = float(RARITY_PRICE.get(item.rarity, 12))
-	return int(round(base * (1.0 + PRICE_STEP * float(maxi(0, item.item_level - 1)))))
+		return _consumable_price(_consumable_base(item), player_level)
+	return Economy.price(float(RARITY_PRICE.get(item.rarity, RARITY_PRICE[GameEnums.ItemRarity.COMMON])), item.item_level)
 
 
-## Lo que paga Bibb por una unidad del objeto. 0 = no lo quiere (encargos y Esquirlas).
+static func potion_price(player_level: int = -1) -> int:
+	return _consumable_price(POTION_BASE, player_level)
+
+
+static func _consumable_base(item: ItemInstance) -> int:
+	return item.base_data.shop_price if item.base_data.shop_price > 0 else POTION_BASE
+
+
+static func _consumable_price(base: int, player_level: int) -> int:
+	var lvl: int = maxi(1, player_level if player_level > 0 else GameState.level)
+	return maxi(2, roundi(float(base) * CONSUMABLE_RATIO * (1.0 + CONSUMABLE_STEP * float(lvl - 1))))
+
+
+## Lo que cuesta una tirada del dispensador del Bastión.
+static func dispenser_price(player_level: int = -1) -> int:
+	return Economy.price(float(DISPENSER_BASE), player_level if player_level > 0 else GameState.level)
+
+
+static func dispenser_label() -> String:
+	return "Dispensador Bizarro (%d Esq.)" % dispenser_price()
+
+
+## Lo que paga Bibb por una unidad del objeto. 0 = no lo quiere: encargos, Esquirlas y los consumibles
+## del mercado bizarro (los regala en el pacto de sangre: pagarlos sería una mina).
 static func sell_unit_price(item: ItemInstance) -> int:
 	if item == null or item.base_data == null or item.is_quest() or item.base_data.id == "glorp_shard":
 		return 0
 	if item.is_consumable():
-		return maxi(1, int(price_for(item) * SELL_RATIO))
-	var base: float = float(RARITY_PRICE.get(item.rarity, 12))
+		if BizarreMarket.EXCLUSIVE_CONSUMABLE_IDS.has(item.base_data.id):
+			return 0
+		return maxi(1, int(_consumable_base(item) * SELL_RATIO))
+	var base: float = float(SELL_BASE.get(item.rarity, SELL_BASE[GameEnums.ItemRarity.COMMON]))
 	var capped_lvl: int = clampi(item.item_level, 1, SELL_LEVEL_CAP)
-	var capped_buy: int = int(round(base * (1.0 + 0.05 * float(capped_lvl - 1))))
-	return maxi(1, int(capped_buy * SELL_RATIO))
+	return maxi(1, int(roundi(base * (1.0 + SELL_STEP * float(capped_lvl - 1))) * SELL_RATIO))
 
 
 ## Lo que paga Bibb por la pila entera. 0 = no lo quiere (encargos y Esquirlas).
@@ -230,6 +286,8 @@ static func sell_price(item: ItemInstance) -> int:
 
 ## Compra atómica: o se entrega el objeto y se cobra, o no cambia nada.
 func buy(index: int) -> Dictionary:
+	if refresh_if_needed():
+		return {"ok": false, "message": "Bibb acaba de cambiar el género: mira otra vez"}
 	if index < 0 or index >= offers.size():
 		return {"ok": false, "message": "Esa oferta ya no existe"}
 	var offer: Offer = offers[index]
@@ -375,16 +433,18 @@ func _push_buyback(item: ItemInstance, price: int) -> void:
 		buyback.pop_back()
 
 
-func _roll_offers() -> void:
+## showcase: el escaparate de antes. Solo cambia al subir de nivel o al vencer a un jefe por primera vez;
+## con salir y volver a entrar no se pesca otro raro.
+func _roll_offers(showcase: Offer = null) -> void:
 	offers.clear()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([_seed, _stock_level, _stock_bosses, _stock_expedition, "merchant_v2"])
+	rng.seed = hash([_seed, _stock_level, _stock_bosses, _stock_expedition, "merchant_v3"])
 
 	# 0..1: pociones básicas ilimitadas (mantener en cabeza por compatibilidad y acceso rápido).
 	for potion_id: String in POTION_IDS:
 		_add_offer(LootGenerator.create_instance(potion_id, GameEnums.ItemRarity.COMMON, 1, 1), true)
 
-	var gear_lvl: int = gear_level()
+	var gear_lvl: int = stock_gear_level()
 	var tree_points: Dictionary = GameState.skill_tree.get_all_tree_points() if GameState.skill_tree != null else {}
 	var invested_trees: Array[String] = _invested_trees(tree_points)
 	var preferred_school: int = LootGenerator._dominant_school(tree_points)
@@ -411,9 +471,8 @@ func _roll_offers() -> void:
 	var used_acc_slots: Dictionary = {}
 	var gear_offers: Array[Offer] = []
 	var affinity_hits: int = 0
-	var has_unique: bool = false
 
-	# 1) 4 armas principales: al menos 3 estilos distintos; las primeras siempre empuñables ya.
+	# 1) 4 armas principales: al menos 3 estilos distintos; todas empuñables ya.
 	for i: int in range(4):
 		var style_pool: Array[ItemData] = main_weapons.filter(
 			func(d: ItemData) -> bool: return not seen.has(d.id) and not used_styles.has(d.attack_style))
@@ -427,16 +486,12 @@ func _roll_offers() -> void:
 		seen[picked.id] = true
 		used_styles[picked.attack_style] = true
 		var rarity: int = _roll_rarity(rng, i)
-		var lvl: int = gear_lvl
-		# La cuarta arma puede tentar con un nivel superior (marcada en rojo con level_block).
-		if i == 3 and rng.randf() < 0.55:
-			lvl = gear_lvl + 1
-		var inst: ItemInstance = _make_gear_instance(picked, rarity, lvl, rng, preferred_school)
+		var inst: ItemInstance = _make_gear_instance(picked, rarity, gear_lvl, rng, preferred_school)
 		if invested_trees.has(picked.affinity_tree):
 			affinity_hits += 1
 		gear_offers.append(_add_offer(inst, false))
 
-	# 2) 1 mano secundaria (siempre empuñable ya).
+	# 2) 1 mano secundaria (empuñable ya).
 	var off_pool: Array[ItemData] = offhands.filter(func(d: ItemData) -> bool: return not seen.has(d.id))
 	if off_pool.is_empty():
 		off_pool = offhands
@@ -482,47 +537,35 @@ func _roll_offers() -> void:
 
 	# 5) 2 comodines: el primero garantiza afinidad si el jugador tiene puntos; el segundo es el escaparate.
 	for i: int in range(2):
-		var is_showcase: bool = (i == 1)
+		var is_showcase: bool = i == 1
+		if is_showcase and showcase != null:
+			offers.append(showcase)
+			break
 		var rarity: int = _roll_rarity(rng, GEAR_COUNT - 1 if is_showcase else 10)
-		if rarity == GameEnums.ItemRarity.UNIQUE:
-			if has_unique:
-				rarity = GameEnums.ItemRarity.RARE
-			else:
-				has_unique = true
-		var inst: ItemInstance = null
-		if rarity == GameEnums.ItemRarity.UNIQUE:
-			inst = LootGenerator.generate_item(gear_lvl, GameEnums.ItemRarity.UNIQUE, rng, tree_points, GameState.progress_tier())
-		else:
-			var w_pool: Array[ItemData] = pool.filter(func(d: ItemData) -> bool: return not seen.has(d.id))
-			if not invested_trees.is_empty() and affinity_hits == 0:
-				var aff_pool: Array[ItemData] = w_pool.filter(func(d: ItemData) -> bool: return invested_trees.has(d.affinity_tree))
-				if aff_pool.is_empty():
-					aff_pool = pool.filter(func(d: ItemData) -> bool: return invested_trees.has(d.affinity_tree))
-				if not aff_pool.is_empty():
-					w_pool = aff_pool
-			var w_pick: ItemData = LootGenerator._pick_weighted_item(w_pool, rng, tree_points)
-			if w_pick != null:
-				seen[w_pick.id] = true
-				var lvl: int = gear_lvl
-				if is_showcase and w_pick.category == GameEnums.ItemCategory.WEAPON and rng.randf() < 0.30:
-					lvl = gear_lvl + 1
-				inst = _make_gear_instance(w_pick, rarity, lvl, rng, preferred_school)
-				if invested_trees.has(w_pick.affinity_tree):
-					affinity_hits += 1
-		if inst != null:
-			gear_offers.append(_add_offer(inst, false))
+		var w_pool: Array[ItemData] = pool.filter(func(d: ItemData) -> bool: return not seen.has(d.id))
+		if not invested_trees.is_empty() and affinity_hits == 0:
+			var aff_pool: Array[ItemData] = w_pool.filter(func(d: ItemData) -> bool: return invested_trees.has(d.affinity_tree))
+			if aff_pool.is_empty():
+				aff_pool = pool.filter(func(d: ItemData) -> bool: return invested_trees.has(d.affinity_tree))
+			if not aff_pool.is_empty():
+				w_pool = aff_pool
+		var w_pick: ItemData = LootGenerator._pick_weighted_item(w_pool, rng, tree_points)
+		if w_pick == null:
+			continue
+		seen[w_pick.id] = true
+		if invested_trees.has(w_pick.affinity_tree):
+			affinity_hits += 1
+		var offer: Offer = _add_offer(_make_gear_instance(w_pick, rarity, gear_lvl, rng, preferred_school), false)
+		offer.showcase = is_showcase
+		gear_offers.append(offer)
 
-	# 6) Una ganga rebajada por visita (siempre por encima de sell_price para evitar ganancia infinita).
+	# 6) Una ganga rebajada por visita, nunca el escaparate ni un raro.
 	var bargain_candidates: Array[Offer] = gear_offers.filter(
-		func(o: Offer) -> bool: return o != null and o.item != null and o.item.rarity != GameEnums.ItemRarity.UNIQUE)
-	if bargain_candidates.is_empty():
-		bargain_candidates = gear_offers
+		func(o: Offer) -> bool: return not o.showcase and o.item.rarity <= GameEnums.ItemRarity.MAGIC)
 	if not bargain_candidates.is_empty():
 		var chosen_bargain: Offer = bargain_candidates[rng.randi_range(0, bargain_candidates.size() - 1)]
 		chosen_bargain.bargain = true
-		chosen_bargain.original_price = chosen_bargain.price
-		var min_safe: int = sell_price(chosen_bargain.item) + 2
-		chosen_bargain.price = maxi(min_safe, int(round(float(chosen_bargain.price) * BARGAIN_DISCOUNT)))
+		_set_price(chosen_bargain, _stock_level)
 
 	# 7) 4 consumibles y bombas extra (2 bombas distintas + 2 consumibles variados = 6 en total).
 	var all_cons: Array[ItemData] = ItemDatabase.get_consumable_pool()
@@ -567,17 +610,12 @@ func _invested_trees(tree_points: Dictionary) -> Array[String]:
 
 
 func _roll_rarity(rng: RandomNumberGenerator, slot: int) -> int:
-	# El primer equipo siempre es asequible; el último siempre es tentador.
+	# El primer equipo siempre es asequible; solo el escaparate puede traer un raro.
 	if slot == 0:
 		return GameEnums.ItemRarity.COMMON
 	if slot == GEAR_COUNT - 1:
-		return GameEnums.ItemRarity.UNIQUE if rng.randf() < LegendaryOdds.at_tier(LegendaryOdds.MERCHANT, GameState.progress_tier()) else GameEnums.ItemRarity.RARE
-	var roll: float = rng.randf()
-	if roll < 0.25:
-		return GameEnums.ItemRarity.COMMON
-	if roll < 0.76:
-		return GameEnums.ItemRarity.MAGIC
-	return GameEnums.ItemRarity.RARE
+		return GameEnums.ItemRarity.RARE if rng.randf() < SHOWCASE_RARE else GameEnums.ItemRarity.MAGIC
+	return GameEnums.ItemRarity.COMMON if rng.randf() < COMMON_SHARE else GameEnums.ItemRarity.MAGIC
 
 
 func _add_offer(item: ItemInstance, unlimited: bool) -> Offer:
@@ -585,11 +623,18 @@ func _add_offer(item: ItemInstance, unlimited: bool) -> Offer:
 		return null
 	var offer := Offer.new()
 	offer.item = item
-	offer.price = price_for(item)
-	offer.original_price = offer.price
 	offer.unlimited = unlimited
+	_set_price(offer, _stock_level)
 	offers.append(offer)
 	return offer
+
+
+## La ganga nunca baja de lo que Bibb pagaría por la pieza.
+static func _set_price(offer: Offer, player_level: int) -> void:
+	offer.original_price = price_for(offer.item, player_level)
+	offer.price = offer.original_price
+	if offer.bargain:
+		offer.price = maxi(sell_price(offer.item) + 2, roundi(float(offer.price) * BARGAIN_DISCOUNT))
 
 
 static func _int_of(d: Dictionary, key: String, fallback: int) -> int:

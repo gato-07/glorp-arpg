@@ -123,7 +123,7 @@ func _test_bizarre() -> void:
 	var seen: int = 0
 	var bad: int = 0
 	var market := BizarreMarket.new()
-	for i: int in range(60):
+	for i: int in range(140): # el saldo sale en la mitad de las tandas
 		market.reset(1000 + i)
 		market._roll_offers()
 		for o: BizarreMarket.Offer in market.offers:

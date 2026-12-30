@@ -116,6 +116,36 @@ const LINES: Dictionary = {
 			"Jeh, jeh… valiente decisión, forastero. Que te aproveche.",
 			"Hecho. Socio ya ha tachado tu nombre de la lista.",
 		],
+		"slot_open": [
+			"La máquina es honrada, forastero. Los números están ahí escritos. Por eso me da de comer.",
+			"Tira de la palanca con cariño. Con el mismo con que yo recojo la bandeja.",
+			"Tres bolsas y te llevas algo legendario. Tres polillas y te llevas la experiencia.",
+		],
+		"slot_lose": [
+			"Nada. Pero qué bien ha sonado, ¿eh?",
+			"Jeh. Esa esquirla no te quería.",
+			"La máquina te lo agradece. Yo también, un poco más.",
+			"Polillas. Es el símbolo de tu bolsillo, forastero.",
+		],
+		"slot_win": [
+			"¡Mira, si también escupe! Guárdatelas. O no.",
+			"Premio. Pequeño, pero de los que hacen ruido.",
+			"Eso sale de mi bandeja, ¿sabes? Jeh. Disfrútalo.",
+		],
+		"slot_big": [
+			"¡Eh, eh, eh! Esas las tenía contadas.",
+			"Socio está mordiendo el frasco. No le pasa con cualquiera.",
+		],
+		"slot_jackpot": [
+			"¡Tres bolsas! Las tres mías. Llévatelo antes de que se me pase la honradez.",
+		],
+		"slot_poor": [
+			"Con eso no se mueve ni la palanca, amigo. Vuelve con esquirlas.",
+			"La máquina no fía. La enseñé yo.",
+		],
+		"slot_full": [
+			"Haz sitio en el petate. Si salen las tres bolsas, no pienso guardártelo yo.",
+		],
 		"leave": [
 			"Vuelve pronto… o vuelve, sin más.",
 			"Que no te maten sin pasar antes por aquí, ¿eh?",
@@ -467,7 +497,7 @@ static func greeting_moment(npc: String) -> String:
 			return BOSS_BY_ZONE[zone]
 	if npc == TRAINER and GameState.unspent_attr_points > 0 and randf() < 0.6:
 		return "points"
-	if npc == MERCHANT and GameState.shards < MerchantStock.POTION_PRICE and randf() < 0.6:
+	if npc == MERCHANT and GameState.shards < MerchantStock.potion_price() and randf() < 0.6:
 		return "broke"
 	if npc == COOK and _has_active_meal() and randf() < 0.6:
 		return "full"

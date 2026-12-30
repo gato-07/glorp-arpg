@@ -34,12 +34,32 @@ const SHRINES: Dictionary = {
 }
 const SHRINE_ORDER: Array[String] = ["fury", "stone", "haste", "thirst", "idol"]
 
-const VENDING_PRICES: Array[int] = [6, 10, 16]
-const WELL_SHARDS: int = 12
+## Precios a nivel 1: suben con el nivel de la zona (ver *_price). Lo que devuelven en Esquirlas no
+## sube, y de media siempre es menos de lo que piden.
+const VENDING_PRICES: Array[int] = [12, 20, 32]
+const VENDING_ODDS: Dictionary = {"vend_none": 28, "vend_potion": 34, "vend_shards": 20, "vend_item": 18}
+const VENDING_CHANGE: Vector2i = Vector2i(14, 24)
+const WELL_SHARDS: int = 24
+const WELL_ODDS: Dictionary = {"well_shards": 32, "well_buff": 28, "well_item": 15, "well_spit": 25}
+const WELL_CHANGE: Vector2i = Vector2i(22, 34)
 ## Parte de la vida máxima que se lleva el pozo. Nunca mata.
 const WELL_BLOOD: float = 0.30
-const REPAIR_PRICE: int = 8
+const REPAIR_PRICE: int = 16
+const REPAIR_REWARD: Vector2i = Vector2i(11, 17)
 const WAVES: int = 3
+
+
+static func well_price(zone_level: int) -> int:
+	return Economy.price(float(WELL_SHARDS), zone_level)
+
+
+## used: veces que ya se ha usado.
+static func vending_price(used: int, zone_level: int) -> int:
+	return Economy.price(float(VENDING_PRICES[clampi(used, 0, VENDING_PRICES.size() - 1)]), zone_level)
+
+
+static func repair_price(zone_level: int) -> int:
+	return Economy.price(float(REPAIR_PRICE), zone_level)
 
 
 static func info(kind: String) -> Dictionary:

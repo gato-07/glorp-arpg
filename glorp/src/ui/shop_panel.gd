@@ -33,6 +33,7 @@ var _rare_pick_idx: int = 0
 
 var _confirm_sell_slot: int = -1
 var _confirm_bulk: bool = false
+var _refreshing: bool = false
 
 var _tab_btns: Array[Button] = []
 var _shards_label: Label
@@ -59,6 +60,7 @@ func _ready() -> void:
 	EventBus.inventory_changed.connect(_refresh_if_visible)
 	EventBus.equipment_changed.connect(_refresh_if_visible)
 	EventBus.shards_changed.connect(_on_shards_changed)
+	EventBus.player_level_changed.connect(_on_level_changed)
 
 
 func open_panel() -> void:
@@ -120,6 +122,10 @@ func _refresh_if_visible() -> void:
 
 
 func _on_shards_changed(_shards: int) -> void:
+	_refresh_if_visible()
+
+
+func _on_level_changed(_level: int, _xp: int, _xp_to_next: int, _points: int) -> void:
 	_refresh_if_visible()
 
 
@@ -237,6 +243,9 @@ func _build() -> void:
 	_detail_scroll = ScrollContainer.new()
 	_detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# Hueco fijo para la barra: si al salir estrecha el texto y le añade una línea, aparece y desaparece
+	# sin fin y el juego se cuelga.
+	_detail_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 	right.add_child(_detail_scroll)
 
 	var detail_pad := MarginContainer.new()
@@ -272,7 +281,18 @@ func _on_tab_pressed(tab_idx: int) -> void:
 	set_tab(tab_idx)
 
 
+## Poner al día las ofertas avisa por EventBus, que vuelve a llamar aquí: esa vuelta se ignora.
 func refresh() -> void:
+	if _refreshing:
+		return
+	_refreshing = true
+	GameState.merchant.refresh_if_needed()
+	GameState.bizarre_market.refresh_if_needed()
+	_rebuild()
+	_refreshing = false
+
+
+func _rebuild() -> void:
 	_shards_label.text = "%d Esquirlas" % GameState.shards
 	_style_tabs()
 	_clear_children(_left_content)
@@ -391,7 +411,12 @@ func _refresh_buy_detail(offers: Array[MerchantStock.Offer]) -> void:
 	ShopViews.append_item_card(_detail_lines, item)
 
 	_action_btn.disabled = offer.sold
-	_action_btn.text = "Vendido" if offer.sold else "Comprar  ◆ %d" % offer.price
+	_action_btn.text = "Vendido" if offer.sold else "Comprar  ◆ %d%s" % [offer.price, _missing(offer.price)]
+
+
+## " · Faltan N" si no llega; el botón sigue vivo para que Bibb conteste.
+static func _missing(price: int) -> String:
+	return " · Faltan %d" % (price - GameState.shards) if GameState.shards < price else ""
 
 
 func _on_buy_cell_input(event: InputEvent, cursor_pos: int) -> void:
@@ -765,7 +790,7 @@ func _build_bizarre_locked() -> void:
 	_detail_name.text = "Mercado bizarro"
 	_detail_name.add_theme_color_override("font_color", UiTheme.VOID_VIOLET)
 	var desc := ShopViews.make_label(
-		"Trastienda con ofertas únicas por expedición:\n• Objetos exclusivos que no salen en botín\n• Cajas sorpresa con rareza oculta\n• Pactos sin Esquirlas\n• Reforja de objetos Raros\n• Gangas sospechosas con pega clara",
+		"Trastienda con tres ofertas por expedición:\n• Objetos exclusivos que no salen en botín\n• Cajas sorpresa con rareza oculta\n• Pactos: se paga con vida o con un Raro\n• Reforja de objetos Raros\n• Saldos sospechosos con pega clara",
 		8, UiTheme.TEXT_MUTED
 	)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -805,8 +830,8 @@ func _refresh_bizarre_detail(offers: Array[BizarreMarket.Offer]) -> void:
 		cond.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_detail_lines.add_child(cond)
 
-	var needs_rare: bool = offer.kind == BizarreMarket.Kind.REFORGE or (offer.kind == BizarreMarket.Kind.PACT and offer.pact_mode == "item")
-	var rare_slots: Array[int] = BizarreMarket.get_rare_inventory_slots() if needs_rare else ([] as Array[int])
+	var needs_rare: bool = offer.needs_rare() and not offer.sold
+	var rare_slots: Array[int] = BizarreMarket.rare_slots_for(offer)
 	if needs_rare:
 		_build_rare_selector(rare_slots)
 
@@ -819,14 +844,14 @@ func _refresh_bizarre_detail(offers: Array[BizarreMarket.Offer]) -> void:
 			_detail_lines.add_child(UiTheme.make_divider(Color(0.70, 0.42, 1.0, 0.32)))
 			var info: String = "Base: %s (%s)" % [base.display_name, GameEnums.slot_name(base.equip_slot)]
 			if base.base_max_damage > 0.0:
-				var hit: Vector2 = ItemScaling.damage_range(base, MerchantStock.gear_level())
+				var hit: Vector2 = ItemScaling.damage_range(base, GameState.level)
 				info += "\nDaño base: %d-%d · Vel. %.2f" % [int(hit.x), int(hit.y), base.base_attack_speed]
 			elif base.base_armor > 0.0:
-				info += "\nArmadura base: %d" % int(ItemScaling.armor(base, MerchantStock.gear_level()))
+				info += "\nArmadura base: %d" % int(ItemScaling.armor(base, GameState.level))
 			var blbl := ShopViews.make_label(info, 8, UiTheme.ARCANE_BLUE)
 			blbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_detail_lines.add_child(blbl)
-	elif offer.kind == BizarreMarket.Kind.REFORGE and not rare_slots.is_empty():
+	elif offer.kind == BizarreMarket.Kind.REFORGE and needs_rare and not rare_slots.is_empty():
 		var chosen: ItemInstance = GameState.inventory.get_item(rare_slots[_rare_pick_idx])
 		if chosen != null:
 			_detail_lines.add_child(UiTheme.make_divider(Color(0.26, 0.96, 0.90, 0.35)))
@@ -839,25 +864,26 @@ func _refresh_bizarre_detail(offers: Array[BizarreMarket.Offer]) -> void:
 	if offer.sold:
 		_action_btn.text = "Agotado"
 	elif needs_rare and rare_slots.is_empty():
-		_action_btn.text = "Necesitas 1 Raro en mochila"
+		_action_btn.text = "Necesitas 1 Raro de nivel %d o más" % BizarreMarket.barter_min_level() if offer.is_barter() else "Necesitas 1 Raro en mochila"
 	else:
+		var missing: String = _missing(offer.price)
 		match offer.kind:
 			BizarreMarket.Kind.EXCLUSIVE:
-				_action_btn.text = "Comprar  ◆ %d" % offer.price
+				_action_btn.text = "Comprar  ◆ %d%s" % [offer.price, missing]
 			BizarreMarket.Kind.MYSTERY_BOX:
-				_action_btn.text = "Abrir caja  ◆ %d" % offer.price
+				_action_btn.text = "Abrir caja  ◆ %d%s" % [offer.price, missing]
 			BizarreMarket.Kind.PACT:
-				_action_btn.text = "Firmar pacto (-25% Vida)" if offer.pact_mode == "hp" else "Entregar Raro y cambiar"
+				_action_btn.text = "Firmar pacto (-25% Vida)" if offer.pact_mode == "hp" else "Entregar Raro y ◆ %d%s" % [offer.price, missing]
 			BizarreMarket.Kind.REFORGE:
-				_action_btn.text = "Reforjar  ◆ %d" % offer.price
+				_action_btn.text = "Reforjar  ◆ %d%s" % [offer.price, missing]
 			BizarreMarket.Kind.CURSED_BARGAIN:
-				_action_btn.text = "Aceptar con pega  ◆ %d" % offer.price
+				_action_btn.text = "Aceptar pega  ◆ %d%s" % [offer.price, missing]
 
 
 func _build_rare_selector(rare_slots: Array[int]) -> void:
 	_selector_bar.visible = true
 	if rare_slots.is_empty():
-		var none := ShopViews.make_label("Sin objetos Raros en la mochila", 8, ShopViews.COL_WARN)
+		var none := ShopViews.make_label("Ningún Raro de la mochila sirve", 8, ShopViews.COL_WARN)
 		none.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_selector_bar.add_child(none)
@@ -907,6 +933,7 @@ func _on_bizarre_card_input(event: InputEvent, idx: int) -> void:
 	if idx != _bizarre_idx:
 		SoundManager.play_sfx("ui_click")
 		_bizarre_idx = idx
+		_rare_pick_idx = 0
 		_reset_status()
 	refresh.call_deferred()
 
@@ -927,7 +954,7 @@ func _on_action_pressed() -> void:
 
 
 func _do_buy() -> void:
-	var offers: Array[MerchantStock.Offer] = GameState.merchant.get_offers()
+	var offers: Array[MerchantStock.Offer] = GameState.merchant.offers # sin renovar: buy() avisa si cambiaron
 	if _buy_cursor < 0 or _buy_cursor >= _buy_order.size():
 		return
 	var real_idx: int = _buy_order[_buy_cursor]
@@ -977,16 +1004,14 @@ func _do_bizarre_buy() -> void:
 		SoundManager.play_sfx("shop_deny")
 		_speech.say(NpcDialogue.market_reaction(false, true))
 		return
-	var offers: Array[BizarreMarket.Offer] = GameState.bizarre_market.get_offers()
+	var offers: Array[BizarreMarket.Offer] = GameState.bizarre_market.offers
 	if _bizarre_idx < 0 or _bizarre_idx >= offers.size():
 		return
 	var offer: BizarreMarket.Offer = offers[_bizarre_idx]
 	var target_slot: int = -1
-	var needs_rare: bool = offer.kind == BizarreMarket.Kind.REFORGE or (offer.kind == BizarreMarket.Kind.PACT and offer.pact_mode == "item")
-	if needs_rare:
-		var rares: Array[int] = BizarreMarket.get_rare_inventory_slots()
-		if not rares.is_empty():
-			target_slot = rares[clampi(_rare_pick_idx, 0, rares.size() - 1)]
+	var rares: Array[int] = BizarreMarket.rare_slots_for(offer)
+	if not rares.is_empty():
+		target_slot = rares[clampi(_rare_pick_idx, 0, rares.size() - 1)]
 	var res: Dictionary = GameState.bizarre_market.buy(_bizarre_idx, target_slot)
 	var ok: bool = bool(res["ok"])
 	SoundManager.play_sfx("emerald_chime" if ok else "shop_deny")
@@ -1074,6 +1099,8 @@ func _move_cursor(dx: int, dy: int) -> void:
 					var next: int = clampi(_bizarre_idx + dy + dx, 0, count - 1)
 					changed = next != _bizarre_idx
 					_bizarre_idx = next
+					if changed:
+						_rare_pick_idx = 0
 	if changed:
 		SoundManager.play_sfx("ui_click")
 		_clear_confirmations()
@@ -1089,7 +1116,8 @@ func _step_aux(delta: int) -> void:
 			SoundManager.play_sfx("ui_click")
 			refresh()
 	elif _tab == Tab.BIZARRE and BizarreMarket.is_unlocked():
-		var rares: Array[int] = BizarreMarket.get_rare_inventory_slots()
+		var offers: Array[BizarreMarket.Offer] = GameState.bizarre_market.get_offers()
+		var rares: Array[int] = BizarreMarket.rare_slots_for(offers[clampi(_bizarre_idx, 0, offers.size() - 1)])
 		if rares.size() > 1:
 			_rare_pick_idx = posmod(_rare_pick_idx + delta, rares.size())
 			SoundManager.play_sfx("ui_click")
@@ -1103,7 +1131,7 @@ func _reset_status() -> void:
 		Tab.SELL:
 			_set_status("Raros/únicos piden confirmación · Recompra hasta salir", UiTheme.TEXT_MUTED)
 		Tab.BIZARRE:
-			_set_status("Cambia en cada expedición · Lee las condiciones antes", UiTheme.TEXT_MUTED)
+			_set_status("Cambia por expedición · Sube con tu nivel", UiTheme.TEXT_MUTED)
 
 
 func _set_status(text: String, color: Color) -> void:

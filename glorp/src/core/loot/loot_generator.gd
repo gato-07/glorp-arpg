@@ -1,5 +1,19 @@
 class_name LootGenerator
 extends RefCounted
+## Qué cae y de quién. La mejora sale de la élite: campeones, guardianes y jefes dan más de cuatro de
+## cada cinco raros de una zona; los enemigos del montón, piezas comunes y mágicas para ir tirando.
+
+## Probabilidad de que un enemigo suelte equipo y, de esas piezas, de que sea raro (el resto, mágico
+## hasta el segundo valor y común lo demás).
+const NORMAL_GEAR: float = 0.035
+const NORMAL_RARE: float = 0.03
+const CHAMPION_GEAR: float = 0.56
+const CHAMPION_RARE: float = 0.40
+const CHEST_GEAR: float = 0.70
+const CHEST_RARE: float = 0.10
+const BOSS_SECOND_RARE: float = 0.35
+## Raro en el premio de un lugar de interés, según lo que cueste ganarlo; si no, mágico.
+const POI_RARE: Dictionary = {"cursed_chest": 0.50, "totem": 0.30, "camp": 0.25, "well": 0.10, "vending": 0.08}
 
 const RARE_FIRST: Array[String] = [
 	"Grito",
@@ -259,8 +273,8 @@ static func create_instance(
 	return inst
 
 
-## zone_tier decide qué objetos base y qué únicos pueden salir y, sin rareza forzada, la probabilidad
-## de estos. affix_count: afijos exactos de un mágico o raro; -1 = al azar.
+## zone_tier decide qué objetos base y qué únicos pueden salir. Sin rareza forzada, la de un enemigo
+## normal. affix_count: afijos exactos de un mágico o raro; -1 = al azar.
 static func generate_item(
 	item_level: int,
 	forced_rarity: int = -1,
@@ -275,16 +289,13 @@ static func generate_item(
 
 	var rarity: int = forced_rarity
 	if rarity < 0:
-		var bonus: float = minf(12.0, float(lvl - 1) * 1.4)
-		var w_common: float = maxf(18.0, 46.0 - bonus)
-		var w_magic: float = 32.0 + bonus * 0.30
-		var w_rare: float = 17.0 + bonus * 0.45
-		var roll: float = r.randf() * (w_common + w_magic + w_rare)
+		var magic: float = minf(0.65, 0.45 + 0.02 * float(lvl - 1))
+		var roll: float = r.randf()
 		if LegendaryOdds.roll("normal", zone_tier, r):
 			rarity = GameEnums.ItemRarity.UNIQUE
-		elif roll < w_rare:
+		elif roll < NORMAL_RARE:
 			rarity = GameEnums.ItemRarity.RARE
-		elif roll < w_rare + w_magic:
+		elif roll < NORMAL_RARE + magic:
 			rarity = GameEnums.ItemRarity.MAGIC
 		else:
 			rarity = GameEnums.ItemRarity.COMMON
@@ -350,7 +361,7 @@ static func drop_level(zone_level: int, _player_level: int = 0, source: String =
 
 
 ## zone_tier: progreso de la zona (ZoneRegistry.tier_of). Cae poco y con criterio: una
-## zona limpia deja una docena de piezas, y casi la mitad viene del jefe, los campeones y los cofres.
+## zona limpia deja una docena de piezas, y dos tercios vienen del jefe, los campeones y los cofres.
 static func roll_enemy_drops(
 	tier: String,
 	level: int,
@@ -365,7 +376,7 @@ static func roll_enemy_drops(
 	match tier:
 		"boss":
 			_add_gear(drops, lvl, _roll_rarity("boss", zone_tier, r, 1.0, 1.0), r, tree_points, zone_tier)
-			_add_gear(drops, lvl, GameEnums.ItemRarity.RARE if r.randf() < 0.35 else GameEnums.ItemRarity.MAGIC, r, tree_points, zone_tier)
+			_add_gear(drops, lvl, GameEnums.ItemRarity.RARE if r.randf() < BOSS_SECOND_RARE else GameEnums.ItemRarity.MAGIC, r, tree_points, zone_tier)
 			_add_stack(drops, "potion_hp", 2)
 			_add_stack(drops, "potion_mana", 1)
 			_add_stack(drops, _roll_consumable_id(r), 1)
@@ -377,16 +388,16 @@ static func roll_enemy_drops(
 			_add_stack(drops, "glorp_shard", r.randi_range(5, 10))
 
 		"champion":
-			if r.randf() < 0.42:
-				_add_gear(drops, lvl, _roll_rarity("champion", zone_tier, r, 0.32, 1.0), r, tree_points, zone_tier)
+			if r.randf() < CHAMPION_GEAR:
+				_add_gear(drops, lvl, _roll_rarity("champion", zone_tier, r, CHAMPION_RARE, 1.0), r, tree_points, zone_tier)
 			if r.randf() < 0.30:
 				_add_stack(drops, _roll_consumable_id(r), 1)
 			if r.randf() < 0.50:
 				_add_stack(drops, "glorp_shard", r.randi_range(1, 3))
 
 		"chest":
-			if r.randf() < 0.70:
-				_add_gear(drops, lvl, _roll_rarity("chest", zone_tier, r, 0.28, 0.85), r, tree_points, zone_tier)
+			if r.randf() < CHEST_GEAR:
+				_add_gear(drops, lvl, _roll_rarity("chest", zone_tier, r, CHEST_RARE, 0.90), r, tree_points, zone_tier)
 			if r.randf() < 0.65:
 				_add_stack(drops, _roll_consumable_id(r), 1)
 
@@ -394,7 +405,7 @@ static func roll_enemy_drops(
 			var roll: float = r.randf()
 			if roll < 0.06:
 				_add_stack(drops, _roll_consumable_id(r), 1)
-			elif roll < 0.09:
+			elif roll < 0.06 + NORMAL_GEAR:
 				_add_gear(drops, lvl, -1, r, tree_points, zone_tier)
 
 	return drops

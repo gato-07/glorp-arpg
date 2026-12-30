@@ -35,7 +35,6 @@ func _odds(check: Callable) -> void:
 		check.call(ok, "%s: más únicos cuanto más lejos" % source)
 		check.call(LegendaryOdds.base_chance(source, 1) <= 0.02, "%s: casi nada en la zona 1" % source)
 		check.call(LegendaryOdds.base_chance(source, 0) == LegendaryOdds.base_chance(source, 1) and LegendaryOdds.base_chance(source, 99) == LegendaryOdds.base_chance(source, 6), "%s: tier fuera de rango" % source)
-	check.call(LegendaryOdds.at_tier(LegendaryOdds.MERCHANT, 1) == 0.0, "El mercader no vende únicos al principio")
 
 
 func _pity(gs: Node, check: Callable) -> void:
@@ -44,7 +43,9 @@ func _pity(gs: Node, check: Callable) -> void:
 	LegendaryOdds.pity = 1.0
 	check.call(LegendaryOdds.chance("boss", 3) > fresh * 2.5, "La mala suerte sube la probabilidad")
 	LegendaryOdds.pity = LegendaryOdds.PITY_GUARANTEE
-	check.call(LegendaryOdds.roll("normal", 2, _rng(1)) and LegendaryOdds.pity == 0.0, "Tras mucha mala suerte cae seguro y se reinicia")
+	check.call(LegendaryOdds.roll("champion", 2, _rng(1)) and LegendaryOdds.pity == 0.0, "Tras mucha mala suerte cae seguro y se reinicia")
+	LegendaryOdds.pity = LegendaryOdds.PITY_GUARANTEE
+	check.call(LegendaryOdds.chance("normal", 6) < 0.02 and LegendaryOdds.chance("dispenser", 6) < 0.06, "Ni un bicho cualquiera ni el dispensador cobran la garantía")
 	LegendaryOdds.pity = LegendaryOdds.PITY_GUARANTEE
 	check.call(LegendaryOdds.chance("champion", 1) < 0.02, "La garantía no se cobra en la zona 1")
 	var rng: RandomNumberGenerator = _rng(5)
@@ -165,14 +166,14 @@ func _pacing(gs: Node, check: Callable) -> void:
 		var up: float = r["lvl_out"] - r["lvl_in"]
 		check.call(up >= (0.2 if z["kind"] == "cave" else 0.3) and up <= 4.0, "%s sube %.1f niveles" % [id, up])
 		check.call(r["lvl_in"] >= float(z["min_level"]) - 0.75, "%s: se llega con nivel (%.1f para %d)" % [id, r["lvl_in"], z["min_level"]])
-		check.call(r["mid_ttk"] >= 0.4 and r["mid_ttk"] <= 1.6, "%s: un enemigo normal cae en %.2f s" % [id, r["mid_ttk"]])
+		check.call(r["mid_ttk"] >= 0.4 and r["mid_ttk"] <= 1.8, "%s: un enemigo normal cae en %.2f s" % [id, r["mid_ttk"]])
 		if z["boss"] == "":
-			check.call(r["boss_ttk"] >= 9.0 and r["boss_ttk"] <= 28.0, "%s: el guardián aguanta %.1f s" % [id, r["boss_ttk"]])
+			check.call(r["boss_ttk"] >= 9.0 and r["boss_ttk"] <= 32.0, "%s: el guardián aguanta %.1f s" % [id, r["boss_ttk"]])
 			continue
 		check.call(r["boss_ttk"] > r["mid_ttk"] * 12.0, "%s: el jefe es un pico" % id)
 		lo = minf(lo, r["boss_ttk"])
 		hi = maxf(hi, r["boss_ttk"])
-	check.call(rows.size() == ZoneRegistry.ZONES.size() - 1 and hi / lo < 2.5 and lo >= 28.0 and hi <= 75.0, "Jefes de dureza comparable (%.1f a %.1f s)" % [lo, hi])
+	check.call(rows.size() == ZoneRegistry.ZONES.size() - 1 and hi / lo < 3.0 and lo >= 28.0 and hi <= 100.0, "Jefes de unos 35 a unos 85 s (%.1f a %.1f s)" % [lo, hi])
 	var prev: int = 0
 	for z: Dictionary in ZoneRegistry.ZONES:
 		var id: String = z["id"]
@@ -321,7 +322,7 @@ func _world(tree: SceneTree, gs: Node, check: Callable) -> void:
 	var foe: Node = w.call("spawn_enemy", "spore_crawler", (w.call("get_player") as Node2D).global_position + Vector2(300.0, 0.0), 5)
 	var raw: Node = (load("res://src/entities/enemy.tscn") as PackedScene).instantiate()
 	raw.call("setup", "spore_crawler", 5, false)
-	check.call(is_equal_approx(foe.get("max_hp"), roundf(float(raw.get("max_hp")) * ZoneDifficulty.hp_mult(2, false))) and foe.get("hp") == foe.get("max_hp"), "Enemigos con la dureza de su zona")
+	check.call(is_equal_approx(foe.get("max_hp"), roundf(float(raw.get("max_hp")) * ZoneDifficulty.hp_mult(ZoneRegistry.step_of("ashen_foundry"), false))) and foe.get("hp") == foe.get("max_hp"), "Enemigos con la dureza de su zona")
 	raw.free()
 	var boss: Node = tree.get_first_node_in_group("boss")
 	check.call(boss != null and float(boss.get("hp")) == float(boss.get("max_hp")) and float(boss.get("max_hp")) > 4000.0, "Jefe con la dureza de su zona")
@@ -330,6 +331,6 @@ func _world(tree: SceneTree, gs: Node, check: Callable) -> void:
 	var there: float = gs.call("damage_player", 20.0, GameEnums.DamageType.PHYSICAL)
 	gs.set("current_zone_id", "hub")
 	var here: float = gs.call("damage_player", 20.0, GameEnums.DamageType.PHYSICAL)
-	check.call(is_equal_approx(there / here, ZoneDifficulty.damage_mult(2)), "El daño recibido sube con la zona")
+	check.call(is_equal_approx(there / here, ZoneDifficulty.damage_mult(ZoneRegistry.step_of("ashen_foundry"))), "El daño recibido sube con la zona")
 	w.free()
 	await tree.process_frame

@@ -21,6 +21,7 @@ var party_strip: PartyStrip
 var waypoint_modal: WaypointModal
 var shop_panel: ShopPanel
 var trainer_panel: TrainerPanel
+var slot_machine_panel: SlotMachinePanel
 var dialog_box: DialogBox
 var codex_panel: CodexPanel
 var room_panel: RoomPanel
@@ -416,7 +417,7 @@ func bind_world(zone: ZoneData, player: Node2D, memory: ZoneMemory = null) -> vo
 
 
 func _panels() -> Array[Control]:
-	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel, meal_panel, trade_panel, quest_panel, quest_journal_panel]
+	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel, meal_panel, trade_panel, quest_panel, quest_journal_panel, slot_machine_panel]
 
 
 # Un panel alto ocupa la franja superior: se oculta para no dejar iconos a medias.
@@ -872,6 +873,7 @@ func _build_overlays_and_modals() -> void:
 	waypoint_modal = WaypointModal.new()
 	shop_panel = ShopPanel.new()
 	trainer_panel = TrainerPanel.new()
+	slot_machine_panel = SlotMachinePanel.new()
 	dialog_box = DialogBox.new()
 	codex_panel = CodexPanel.new()
 	room_panel = RoomPanel.new()
@@ -1000,6 +1002,8 @@ func _connect_signals() -> void:
 		Net.trade.party.opened.connect(_on_trade_opened)
 	if not EventBus.shop_requested.is_connected(_on_shop_requested):
 		EventBus.shop_requested.connect(_on_shop_requested)
+	if not EventBus.slot_machine_requested.is_connected(_on_slot_machine_requested):
+		EventBus.slot_machine_requested.connect(_on_slot_machine_requested)
 	if not EventBus.trainer_requested.is_connected(_on_trainer_requested):
 		EventBus.trainer_requested.connect(_on_trainer_requested)
 	if not EventBus.boss_spawned.is_connected(_on_boss_spawned):
@@ -1048,6 +1052,8 @@ func _disconnect_signals() -> void:
 		Net.trade.party.opened.disconnect(_on_trade_opened)
 	if EventBus.shop_requested.is_connected(_on_shop_requested):
 		EventBus.shop_requested.disconnect(_on_shop_requested)
+	if EventBus.slot_machine_requested.is_connected(_on_slot_machine_requested):
+		EventBus.slot_machine_requested.disconnect(_on_slot_machine_requested)
 	if EventBus.trainer_requested.is_connected(_on_trainer_requested):
 		EventBus.trainer_requested.disconnect(_on_trainer_requested)
 	if EventBus.boss_spawned.is_connected(_on_boss_spawned):
@@ -1191,6 +1197,10 @@ func _on_trade_opened() -> void:
 
 func _on_shop_requested() -> void:
 	_open_panel(shop_panel)
+
+
+func _on_slot_machine_requested() -> void:
+	_open_panel(slot_machine_panel)
 
 
 func _on_trainer_requested() -> void:

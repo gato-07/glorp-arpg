@@ -5,14 +5,14 @@ extends RefCounted
 ## siguientes y se pone a cero al caer uno. GameState la guarda con la partida.
 
 const CHANCE: Dictionary = {
-	"boss": [0.02, 0.10, 0.15, 0.20, 0.25, 0.30],
-	"champion": [0.003, 0.012, 0.018, 0.025, 0.032, 0.040],
+	"boss": [0.02, 0.11, 0.17, 0.23, 0.29, 0.35],
+	"champion": [0.003, 0.016, 0.025, 0.034, 0.043, 0.052],
 	"chest": [0.004, 0.016, 0.025, 0.034, 0.043, 0.052],
-	"normal": [0.002, 0.009, 0.014, 0.019, 0.024, 0.029],
-	"dispenser": [0.005, 0.020, 0.030, 0.040, 0.050, 0.060],
+	"normal": [0.0005, 0.001, 0.0015, 0.002, 0.0025, 0.003],
+	"dispenser": [0.00125, 0.005, 0.0075, 0.010, 0.0125, 0.015],
 }
-## Hueco de escaparate del mercader. No usa la mala suerte: sus ofertas dependen solo de la semilla.
-const MERCHANT: Array[float] = [0.0, 0.08, 0.13, 0.18, 0.23, 0.28]
+## Solo estas fuentes cobran el único «debido»: ni un bicho cualquiera ni el dispensador lo regalan.
+const PITY_PAYS: Array[String] = ["boss", "champion", "chest"]
 const PITY_GUARANTEE: float = 2.5
 
 static var pity: float = 0.0
@@ -28,7 +28,7 @@ static func base_chance(source: String, zone_tier: int) -> float:
 
 ## Recién caído uno la suerte baja a la mitad; con un único "debido" ya es normal y sigue subiendo.
 static func chance(source: String, zone_tier: int) -> float:
-	if zone_tier > 1 and pity >= PITY_GUARANTEE:
+	if zone_tier > 1 and pity >= PITY_GUARANTEE and PITY_PAYS.has(source):
 		return 1.0
 	return minf(1.0, base_chance(source, zone_tier) * (0.5 + pity))
 

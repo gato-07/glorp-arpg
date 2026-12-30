@@ -82,6 +82,12 @@ const IDS: Array[String] = [
 	"maw_bite",
 	"train_horn",
 	"single_cut",
+	"slot_lever",
+	"slot_spin",
+	"slot_stop",
+	"slot_win",
+	"slot_jackpot",
+	"slot_lose",
 ]
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -459,6 +465,53 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 				[_metal(0.90, [1864.7, 2793.8, 4186.0], 0.34, 1.8), 0.06, 0.9],
 				[_boom(0.36, 160.0, 34.0, 0.9), 0.06, 0.8],
 				[_noise(0.10, 0.6, 8000.0, 2200.0, 2.0), 0.05, 0.7],
+			])
+		"slot_lever":
+			# Trinquete que baja y muelle que lo devuelve
+			return _layer([
+				[_clack(380.0), 0.0, 0.8],
+				[_clack(460.0), 0.06, 0.8],
+				[_clack(560.0), 0.12, 0.9],
+				[_boom(0.16, 170.0, 60.0, 0.8), 0.17, 0.8],
+				[_metal(0.24, [622.0, 1480.0, 2217.0], 0.35, 2.6), 0.18, 0.6],
+			])
+		"slot_spin":
+			# Un cuarto de segundo de engranaje; el panel lo repite mientras giran
+			return _layer([
+				[_clack(900.0), 0.0, 0.45],
+				[_clack(980.0), 0.06, 0.45],
+				[_clack(900.0), 0.12, 0.45],
+				[_clack(980.0), 0.18, 0.45],
+				[_noise(0.24, 0.22, 1800.0, 1400.0, 0.6), 0.0, 0.5],
+			])
+		"slot_stop":
+			return _layer([
+				[_clack(520.0), 0.0, 1.0],
+				[_boom(0.10, 190.0, 80.0, 0.8), 0.0, 0.8],
+				[_metal(0.10, [1244.5, 2489.0], 0.3, 3.0), 0.01, 0.5],
+			])
+		"slot_win":
+			return _layer([
+				[_make_arpeggio([659.25, 783.99, 1046.5, 1318.5], 0.07, 0.30, "square"), 0.0, 0.5],
+				[_metal(0.20, [2093.0, 3136.0, 4699.0], 0.35, 2.8), 0.10, 0.7],
+				[_metal(0.20, [1975.0, 2960.0, 4430.0], 0.35, 2.8), 0.19, 0.6],
+				[_metal(0.26, [2349.0, 3520.0, 4978.0], 0.35, 2.4), 0.28, 0.7],
+			])
+		"slot_jackpot":
+			# Tres campanadas (una por bolsa) y la fanfarria encima
+			return _layer([
+				[_metal(0.50, [523.25, 1046.5, 1568.0], 0.45, 2.0), 0.0, 0.8],
+				[_metal(0.50, [659.25, 1318.5, 1975.5], 0.45, 2.0), 0.22, 0.8],
+				[_metal(0.70, [783.99, 1568.0, 2349.3], 0.45, 1.8), 0.44, 0.9],
+				[_boom(0.45, 150.0, 46.0, 0.9), 0.66, 0.8],
+				[_make_arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5, 1568.0], 0.08, 0.34, "square"), 0.66, 0.5],
+				[_make_chord(1.50, [523.25, 659.25, 783.99, 1046.5, 1568.0], 0.55, "triangle"), 1.14, 0.9],
+				[_metal(1.20, [2093.0, 3136.0, 4186.0], 0.24, 1.8), 1.14, 0.6],
+			])
+		"slot_lose":
+			return _layer([
+				[_make_sweep(0.12, 233.0, 208.0, 0.26, 0.0, "triangle"), 0.0, 0.8],
+				[_make_sweep(0.20, 185.0, 139.0, 0.28, 0.0, "triangle"), 0.13, 0.8],
 			])
 		_:
 			return PackedFloat32Array([0.0])

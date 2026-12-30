@@ -193,6 +193,5 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 		a.summary_text = str(ad.get("text", ""))
 		a.bonuses = StatBlock.from_dict(ad.get("bonuses", {}) as Dictionary)
 		it.affixes.append(a)
-	if not d.has("v"):
-		ItemScaling.rescale_legacy(it)
+	ItemScaling.upgrade(it, ItemScaling.version_of(d))
 	return it

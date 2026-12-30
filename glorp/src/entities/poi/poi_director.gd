@@ -96,19 +96,19 @@ func block(i: int, choice: int) -> String:
 			if alive(i) > 0:
 				return "La guardia sigue de turno"
 		"well":
-			if choice == BY_SHARDS and GameState.shards < PoiCatalog.WELL_SHARDS:
+			if choice == BY_SHARDS and GameState.shards < PoiCatalog.well_price(memory.level):
 				return "Te faltan Esquirlas. Por la izquierda acepta sangre"
 		"vending":
 			if GameState.shards < _price(i):
 				return "Necesitas %d Esquirlas" % _price(i)
 		"graveyard":
-			if GameState.shards < PoiCatalog.REPAIR_PRICE:
-				return "Repararla cuesta %d Esquirlas" % PoiCatalog.REPAIR_PRICE
+			if GameState.shards < PoiCatalog.repair_price(memory.level):
+				return "Repararla cuesta %d Esquirlas" % PoiCatalog.repair_price(memory.level)
 	return ""
 
 
 func _price(i: int) -> int:
-	return PoiCatalog.VENDING_PRICES[clampi(int(memory.pois[i]["n"]), 0, PoiCatalog.VENDING_PRICES.size() - 1)]
+	return PoiCatalog.vending_price(int(memory.pois[i]["n"]), memory.level)
 
 
 func request(i: int, choice: int) -> void:
@@ -155,12 +155,12 @@ func resolve(i: int, choice: int, who: int) -> void:
 			_raise_turret(i)
 			_spawn_foes(i, 6, true, 96.0)
 		"well":
-			var event: String = _roll({"well_shards": 32, "well_buff": 28, "well_item": 15, "well_spit": 25})
+			var event: String = _roll(PoiCatalog.WELL_ODDS)
 			_commit(i, event, DONE, 1, who, choice)
 			if event == "well_spit":
 				_spawn_foes(i, 3, false, 52.0)
 		"vending":
-			_commit(i, _roll({"vend_none": 28, "vend_potion": 34, "vend_shards": 20, "vend_item": 18}), DONE if n + 1 >= PoiCatalog.uses("vending") else IDLE, n + 1, who, choice)
+			_commit(i, _roll(PoiCatalog.VENDING_ODDS), DONE if n + 1 >= PoiCatalog.uses("vending") else IDLE, n + 1, who, choice)
 
 
 func _roll(weights: Dictionary) -> String:
@@ -277,14 +277,14 @@ func apply(i: int, event: String, found: bool, stage: int, n: int, who: int, cho
 		"well_shards":
 			_say("El pozo devuelve de más", GOLD)
 			if mine:
-				world.drop_shards(_rng.randi_range(22, 34), at)
+				world.drop_shards(_rng.randi_range(PoiCatalog.WELL_CHANGE.x, PoiCatalog.WELL_CHANGE.y), at)
 		"well_buff":
 			_say("El pozo te ha caído bien. O al revés", color)
 			_bless(["fury", "stone", "haste", "thirst"][i % 4], at)
 		"well_item":
 			_say("El pozo escupe algo que no era suyo", GOLD)
 			if mine:
-				world.drop_item(_roll_item(0.7), at)
+				world.drop_item(_roll_item("well"), at)
 		"well_spit":
 			SoundManager.play_sfx("void_summon", 0.05, -7.0)
 			_say("El pozo tenía inquilinos", RED)
@@ -299,11 +299,11 @@ func apply(i: int, event: String, found: bool, stage: int, n: int, who: int, cho
 		"vend_shards":
 			_say("Devuelve cambio de otra persona", GOLD)
 			if mine:
-				world.drop_shards(_rng.randi_range(14, 24), at)
+				world.drop_shards(_rng.randi_range(PoiCatalog.VENDING_CHANGE.x, PoiCatalog.VENDING_CHANGE.y), at)
 		"vend_item":
 			_say("Se atasca, tiembla y suelta un objeto", GOLD)
 			if mine:
-				world.drop_item(_roll_item(0.45), at)
+				world.drop_item(_roll_item("vending"), at)
 	if _kind(i) == "vending" and stage == DONE:
 		_say("La expendedora se apaga con dignidad", GREY)
 
@@ -316,14 +316,14 @@ func _pay(i: int, choice: int, n: int) -> void:
 	match _kind(i):
 		"well":
 			if choice == BY_SHARDS:
-				_spend(PoiCatalog.WELL_SHARDS)
+				_spend(PoiCatalog.well_price(memory.level))
 			else:
 				_bleed(GameState.computed_stats.max_hp * PoiCatalog.WELL_BLOOD)
 		"vending":
-			_spend(PoiCatalog.VENDING_PRICES[clampi(n - 1, 0, PoiCatalog.VENDING_PRICES.size() - 1)])
+			_spend(PoiCatalog.vending_price(n - 1, memory.level))
 		"graveyard":
 			if n == 1 and _stage(i) == ACTIVE:
-				_spend(PoiCatalog.REPAIR_PRICE)
+				_spend(PoiCatalog.repair_price(memory.level))
 		"shrine":
 			if str(memory.zone.pois[i]["variant"]) == "idol":
 				_bleed(GameState.current_hp * PoiCatalog.IDOL_PRICE)
@@ -355,9 +355,9 @@ func _bless(variant: String, at: Vector2) -> void:
 	EventBus.toast_message.emit(str(s["gain"]), s["color"] as Color)
 
 
-func _roll_item(rare: float) -> ItemInstance:
+func _roll_item(kind: String) -> ItemInstance:
 	var tier: int = ZoneRegistry.tier_of(memory.zone.id)
-	var rarity: int = GameEnums.ItemRarity.RARE if _rng.randf() < rare else GameEnums.ItemRarity.MAGIC
+	var rarity: int = GameEnums.ItemRarity.RARE if _rng.randf() < float(LootGenerator.POI_RARE[kind]) else GameEnums.ItemRarity.MAGIC
 	if LegendaryOdds.roll("chest", tier, _rng):
 		rarity = GameEnums.ItemRarity.UNIQUE
 	return LootGenerator.generate_item(LootGenerator.drop_level(memory.level, GameState.level, "champion"), rarity, _rng, GameState.skill_tree.get_all_tree_points(), tier)
@@ -369,22 +369,22 @@ func _reward(i: int, at: Vector2) -> void:
 	match _kind(i):
 		"cursed_chest":
 			_say("Condiciones cumplidas. El cofre cede", GOLD)
-			world.drop_item(_roll_item(1.0), at)
+			world.drop_item(_roll_item("cursed_chest"), at)
 			world.drop_shards(_rng.randi_range(8, 14), at)
 		"camp":
 			_say("Tesoro sin guardia: tuyo", GOLD)
-			world.drop_item(_roll_item(0.55), at)
+			world.drop_item(_roll_item("camp"), at)
 			world.drop_shards(_rng.randi_range(6, 10), at)
 		"totem":
 			_say("Reclamación resuelta", GOLD)
-			world.drop_item(_roll_item(0.65), at)
+			world.drop_item(_roll_item("totem"), at)
 			world.drop_shards(_rng.randi_range(5, 9), at)
 		"stash":
 			_say("Alguien ahorró para ti sin saberlo", GOLD)
 			world.drop_shards(_rng.randi_range(16, 26), at)
 		"graveyard":
 			_say("La chatarra vuelve a descansar", GOLD)
-			world.drop_shards(_rng.randi_range(18, 28), at)
+			world.drop_shards(_rng.randi_range(PoiCatalog.REPAIR_REWARD.x, PoiCatalog.REPAIR_REWARD.y), at)
 			_bless("stone", at)
 
 

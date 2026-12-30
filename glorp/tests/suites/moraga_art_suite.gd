@@ -5,6 +5,7 @@ extends RefCounted
 func run(_tree: SceneTree, check: Callable) -> void:
 	_test_moraga_anims(check)
 	_test_moraga_portrait(check)
+	_test_moraga_lounge(check)
 	_test_kitchen_props(check)
 	_test_meal_icons(check)
 	_test_unknown_ids(check)
@@ -112,6 +113,21 @@ func _test_moraga_portrait(check: Callable) -> void:
 	check.call(p_patch >= 35 and p_stripe >= 10, "Retrato muestra manchita gris con rayas oscuras (%d gris, %d raya)" % [p_patch, p_stripe])
 	check.call(_tabby_is_centred(p0, Rect2i(22, 19, 29, 11), 36), "Mancha del retrato centrada en la cabeza")
 	check.call(p_forehead_white >= 20, "Retrato mantiene la frente blanca sobre los ojos (%d px)" % p_forehead_white)
+
+
+func _test_moraga_lounge(check: Callable) -> void:
+	var first: Dictionary = {}
+	for mood: String in MoragaLoungeArt.MOODS:
+		var unique: Dictionary = {}
+		var fits: bool = true
+		for f: int in range(MoragaLoungeArt.FRAMES):
+			var img: Image = MoragaLoungeArt.build(mood, f)
+			fits = fits and img.get_size() == MoragaLoungeArt.SIZE and _opaque_bounds(img).size.x >= 100 and _opaque_bounds(img).position.y > 0
+			unique[hash(img.get_data())] = true
+		check.call(fits, "Moraga recostado cabe en su lienzo (%s)" % mood)
+		check.call(unique.size() >= 6, "Moraga recostado se mueve (%s: %d)" % [mood, unique.size()])
+		first[hash(MoragaLoungeArt.build(mood, 0).get_data())] = true
+	check.call(first.size() == MoragaLoungeArt.MOODS.size(), "Moraga recostado cambia de gesto")
 
 
 func _test_kitchen_props(check: Callable) -> void:

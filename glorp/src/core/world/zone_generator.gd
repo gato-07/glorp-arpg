@@ -143,6 +143,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	zone.cook_tile = Vector2i(9, 26)
 	zone.table_tile = Vector2i(13, 27)
 	zone.juan_tile = Vector2i(21, 21)
+	zone.slot_tile = Vector2i(12, 14) # entre el puesto de Bibb y el dispensador, sin pisar la calzada
 	# Uno solo para medir y una pareja para probar golpes de área; y los tres del patio
 	zone.dummy_tiles = [Vector2i(36, 26), Vector2i(40, 26), Vector2i(42, 27), Vector2i(33, 15), Vector2i(41, 15), Vector2i(41, 19)]
 
@@ -165,6 +166,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		zone.cook_tile,
 		zone.table_tile,
 		zone.juan_tile,
+		zone.slot_tile,
 		portal_tile,
 	]
 	var blocked: Array[Vector2i] = key_tiles.duplicate()

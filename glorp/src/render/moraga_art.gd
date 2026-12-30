@@ -646,32 +646,52 @@ static func build_portrait(f: int, talking: bool) -> Image:
 	_ball(img, 36.0, float(64 + b), 2.3, 2.3, GLORP, glow_g)
 	_p(img, 35, 63 + b, GLORP[3])
 
-	# Orejas que nacen del propio cráneo (su base queda tapada por la cabeza en curva continua)
-	var ear_t: int = -1 if fr in [16, 17] else 0
-	_portrait_ear(img, 36.0, float(35 + b), -1, ear_t)
-	_portrait_ear(img, 36.0, float(35 + b), 1, 0)
-
-	# Cabeza felina blanca (volumétrica con mejillas marcadas)
-	_ball(img, 36.0, float(35 + b), 16.5, 14.5, FUR, 1.12)
-	_ball(img, 26.0, float(39 + b), 8.5, 7.2, FUR, 1.10)
-	_ball(img, 46.0, float(39 + b), 8.5, 7.2, FUR, 0.96)
-	_ball(img, 36.0, float(44 + b), 9.5, 6.2, FUR, 1.06)
-	# Reflejo cálido muy sutil del fogón en el borde inferior izquierdo de la mejilla
-	for y: int in range(41 + b, 47 + b):
-		_blend(img, 20, y, Color(FIRE_O, 0.22))
-		_blend(img, 21, y, Color(FIRE_Y, 0.14))
-
-	# Manchita atigrada gris romana pequeña y redondeada en lo alto de la cabeza (frente blanca)
-	_portrait_head_patch(img, 36.0, float(35 + b))
-
-	# Ojos felinos serios, entornados, con parpadeo
-	var blink: bool = fr in [8, 9, 20]
 	var look: int = 0
 	if not talking:
 		look = 1 if fr in [3, 4, 5, 6] else (-1 if fr in [13, 14, 15] else 0)
+	var open: int = [0, 1, 2, 1, 0, 2][fr % 6] if talking else 0
+	draw_face(img, 36, 35 + b, fr in [8, 9, 20], look, open, -1 if fr in [16, 17] else 0, true)
+
+	# Vapor suave que sube del fogón por la izquierda
+	for k: int in range(3):
+		var step: int = (fr + k * 8) % 24
+		var sx: int = 4 + k * 3 + roundi(sin(TAU * float(step) / 24.0) * 2.0)
+		var sy: int = 50 - step * 2
+		var a: float = 0.44 * (1.0 - float(step) / 24.0)
+		if sy >= 2 and a > 0.08:
+			_blend(img, sx, sy, Color(STEAM, a))
+			_blend(img, sx + 1, sy, Color(STEAM, a * 0.7))
+			_blend(img, sx, sy + 1, Color(STEAM, a * 0.5))
+
+	return img
+
+
+## Cara de cerca, sin fondo: la del retrato y la de MoragaLoungeArt. `open` es cuánto abre la boca
+## y `warm`, el reflejo del fogón en la mejilla.
+static func draw_face(img: Image, cx: int, cy: int, blink: bool, look: int, open: int, ear_t: int, warm: bool) -> void:
+	var fx: float = float(cx)
+	# Orejas que nacen del propio cráneo (su base queda tapada por la cabeza en curva continua)
+	_portrait_ear(img, fx, float(cy), -1, ear_t)
+	_portrait_ear(img, fx, float(cy), 1, 0)
+
+	# Cabeza felina blanca (volumétrica con mejillas marcadas)
+	_ball(img, fx, float(cy), 16.5, 14.5, FUR, 1.12)
+	_ball(img, fx - 10.0, float(cy + 4), 8.5, 7.2, FUR, 1.10)
+	_ball(img, fx + 10.0, float(cy + 4), 8.5, 7.2, FUR, 0.96)
+	_ball(img, fx, float(cy + 9), 9.5, 6.2, FUR, 1.06)
+	# Reflejo cálido muy sutil del fogón en el borde inferior izquierdo de la mejilla
+	if warm:
+		for y: int in range(cy + 6, cy + 12):
+			_blend(img, cx - 16, y, Color(FIRE_O, 0.22))
+			_blend(img, cx - 15, y, Color(FIRE_Y, 0.14))
+
+	# Manchita atigrada gris romana pequeña y redondeada en lo alto de la cabeza (frente blanca)
+	_portrait_head_patch(img, fx, float(cy))
+
+	# Ojos felinos serios, entornados, con parpadeo
 	for side: int in [0, 1]:
-		var ex: int = (25 if side == 0 else 41) + look
-		var ey: int = 33 + b
+		var ex: int = cx + (-11 if side == 0 else 5) + look
+		var ey: int = cy - 2
 		# Ceja seria inclinada suavemente hacia el entrecejo
 		_l(img, ex - 1, ey - (3 if side == 0 else 2), ex + 6, ey - (2 if side == 0 else 3), EYE_LID)
 		if blink:
@@ -690,42 +710,28 @@ static func build_portrait(f: int, talking: bool) -> Image:
 		_r(img, ex, ey + 4, 6, 1, FUR[1])
 
 	# Hocico, almohadillas suaves, nariz y boca seria (sin sonrisa; se abre al hablar)
-	_ball(img, 32.5, float(43 + b), 3.6, 2.4, FUR, 1.06)
-	_ball(img, 39.5, float(43 + b), 3.6, 2.4, FUR, 0.98)
-	_r(img, 34, 40 + b, 5, 2, NOSE)
-	_r(img, 35, 42 + b, 3, 1, NOSE_DARK)
-	_p(img, 35, 40 + b, Color("#ebbcc4"))
-	_r(img, 36, 43 + b, 1, 2, FUR[0])
-	_r(img, 32, 45 + b, 9, 1, Color("#564d5e"))
-	_p(img, 31, 46 + b, FUR[0])
-	_p(img, 41, 46 + b, FUR[0])
-	var open: int = [0, 1, 2, 1, 0, 2][fr % 6] if talking else 0
+	_ball(img, fx - 3.5, float(cy + 8), 3.6, 2.4, FUR, 1.06)
+	_ball(img, fx + 3.5, float(cy + 8), 3.6, 2.4, FUR, 0.98)
+	_r(img, cx - 2, cy + 5, 5, 2, NOSE)
+	_r(img, cx - 1, cy + 7, 3, 1, NOSE_DARK)
+	_p(img, cx - 1, cy + 5, Color("#ebbcc4"))
+	_r(img, cx, cy + 8, 1, 2, FUR[0])
+	_r(img, cx - 4, cy + 10, 9, 1, Color("#564d5e"))
+	_p(img, cx - 5, cy + 11, FUR[0])
+	_p(img, cx + 5, cy + 11, FUR[0])
 	if open > 0:
-		_r(img, 34, 46 + b, 5, open, Color("#3d1a26"))
+		_r(img, cx - 2, cy + 11, 5, open, Color("#3d1a26"))
 		if open >= 2:
-			_r(img, 35, 47 + b, 3, 1, NOSE_DARK)
-		_r(img, 34, 46 + b + open, 5, 1, FUR[0])
+			_r(img, cx - 1, cy + 12, 3, 1, NOSE_DARK)
+		_r(img, cx - 2, cy + 11 + open, 5, 1, FUR[0])
 
 	# Bigotes felinos nítidos
 	for side: int in [-1, 1]:
-		var wx0: int = 36 + side * 10
-		var wx1: int = 36 + side * 20
-		_l(img, wx0, 41 + b, wx1, 40 + b, FUR[0])
-		_l(img, wx0, 43 + b, wx1, 43 + b, FUR[0])
-		_l(img, wx0, 45 + b, wx1 - side * 2, 46 + b, FUR[1])
-
-	# Vapor suave que sube del fogón por la izquierda
-	for k: int in range(3):
-		var step: int = (fr + k * 8) % 24
-		var sx: int = 4 + k * 3 + roundi(sin(TAU * float(step) / 24.0) * 2.0)
-		var sy: int = 50 - step * 2
-		var a: float = 0.44 * (1.0 - float(step) / 24.0)
-		if sy >= 2 and a > 0.08:
-			_blend(img, sx, sy, Color(STEAM, a))
-			_blend(img, sx + 1, sy, Color(STEAM, a * 0.7))
-			_blend(img, sx, sy + 1, Color(STEAM, a * 0.5))
-
-	return img
+		var wx0: int = cx + side * 10
+		var wx1: int = cx + side * 20
+		_l(img, wx0, cy + 6, wx1, cy + 5, FUR[0])
+		_l(img, wx0, cy + 8, wx1, cy + 8, FUR[0])
+		_l(img, wx0, cy + 10, wx1 - side * 2, cy + 11, FUR[1])
 
 
 static func _portrait_backdrop(img: Image, glow: Vector2, radius: float, ramp: Array[Color]) -> void:

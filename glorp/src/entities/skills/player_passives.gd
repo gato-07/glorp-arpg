@@ -250,7 +250,7 @@ func try_decoy(raw: float, damage_type: int) -> bool:
 
 ## Lo que quitaría ese golpe, con la dureza de la zona ya contada.
 func _incoming(raw: float, damage_type: int) -> float:
-	var zone: float = ZoneDifficulty.damage_mult(ZoneRegistry.tier_of(GameState.current_zone_id))
+	var zone: float = ZoneDifficulty.damage_mult(ZoneRegistry.step_of(GameState.current_zone_id))
 	return StatCalculator.calculate_incoming_damage(raw * incoming_mult() * zone, damage_type, GameState.computed_stats)
 
 

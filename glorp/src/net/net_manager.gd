@@ -17,7 +17,7 @@ enum State { OFFLINE, CONNECTING, CLIENT, HOST }
 const MAX_PLAYERS: int = 4
 const DEFAULT_PORT: int = 24847
 ## Sube al cambiar cualquier mensaje: dos versiones distintas no pueden jugar juntas.
-const PROTOCOL: int = 7
+const PROTOCOL: int = 8
 const ROOM_NAME_MAX: int = 24
 ## Si el puerto está ocupado (dos copias en el mismo equipo) se prueban los siguientes.
 const PORT_TRIES: int = 5
@@ -453,7 +453,17 @@ func _new_member(look: Dictionary, slot: int) -> Dictionary:
 	return m
 
 
+## Cargar una zona dispara la latencia medida y ENet responde tirando casi todo lo no fiable durante
+## segundos: el compañero no aparecía o iba a saltos. Las posturas son pequeñas: que no tire ninguna.
+func _keep_poses(peer_id: int) -> void:
+	var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var peer: ENetPacketPeer = enet.get_peer(peer_id) if enet != null else null
+	if peer != null:
+		peer.throttle_configure(5000, ENetPacketPeer.PACKET_THROTTLE_SCALE, 0)
+
+
 func _on_peer_connected(peer_id: int) -> void:
+	_keep_poses(peer_id)
 	if is_host():
 		_strangers[peer_id] = 0.0
 

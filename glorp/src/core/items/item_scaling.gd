@@ -7,8 +7,9 @@ extends RefCounted
 ##   pieza común      = presupuesto x g(L)
 ##   rareza           = presupuesto x (g(L + n) - g(L)): vale lo que un común n niveles mayor
 
-## Versión de la escala que se guarda con cada pieza; sin ella, es de antes y se reescala al cargar.
-const VERSION: int = 2
+## Versión de la escala que se guarda con cada pieza; sin ella, es de antes.
+## Lo que no lleve la actual se reescala al cargar (ver upgrade).
+const VERSION: int = 3
 
 const GROWTH: float = 1.12
 const KNEE: int = 15
@@ -42,8 +43,11 @@ const SPREAD: float = 0.08
 const STARTERS: Array[String] = ["iron_blade_1h", "aether_buckler", "vanguard_vest"]
 
 ## Niveles de ventaja sobre un común, según cuántos afijos salieron.
-const MAGIC_LEVELS: Array[float] = [0.0, 1.2, 1.9]
-const RARE_LEVELS: Array[float] = [0.0, 1.0, 1.9, 2.6, 2.9, 3.1]
+const MAGIC_LEVELS: Array[float] = [0.0, 1.0, 1.5]
+const RARE_LEVELS: Array[float] = [0.0, 0.9, 1.5, 2.0, 2.2, 2.4]
+## Las de la versión 2, para saber lo buena que fue cada tirada al rehacer sus piezas.
+const V2_MAGIC: Array[float] = [0.0, 1.2, 1.9]
+const V2_RARE: Array[float] = [0.0, 1.0, 1.9, 2.6, 2.9, 3.1]
 const UNIQUE_LEVELS: float = 5.0
 const EXCLUSIVE_LEVELS: float = 4.5
 const ROLL_MIN: float = 0.85
@@ -246,11 +250,18 @@ static func hit_bonus(b: StatBlock) -> float:
 
 ## Bonos de un afijo del catálogo en una pieza que lleva `count` afijos. roll: ROLL_MIN a 1.
 static func affix_bonuses(tpl: StatBlock, d: ItemData, rarity: int, level: int, count: int, roll: float) -> StatBlock:
-	var levels: float = UNIQUE_LEVELS
+	return _affix_block(tpl, d, level, count, roll, _levels_of(rarity, count, MAGIC_LEVELS, RARE_LEVELS))
+
+
+static func _levels_of(rarity: int, count: int, magic: Array[float], rare: Array[float]) -> float:
 	if rarity == GameEnums.ItemRarity.MAGIC:
-		levels = MAGIC_LEVELS[clampi(count, 1, MAGIC_LEVELS.size() - 1)]
-	elif rarity == GameEnums.ItemRarity.RARE:
-		levels = RARE_LEVELS[clampi(count, 1, RARE_LEVELS.size() - 1)]
+		return magic[clampi(count, 1, magic.size() - 1)]
+	if rarity == GameEnums.ItemRarity.RARE:
+		return rare[clampi(count, 1, rare.size() - 1)]
+	return UNIQUE_LEVELS
+
+
+static func _affix_block(tpl: StatBlock, d: ItemData, level: int, count: int, roll: float, levels: float) -> StatBlock:
 	var size: float = budget(d) / float(maxi(1, count)) / worth(tpl) * roll
 	return scaled(tpl, size * extra_share(level, levels), level, false, size * extra_share(1, levels))
 
@@ -288,7 +299,55 @@ static func old_fits(bonuses: Dictionary, id: String, d: ItemData, level: int) -
 	return true
 
 
-## Pieza guardada con la escala anterior: conserva objeto, nivel, rareza, afijos y lo buena que fue
+## Versión de la escala de una pieza guardada: 1 sin marca, 0 si la marca no es de fiar.
+static func version_of(d: Dictionary) -> int:
+	if not d.has("v"):
+		return 1
+	var v: Variant = d["v"]
+	if not (v is int or v is float) or not is_finite(float(v)):
+		return 0
+	return int(v) if int(v) >= 2 and int(v) <= VERSION else 0
+
+
+## Pone una pieza guardada en la escala actual. Una marca desconocida se trata como la 2: los bonos
+## se rehacen desde el catálogo y nunca pasan de su tope.
+static func upgrade(it: ItemInstance, from: int) -> void:
+	if from == 1:
+		rescale_legacy(it)
+	elif from != VERSION:
+		_rescale_v2(it)
+
+
+# De la 2 a la 3 solo cambia lo que valen los afijos de mágicos y raros. Únicos, exclusivos y pegas,
+# tal cual.
+static func _rescale_v2(it: ItemInstance) -> void:
+	if not it.is_equippable() or not it.rarity in [GameEnums.ItemRarity.MAGIC, GameEnums.ItemRarity.RARE]:
+		return
+	var count: int = 0
+	for a: AffixData in it.affixes:
+		count += int(a.id != DRAWBACK_ID)
+	for a: AffixData in it.affixes:
+		var known: AffixData = AffixDatabase.by_id(a.id)
+		if a.id == DRAWBACK_ID or known == null:
+			continue
+		var top: StatBlock = _affix_block(known.bonuses, it.base_data, it.item_level, count, 1.0, _levels_of(it.rarity, count, V2_MAGIC, V2_RARE))
+		var most: float = worth_at(top, it.item_level)
+		var roll: float = clampf(worth_at(a.bonuses, it.item_level) / most, ROLL_MIN, 1.0) if most > 0.0 else 1.0
+		a.bonuses = affix_bonuses(known.bonuses, it.base_data, it.rarity, it.item_level, count, roll if is_finite(roll) else ROLL_MIN)
+		a.summary_text = ", ".join(PackedStringArray(a.bonuses.get_summary_lines()))
+
+
+## ¿Cabe ese bono en lo que daba la versión 2?
+static func v2_fits(bonuses: Dictionary, id: String, d: ItemData, rarity: int, level: int, count: int) -> bool:
+	var known: AffixData = AffixDatabase.by_id(id)
+	if known == null: # únicos, exclusivos y pegas no cambiaron: se miden con la regla de ahora
+		return true
+	var top: Dictionary = _affix_block(known.bonuses, d, level, count, 1.0, _levels_of(rarity, count, V2_MAGIC, V2_RARE)).to_dict()
+	return bonuses.keys().all(func(key: Variant) -> bool:
+		return key is String and top.has(key) and float(bonuses[key]) <= maxf(0.0, float(top[key])) + 0.0011 and float(bonuses[key]) >= minf(0.0, float(top[key])) - 0.0011)
+
+
+## Pieza guardada con la escala 1: conserva objeto, nivel, rareza, afijos y lo buena que fue
 ## cada tirada; las cifras se rehacen. La pega de las piezas de saldo no cambia.
 static func rescale_legacy(it: ItemInstance) -> void:
 	if not it.is_equippable():

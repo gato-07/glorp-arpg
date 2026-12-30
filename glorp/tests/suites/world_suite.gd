@@ -85,10 +85,10 @@ func _merchant(gs: Node, check: Callable) -> void:
 		gs.call("discover_zone", "dungeon_boss")
 		var uniques: int = 0
 		for o: RefCounted in gs.get("merchant").call("get_offers"):
-			if o.get("item").rarity == GameEnums.ItemRarity.UNIQUE:
+			if o.get("item").rarity >= GameEnums.ItemRarity.RARE:
 				uniques += 1
 		max_uniques = maxi(max_uniques, uniques)
-	check.call(max_uniques == 1, "Como mucho un único por tanda (max %d)" % max_uniques)
+	check.call(max_uniques == 1, "Como mucho un raro por tanda, y ningún único (max %d)" % max_uniques)
 	_income()
 
 

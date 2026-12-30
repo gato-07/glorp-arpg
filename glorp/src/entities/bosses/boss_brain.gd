@@ -10,7 +10,7 @@ var boss: BossEntity = null
 ## Daño de un golpe de ese peso: 1 = proyectil suelto (12 % de la vida de alguien de su nivel),
 ## 2,75 = el más fuerte, siempre con aviso (33 %).
 func hit(weight: float) -> float:
-	return ZoneDifficulty.boss_raw(weight * float(boss._data["power"]), boss.boss_level, ZoneRegistry.tier_of(GameState.current_zone_id))
+	return ZoneDifficulty.boss_raw(weight * float(boss._data["power"]), boss.boss_level, ZoneRegistry.step_of(GameState.current_zone_id))
 
 
 ## Lanza el patrón; dir y player_pos se toman al acabar el aviso.

@@ -172,7 +172,7 @@ func _test_kinds() -> void:
 
 	await _stage("graveyard")
 	_use()
-	_check.call(GameState.shards == 500 - PoiCatalog.REPAIR_PRICE and _stage_of() == PoiDirector.ACTIVE and _wr.pois.alive(0) == 6, "Cementerio: repararla cuesta y despierta chatarra")
+	_check.call(GameState.shards == 500 - PoiCatalog.repair_price(_wr.current_memory().level) and _stage_of() == PoiDirector.ACTIVE and _wr.pois.alive(0) == 6, "Cementerio: repararla cuesta y despierta chatarra")
 	await _slay()
 	_check.call(_stage_of() == PoiDirector.DONE and _drops() > 0, "Cementerio: resuelto")
 
@@ -180,7 +180,7 @@ func _test_kinds() -> void:
 		await _stage("well")
 		var hp: float = GameState.current_hp
 		_use(side)
-		var paid: bool = GameState.current_hp < hp and GameState.shards == 500 if side < 0.0 else GameState.shards == 500 - PoiCatalog.WELL_SHARDS
+		var paid: bool = GameState.current_hp < hp and GameState.shards == 500 if side < 0.0 else GameState.shards == 500 - PoiCatalog.well_price(_wr.current_memory().level)
 		_check.call(paid and _stage_of() == PoiDirector.DONE, "Pozo: cobra %s una vez" % ("sangre" if side < 0.0 else "Esquirlas"))
 	await _stage("well")
 	GameState.computed_stats.max_hp = 100.0
@@ -195,7 +195,10 @@ func _test_kinds() -> void:
 	GameState.shards = 500
 	for i: int in range(5):
 		_use()
-	_check.call(_stage_of() == PoiDirector.DONE and GameState.shards == 500 - 32, "Expendedora: tres usos cada vez más caros (%d)" % (500 - GameState.shards))
+	var total: int = 0
+	for used: int in range(PoiCatalog.VENDING_PRICES.size()):
+		total += PoiCatalog.vending_price(used, _wr.current_memory().level)
+	_check.call(_stage_of() == PoiDirector.DONE and GameState.shards == 500 - total, "Expendedora: tres usos cada vez más caros (%d)" % (500 - GameState.shards))
 
 
 func _test_clear() -> void:

@@ -51,11 +51,11 @@ func prompt_text(player: Node2D) -> String:
 			var guards: int = director.alive(index)
 			return "Custodiado: quedan %d" % guards if guards > 0 else "[E] Abrir el tesoro"
 		"well":
-			return "[E] Ofrecer sangre (%d%% de vida)" % int(PoiCatalog.WELL_BLOOD * 100.0) if choice_of(player) == PoiDirector.BY_BLOOD else "[E] Ofrecer %d Esquirlas" % PoiCatalog.WELL_SHARDS
+			return "[E] Ofrecer sangre (%d%% de vida)" % int(PoiCatalog.WELL_BLOOD * 100.0) if choice_of(player) == PoiDirector.BY_BLOOD else "[E] Ofrecer %d Esquirlas" % PoiCatalog.well_price(director.memory.level)
 		"vending":
-			return "[E] Meter %d Esquirlas" % PoiCatalog.VENDING_PRICES[mini(_uses, PoiCatalog.VENDING_PRICES.size() - 1)]
+			return "[E] Meter %d Esquirlas" % PoiCatalog.vending_price(_uses, director.memory.level)
 		"graveyard":
-			return "[E] Reparar la torreta (%d Esq.)" % PoiCatalog.REPAIR_PRICE
+			return "[E] Reparar la torreta (%d Esq.)" % PoiCatalog.repair_price(director.memory.level)
 	return "[E] " + str(PoiCatalog.info(kind_id)["action"])
 
 

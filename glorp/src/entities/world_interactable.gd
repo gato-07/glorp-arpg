@@ -1,7 +1,7 @@
 class_name WorldInteractable
 extends Area2D
 
-enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM, COOK, TABLE, JUAN }
+enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM, COOK, TABLE, JUAN, SLOT }
 
 signal interacted(interactable: WorldInteractable)
 
@@ -61,7 +61,16 @@ func _ready() -> void:
 	_ensure_nodes()
 	if not input_event.is_connected(_on_input_event):
 		input_event.connect(_on_input_event)
+	if not EventBus.player_level_changed.is_connected(_on_level_changed):
+		EventBus.player_level_changed.connect(_on_level_changed)
 	if _configured:
+		_apply_visuals()
+
+
+## El precio del dispensador sube con el nivel del jugador.
+func _on_level_changed(_level: int, _xp: int, _xp_to_next: int, _points: int) -> void:
+	if kind == Kind.DISPENSER and label_text != MerchantStock.dispenser_label():
+		label_text = MerchantStock.dispenser_label()
 		_apply_visuals()
 
 
@@ -290,6 +299,8 @@ func _apply_visuals() -> void:
 		_setup_room()
 	elif kind == Kind.TABLE:
 		_setup_table()
+	elif kind == Kind.SLOT:
+		_setup_slot()
 
 	_prompt_label.text = "[E] " + ("Hablar" if is_npc() else label_text)
 	_prompt_panel.reset_size()
@@ -298,6 +309,8 @@ func _apply_visuals() -> void:
 	if is_npc():
 		# Sobre el nombre: debajo taparía al jugador
 		_prompt_panel.position.y = -float(_sprite.texture.get_height()) - 12.0 - panel_size.y
+	elif kind == Kind.SLOT and tex != null: # más bajo: encima habla Bibb
+		_prompt_panel.position.y = -float(tex.get_height()) + 2.0 - panel_size.y
 	elif (kind == Kind.CODEX or kind == Kind.ROOM or kind == Kind.TABLE) and tex != null:
 		_prompt_panel.position.y = -float(tex.get_height()) - 4.0 - panel_size.y
 	queue_redraw()
@@ -336,6 +349,25 @@ func _setup_table() -> void:
 	add_child(_table_body)
 	(_collision.shape as CircleShape2D).radius = 24.0
 	_collision.position = Vector2(0.0, -16.0)
+
+
+func _setup_slot() -> void:
+	_anims["idle"] = PixelArtFactory.get_animation_frames(_sprite_id, "idle")
+	(_collision.shape as CircleShape2D).radius = 17.0
+	_collision.position = Vector2(0.0, -20.0)
+	if has_node("SlotBody"):
+		return
+	var body := StaticBody2D.new()
+	body.name = "SlotBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var col := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(24.0, 9.0)
+	col.shape = shape
+	col.position = Vector2(-1.0, -3.0)
+	body.add_child(col)
+	add_child(body)
 
 
 func _net() -> Node:
@@ -418,6 +450,8 @@ func _draw() -> void:
 		draw_set_transform(Vector2(0.0, -2.0), 0.0, Vector2(1.0, 0.36))
 		draw_circle(Vector2.ZERO, 27.0, Color(0.0, 0.0, 0.0, 0.34))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	elif kind == Kind.SLOT:
+		draw_rect(Rect2(-15.0, -3.0, 28.0, 5.0), Color(0.0, 0.0, 0.0, 0.34))
 	elif not (kind == Kind.CHEST and opened):
 		if kind == Kind.ROOM:
 			var base_a: float = (0.20 + 0.12 * sin(_time * 3.2)) if _room_active else (0.08 + 0.04 * sin(_time * 1.8))
@@ -517,6 +551,8 @@ func _accent_color() -> Color:
 			return Color("#52F2C8")
 		Kind.COOK, Kind.TABLE:
 			return NpcSpeechStrip.accent(NpcDialogue.COOK)
+		Kind.SLOT:
+			return NpcSpeechStrip.accent(NpcDialogue.MERCHANT)
 		Kind.JUAN:
 			return NpcSpeechStrip.accent(NpcDialogue.JUAN)
 		_:
@@ -529,7 +565,7 @@ func _process(delta: float) -> void:
 	var used: bool = kind == Kind.CHEST and opened
 	if is_npc():
 		_process_npc(delta, player_node)
-	elif kind == Kind.CODEX and _sprite != null:
+	elif (kind == Kind.CODEX or kind == Kind.SLOT) and _sprite != null:
 		var frames: Array = _anims.get("idle", [])
 		if not frames.is_empty():
 			_anim_time += delta
@@ -561,8 +597,22 @@ func _process(delta: float) -> void:
 			and not in_dialog
 			and player_node != null
 			and not (kind == Kind.TABLE and player_node is Player and (player_node as Player).is_seated())
-			and global_position.distance_to(player_node.global_position) <= PROMPT_DIST
+			and _is_offered(player_node)
 		)
+
+
+## Solo enseña su rótulo el que respondería a [E]: el más cercano, con la regla de Player._try_interact.
+func _is_offered(player_node: Node2D) -> bool:
+	var mine: float = global_position.distance_to(player_node.global_position)
+	if mine > PROMPT_DIST:
+		return false
+	for n: Node in get_tree().get_nodes_in_group("interactables"):
+		var other: WorldInteractable = n as WorldInteractable
+		if other == null or other == self or (other.kind == Kind.CHEST and other.opened):
+			continue
+		if other.global_position.distance_to(player_node.global_position) < mine:
+			return false
+	return true
 
 
 func activate(_player: Node2D) -> void:
@@ -588,7 +638,7 @@ func activate(_player: Node2D) -> void:
 			EventBus.toast_message.emit("Vida y Maná restaurados", Color("#7CFF9E"))
 		Kind.DISPENSER:
 			SoundManager.play_sfx("ui_click", 0.06, -8.0)
-			var res: Variant = GameState.call("gamble_bizarre_item", 20)
+			var res: Variant = GameState.call("gamble_bizarre_item")
 			if res is ItemInstance:
 				var rolled: ItemInstance = res as ItemInstance
 				var col: Color = GameEnums.rarity_color(rolled.rarity)
@@ -614,7 +664,7 @@ func activate(_player: Node2D) -> void:
 					)
 				EventBus.toast_message.emit(msg, col2)
 			elif res is bool and not bool(res):
-				EventBus.toast_message.emit("Necesitas 20 Esquirlas o espacio", Color("#FF6B6B"))
+				EventBus.toast_message.emit("Necesitas %d Esquirlas o espacio" % MerchantStock.dispenser_price(), Color("#FF6B6B"))
 			else:
 				EventBus.toast_message.emit("¡Dispensador activado!", Color("#FFD94A"))
 		Kind.MERCHANT, Kind.TRAINER, Kind.COOK, Kind.JUAN:
@@ -626,6 +676,9 @@ func activate(_player: Node2D) -> void:
 		Kind.ROOM:
 			SoundManager.play_sfx("ui_click", 0.06, -8.0)
 			EventBus.room_requested.emit()
+		Kind.SLOT:
+			SoundManager.play_sfx("ui_click", 0.06, -8.0)
+			EventBus.slot_machine_requested.emit()
 		Kind.TABLE:
 			EventBus.meal_requested.emit()
 		Kind.CHEST:
