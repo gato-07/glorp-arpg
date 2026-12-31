@@ -214,6 +214,7 @@ func load_dict(d: Dictionary) -> void:
 	discovered_zones = _set_of(d, "zones")
 	discovered_zones["hub"] = true
 	defeated_bosses = _set_of(d, "bosses")
+	open_past_archon() # partidas de cuando la Catedral era el final
 	opened_chests = _set_of(d, "chests")
 	codex = _set_of(d, "codex")
 	if not d.has("codex"): # partida anterior al códice
@@ -321,8 +322,13 @@ static func _set_of(d: Dictionary, key: String) -> Dictionary:
 
 # Una zona limpia sube unos 2 niveles al principio y cerca de 1 al final: para la siguiente hace falta
 # repetir expedición o cumplir encargos (tests/tools/balance_sim.gd).
+const XP_SOFT: float = 12.0
+
+
 func _xp_threshold_for_level(lvl: int) -> int:
-	return int(500.0 * pow(float(maxi(1, lvl)), 1.5))
+	# Pasado XP_SOFT el escalón crece más despacio: las últimas zonas piden tres niveles cada una
+	var l: float = float(maxi(1, lvl))
+	return int(500.0 * pow(minf(l, XP_SOFT), 1.5) * pow(maxf(1.0, l / XP_SOFT), 0.2))
 
 
 func _get_shield_cap_ratio() -> float:
@@ -592,6 +598,9 @@ func _cleanup_after_skill_respec() -> void:
 			if not n.is_queued_for_deletion() and int(n.get("ghost_of")) == 0:
 				n.queue_free()
 	buffs.drop(DawnBell.BUFF_ID)
+	if not Net.is_online(): # en sala pueden ser de otro Brujo: caducan solas
+		for foe: Node in tree.get_nodes_in_group("enemies"):
+			(foe.get("status") as StatusEffects).drop_curses()
 	if player == null or not is_instance_valid(player):
 		return
 	var slot_ids: Array = player.get("_slot_skill_ids") as Array
@@ -979,6 +988,12 @@ func discover_zone(zone_id: String) -> void:
 	discovered_zones[zone_id] = true
 
 
+## Quien ya venció al Arconte tiene las Dunas en el mapa de viaje.
+func open_past_archon() -> void:
+	if defeated_bosses.has("dungeon_boss"):
+		discovered_zones[ZoneRegistry.neighbor("dungeon_boss", 1)] = true
+
+
 ## Zona más avanzada que ha pisado; marca qué botín puede salir en tienda y dispensador.
 func progress_tier() -> int:
 	var best: int = 1
@@ -996,8 +1011,9 @@ func discover_character(id: String) -> void:
 		EventBus.codex_entry_unlocked.emit(id)
 
 
-## Una tirada del dispensador. Sin coste explícito, el de MerchantStock.dispenser_price().
-func gamble_bizarre_item(cost: int = -1) -> Dictionary:
+## Una tirada del dispensador. Sin coste explícito, el de MerchantStock.dispenser_price(). El simulador
+## pasa su propio azar para poder repetir la medida.
+func gamble_bizarre_item(cost: int = -1, rng: RandomNumberGenerator = null) -> Dictionary:
 	if cost < 0:
 		cost = MerchantStock.dispenser_price()
 	if shards < cost:
@@ -1013,8 +1029,9 @@ func gamble_bizarre_item(cost: int = -1) -> Dictionary:
 			"message": "Inventario lleno",
 		}
 
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.randomize()
+	if rng == null:
+		rng = RandomNumberGenerator.new()
+		rng.randomize()
 	var tier: int = progress_tier()
 	var rarity: int = GameEnums.ItemRarity.MAGIC
 	if LegendaryOdds.roll("dispenser", tier, rng):

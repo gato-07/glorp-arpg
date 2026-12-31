@@ -28,8 +28,8 @@ Es un prototipo en desarrollo: puede haber errores y cambios de equilibrio entre
 
 ## Qué hay en el juego
 
-- **Sin clases fijas:** reparte tus atributos y combina 6 árboles de habilidades (Clérigo, Mago, Brujo, Ingeniero, Ninja y Orco) con 76 habilidades. Puedes reiniciar ambos a cambio de Esquirlas.
-- **8 zonas de combate, 9 cavernas y 6 jefes**, cada jefe con sus ataques y su propia música. En las cavernas y las zonas de paso manda un guardián.
+- **Sin clases fijas:** reparte tus atributos y combina 6 árboles de habilidades (Clérigo, Mago, Brujo, Ingeniero, Ninja y Orco) con 79 habilidades. Puedes reiniciar ambos a cambio de Esquirlas.
+- **11 zonas de combate, 15 cavernas y 9 jefes**, cada jefe con sus ataques y su propia música. Cada zona tiene sus propias criaturas. En las cavernas y las zonas de paso manda un guardián.
 - **Expediciones:** cada salida del Bastión estrena mapas, jefes, cofres y lugares de interés. Abre un portal para volver a casa y seguir donde lo dejaste.
 - **Botín:** más de 100 objetos base, afijos aleatorios, legendarios, armas de fuego y 13 tipos de ataque con animación propia. Cada arma tiene su estela, sus partículas y su impacto. Cada ficha dice si la pieza te sirve.
 - **El Bastión:** el lobby, con tienda (compra, venta, mercado bizarro y una tragaperras), los encargos de Juan, maestra de atributos, códice, sala cooperativa, cocina y una sala con muñecos para probar armas y medir el daño por segundo.

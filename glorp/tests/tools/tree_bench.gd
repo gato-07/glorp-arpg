@@ -6,10 +6,10 @@ extends RefCounted
 
 const SECONDS: float = 20.0
 const SOLO_SHARE: float = 0.6
-const LEVELS: Array[int] = [5, 10, 15]
+const LEVELS: Array[int] = [5, 10, 15, 20, 24]
 ## Vida de los blancos por nivel: lo que un personaje medio quita en unos 20 s (y una cuarta parte
 ## para cada uno del grupo). Hace falta que baje para que Primer Filo o Siega cuenten lo justo.
-const TARGET_HP: Dictionary = {5: 20000.0, 10: 48000.0, 15: 110000.0}
+const TARGET_HP: Dictionary = {5: 20000.0, 10: 48000.0, 15: 110000.0, 20: 250000.0, 24: 470000.0}
 const GROUP_HP: float = 0.25
 ## Daño por segundo en bruto de un arma de nivel 1, igual para todas: aquí se comparan árboles, no
 ## botín. Arma y equipo crecen como en ItemScaling; las cantidades salen de balance_sim.hero_at().
@@ -26,33 +26,39 @@ const BUILDS: Dictionary = {
 	"cleric": {"attrs": ["white_magic", "white_magic"], "weapon": "solar_mace_1h", "flat": "flat_white_damage",
 		"points": ["cleric_aegis", "cleric_hammer", "cleric_hammer", "cleric_judgment", "cleric_hammer", "cleric_judgment",
 			"cleric_judgment", "cleric_vow", "cleric_sanctuary", "cleric_choir", "cleric_consecration",
-			"cleric_consecration", "cleric_chains", "cleric_chains", "cleric_sanctuary", "cleric_chains"],
+			"cleric_consecration", "cleric_chains", "cleric_chains", "cleric_sanctuary", "cleric_chains",
+			"cleric_vow", "cleric_vow", "cleric_choir", "cleric_choir", "cleric_sanctuary", "cleric_aegis", "cleric_aegis", "cleric_chalice", "cleric_chalice"],
 		"cast": ["cleric_choir", "cleric_chains", "cleric_judgment", "cleric_hammer", "cleric_sanctuary", "cleric_aegis"]},
 	"mage": {"attrs": ["intelligence", "intelligence"], "weapon": "arcane_staff_2h", "flat": "flat_white_damage",
 		"points": ["mage_bolt", "mage_bolt", "mage_bolt", "mage_nova", "mage_mind", "mage_blizzard",
 			"mage_meteor", "mage_meteor", "mage_meteor", "mage_echo", "mage_twin",
-			"mage_brittle", "mage_brittle", "mage_brittle", "mage_singularity", "mage_blizzard"],
+			"mage_brittle", "mage_brittle", "mage_brittle", "mage_singularity", "mage_blizzard",
+			"mage_singularity", "mage_singularity", "mage_mind", "mage_mind", "mage_echo", "mage_twin", "mage_twin", "mage_nova", "mage_nova"],
 		"cast": ["mage_twin", "mage_singularity", "mage_meteor", "mage_blizzard", "mage_nova", "mage_bolt"]},
 	"warlock": {"attrs": ["dark_magic", "dark_magic"], "weapon": "void_wand_1h", "flat": "flat_dark_damage",
-		"points": ["warlock_lance", "warlock_lance", "warlock_lance", "warlock_entropy", "warlock_agony", "warlock_pact",
-			"warlock_agony", "warlock_agony", "warlock_tentacle", "warlock_tentacle", "warlock_harvest",
-			"warlock_misery", "warlock_misery", "warlock_misery", "warlock_tentacle", "warlock_avatar"],
-		"cast": ["warlock_avatar", "warlock_tentacle", "warlock_agony", "warlock_entropy", "warlock_lance"]},
+		"points": ["warlock_lance", "warlock_lance", "warlock_lance", "warlock_entropy", "warlock_seam", "warlock_agony",
+			"warlock_agony", "warlock_agony", "warlock_eye", "warlock_pact", "warlock_harvest",
+			"warlock_misery", "warlock_misery", "warlock_misery", "warlock_tentacle", "warlock_avatar",
+			"warlock_tentacle", "warlock_tentacle", "warlock_avatar", "warlock_avatar", "warlock_seam", "warlock_seam", "warlock_entropy", "warlock_entropy", "warlock_eye"],
+		"cast": ["warlock_avatar", "warlock_seam", "warlock_tentacle", "warlock_agony", "warlock_entropy", "warlock_lance"]},
 	"engineer": {"attrs": ["bizarre_tech", "bizarre_tech"], "weapon": "tesla_baton_1h", "flat": "flat_tech_damage",
 		"points": ["eng_tesla", "eng_tesla", "eng_tesla", "eng_turret", "eng_mines", "eng_coil",
 			"eng_turret", "eng_turret", "eng_drone", "eng_swarm", "eng_battery",
-			"eng_hive", "eng_hive", "eng_hive", "eng_fence", "eng_drone"],
+			"eng_hive", "eng_hive", "eng_hive", "eng_fence", "eng_drone",
+			"eng_fence", "eng_fence", "eng_coil", "eng_coil", "eng_drone", "eng_swarm", "eng_battery", "eng_mines", "eng_mines"],
 		"cast": ["eng_battery", "eng_turret", "eng_drone", "eng_fence", "eng_mines", "eng_tesla"]},
 	"ninja": {"attrs": ["dexterity", "strength"], "weapon": "katana_shadow_1h", "flat": "flat_physical_damage",
 		"points": ["ninja_clones", "ninja_shuriken", "ninja_shuriken", "ninja_shuriken", "ninja_agility", "ninja_venom",
 			"ninja_venom", "ninja_venom", "ninja_ambush", "ninja_ambush", "ninja_step",
-			"ninja_smoke", "ninja_rush", "ninja_rush", "ninja_rush", "ninja_thousand"],
+			"ninja_smoke", "ninja_rush", "ninja_rush", "ninja_rush", "ninja_thousand",
+			"ninja_thousand", "ninja_thousand", "ninja_agility", "ninja_agility", "ninja_clones", "ninja_first_cut", "ninja_first_cut", "ninja_first_cut", "ninja_step"],
 		"cast": ["ninja_step", "ninja_clones", "ninja_thousand", "ninja_smoke", "ninja_rush", "ninja_shuriken"]},
 	"orc": {"attrs": ["strength", "strength"], "weapon": "war_axe_orc_2h", "flat": "flat_physical_damage",
 		"points": ["orc_whirlwind", "orc_whirlwind", "orc_whirlwind", "orc_warcry", "orc_fissure", "orc_leap",
 			"orc_fissure", "orc_fissure", "orc_thick_skin", "orc_bleed", "orc_bleed",
-			"orc_bleed", "orc_totem", "orc_totem", "orc_totem", "orc_leap"],
-		"cast": ["orc_totem", "orc_warcry", "orc_leap", "orc_fissure", "orc_whirlwind"]},
+			"orc_bleed", "orc_totem", "orc_totem", "orc_totem", "orc_leap",
+			"orc_boulder", "orc_boulder", "orc_boulder", "orc_leap", "orc_warcry", "orc_thick_skin", "orc_thick_skin", "orc_bloodfury", "orc_bloodfury"],
+		"cast": ["orc_boulder", "orc_totem", "orc_warcry", "orc_leap", "orc_fissure", "orc_whirlwind"]},
 }
 ## Las dos culminantes de cada árbol, la de siempre y la nueva, para compararlas en la misma ranura.
 const CAPSTONES: Dictionary = {
@@ -66,9 +72,14 @@ const MIXES: Dictionary = {
 	"Ninja + Tótem + Grito": ["ninja", {"ninja_clones": 1, "ninja_shuriken": 3, "ninja_agility": 1, "ninja_venom": 3, "orc_whirlwind": 1, "orc_warcry": 1, "orc_leap": 3, "orc_totem": 3}, ["orc_totem", "orc_warcry", "orc_leap", "orc_whirlwind", "ninja_shuriken", "ninja_clones"]],
 	"Brujo + Escarcha": ["warlock", {"warlock_lance": 3, "warlock_entropy": 1, "warlock_agony": 3, "mage_bolt": 1, "mage_mind": 1, "mage_echo": 1, "mage_nova": 1, "mage_brittle": 3, "mage_blizzard": 2}, ["mage_blizzard", "warlock_agony", "warlock_entropy", "warlock_lance", "mage_bolt"]],
 	"Ingeniero + Tótem": ["engineer", {"eng_tesla": 3, "eng_turret": 3, "eng_mines": 1, "eng_coil": 1, "orc_whirlwind": 1, "orc_warcry": 1, "orc_leap": 3, "orc_totem": 3}, ["orc_totem", "eng_turret", "eng_mines", "orc_leap", "eng_tesla"]],
+	"Mago + maldiciones": ["mage", {"mage_bolt": 3, "mage_nova": 1, "mage_blizzard": 1, "mage_meteor": 3, "warlock_lance": 3, "warlock_eye": 2, "warlock_seam": 3}, ["warlock_seam", "mage_meteor", "mage_blizzard", "mage_nova", "mage_bolt", "warlock_lance"]],
+	"Ninja + maldiciones": ["ninja", {"ninja_clones": 1, "ninja_shuriken": 3, "ninja_agility": 1, "ninja_venom": 3, "warlock_lance": 3, "warlock_eye": 2, "warlock_seam": 3}, ["warlock_seam", "ninja_clones", "ninja_shuriken", "warlock_lance"]],
 }
 
 var real_gear: bool = false
+## Modo `boss`: el objetivo único es un BossEntity de verdad (quieto y sin atacar) y no un Enemy
+## apuntado al grupo de jefes, que tiene funciones que a un jefe le faltan.
+var real_boss: bool = false
 var _tree: SceneTree
 var _world: Node
 var _player: Node2D
@@ -78,6 +89,14 @@ var _hp: Array[float] = []
 var _dealt: float = 0.0
 var _foe_hp: float = 1000.0
 var _cast: Array = []
+## Modo `team`: las maldiciones de un Brujo de ese nivel, relanzadas a su ritmo sobre los blancos.
+var _hexes: Dictionary = {}
+var _step: int = 0
+var _soften: float = 0.0
+## Modo `tank`: vida y escudo recuperados, en partes de la Vida máxima.
+var _tank: bool = false
+var _mended: float = 0.0
+var _warded: float = 0.0
 
 
 func setup(tree: SceneTree) -> void:
@@ -197,6 +216,16 @@ func _wear_real(b: Dictionary, level: int) -> void:
 
 
 func _spawn(i: int, solo: bool) -> Node2D:
+	if solo and real_boss:
+		var b := (load("res://src/entities/boss.tscn") as PackedScene).instantiate() as BossEntity
+		_player.get_parent().add_child(b)
+		b.global_position = _base
+		b.setup(3, "boss_archon")
+		b._activate()
+		b._phase2 = true
+		b.max_hp = _foe_hp
+		b.hp = _foe_hp
+		return b
 	var e: Node2D = _world.spawn_enemy("spore_crawler", _base + GROUP_AT[i], 1, false) as Node2D
 	e.max_hp = _foe_hp
 	e.hp = _foe_hp
@@ -222,9 +251,21 @@ func fight(tree_id: String, level: int, ranks: Dictionary, casts: Array, solo: b
 	for i: int in range(1 if solo else 5):
 		_foes.append(_spawn(i, solo))
 		_hp.append(_foe_hp)
+	_soften = 0.0
+	_mended = 0.0
+	_warded = 0.0
 	for step: int in range(int(SECONDS * 60.0)):
+		_step = step
 		_act()
+		if not _hexes.is_empty():
+			_hex()
+		var shield: float = GameState.current_shield
+		var life: float = GameState.current_hp
 		await _tree.physics_frame
+		if _tank:
+			_mended += (GameState.current_hp - life) / GameState.computed_stats.max_hp
+			_warded += maxf(0.0, GameState.current_shield - shield) / GameState.computed_stats.max_hp
+			GameState.current_shield = minf(GameState.current_shield, GameState.computed_stats.max_hp * 0.2)
 		Engine.time_scale = 1.0 # las micro-pausas de los golpes no cuentan
 		_tally(solo)
 	return _dealt / SECONDS
@@ -239,6 +280,9 @@ func _tally(solo: bool) -> void:
 		if alive:
 			_foes[i].global_position = _base + GROUP_AT[i]
 			_foes[i].set("_knockback", Vector2.ZERO)
+			if _foes[i] is BossEntity:
+				_foes[i].set("_wake_timer", 0.0)
+				_foes[i].set("_attack_timer", 99.0)
 		else:
 			_foes[i] = _spawn(i, solo)
 			_hp[i] = _foe_hp
@@ -246,7 +290,7 @@ func _tally(solo: bool) -> void:
 
 ## El bot se queda en su sitio, apunta al centro y lanza todo lo que esté listo por orden.
 func _act() -> void:
-	GameState.current_hp = GameState.computed_stats.max_hp
+	GameState.current_hp = GameState.computed_stats.max_hp * (0.6 if _tank else 1.0)
 	_player._invuln_timer = 1.0
 	_player.aim_override = _base
 	if _player._forced_time > 0.0 or _player._dash_timer > 0.0:
@@ -269,6 +313,97 @@ func _act() -> void:
 
 func _worth(id: String) -> bool:
 	return id != "warlock_agony" or GameState.is_mastered(id) or not _foes[0].status.has_dot("agony")
+
+
+## Las maldiciones que un compañero Brujo tendría puestas, sin su daño.
+func _hex() -> void:
+	for id: String in _hexes:
+		var h: Array = _hexes[id]
+		if _step % int(float(h[2]) * 60.0) == 0:
+			var foes: Array[Node2D] = SkillContext.enemies_in(_tree, _base, 60.0)
+			CurseBook.spread(id, h[0], h[1], foes, _base, h[3])
+	for foe: Node2D in _foes:
+		if SkillContext.is_alive(foe):
+			_soften += (1.0 - foe.status.hit_mult()) / float(_foes.size()) / (SECONDS * 60.0)
+
+
+static func hexes_at(level: int) -> Dictionary:
+	var r: Dictionary = ranks_at("warlock", level)
+	var out: Dictionary = {}
+	var haste: float = 1.0 # sin recorte de espera: el Brujo del banco no lo lleva
+	if r.has("warlock_seam"):
+		out["seam"] = [CurseBook.SEAM[int(r["warlock_seam"]) - 1], CurseBook.SEAM_TIME, SkillTuning.ACTIVES["warlock_seam"][0] * haste, CurseBook.SEAM_FOES]
+	if r.has("warlock_entropy"):
+		out["entropy"] = [CurseBook.ENTROPY[int(r["warlock_entropy"]) - 1], CurseBook.ENTROPY_TIME, SkillTuning.ACTIVES["warlock_entropy"][0] * haste, CurseBook.ENTROPY_FOES]
+	if r.has("warlock_eye"):
+		out["eye"] = [CurseBook.EYE[int(r["warlock_eye"]) - 1], CurseBook.EYE_TIME, 1.5, 1]
+	return out
+
+
+## Lo que gana un compañero de cada árbol cuando un Brujo maldice a los mismos enemigos, y lo que
+## pierden los golpes de esos enemigos.
+func team_table(level: int, only: Array = [], seeds: int = 2) -> void:
+	print("\nNivel %d: compañero de un Brujo   1 obj.  grupo   |  golpes enemigos: 1 obj.  grupo" % level)
+	for id: String in (BUILDS.keys().filter(func(t: String) -> bool: return t != "warlock") if only.is_empty() else only):
+		var gain: Array[float] = []
+		var soft: Array[float] = []
+		for solo: bool in [true, false]:
+			var plain: float = 0.0
+			var hexed: float = 0.0
+			var weak: float = 0.0
+			for s: int in range(seeds):
+				_hexes = {}
+				plain += await fight(id, level, ranks_at(id, level), BUILDS[id]["cast"], solo, 7 + s)
+				_hexes = hexes_at(level)
+				hexed += await fight(id, level, ranks_at(id, level), BUILDS[id]["cast"], solo, 7 + s)
+				weak += _soften / float(seeds)
+			_hexes = {}
+			gain.append((hexed / plain - 1.0) * 100.0)
+			soft.append(-weak * 100.0)
+		print("TEAM %-10s %+5.1f%% %+5.1f%%  |  %+5.1f%% %+5.1f%%" % [id, gain[0], gain[1], soft[0], soft[1]])
+
+
+## Aguante de cada árbol con su equipo de ataque: vida efectiva frente a golpes repartidos entre las
+## cuatro escuelas, y lo que recupera pegando.
+func tank_table(level: int, only: Array = []) -> void:
+	print("\nNivel %d    vida  efectiva   cura %%/s (1 obj., grupo)   escudo %%/s (1 obj., grupo)" % level)
+	_tank = true
+	for id: String in (BUILDS.keys() if only.is_empty() else only):
+		var out: Array[float] = []
+		var ehp: float = 0.0
+		for solo: bool in [true, false]:
+			await fight(id, level, ranks_at(id, level), BUILDS[id]["cast"], solo)
+			out.append(_mended / SECONDS * 100.0)
+			out.append(_warded / SECONDS * 100.0)
+			var c: ComputedStats = GameState.computed_stats
+			var took: float = (4.0 - c.res_physical - c.res_white - c.res_dark - c.res_tech) / 4.0 * _player.passives.incoming_mult()
+			ehp = c.max_hp / took
+		print("TANK %-10s %5.0f %6.0f   %+5.2f %+5.2f   %+5.2f %+5.2f" % [id, GameState.computed_stats.max_hp, ehp, out[0], out[2], out[1], out[3]])
+	_tank = false
+
+
+## Qué parte del daño pone cada habilidad: el mismo combate sin ella.
+func parts_table(level: int, only: Array, seeds: int = 1) -> void:
+	for id: String in only:
+		var full: Dictionary = ranks_at(id, level)
+		var whole: Array[float] = await _both(id, level, full, seeds)
+		print("\n%s nivel %d: %.0f / %.0f" % [id, level, whole[0], whole[1]])
+		var asked: Array = Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return full.has(a))
+		for skill: String in (full.keys() + ["arma sola"] if asked.is_empty() else asked):
+			var ranks: Dictionary = full.duplicate()
+			ranks.erase(skill)
+			if skill == "arma sola":
+				ranks = {}
+			var left: Array[float] = await _both(id, level, ranks, seeds)
+			print("PART %-20s %+5.1f%% %+5.1f%%" % [skill, (left[0] / whole[0] - 1.0) * 100.0, (left[1] / whole[1] - 1.0) * 100.0])
+
+
+func _both(id: String, level: int, ranks: Dictionary, seeds: int) -> Array[float]:
+	var out: Array[float] = [0.0, 0.0]
+	for s: int in range(seeds):
+		out[0] += await fight(id, level, ranks, BUILDS[id]["cast"], true, 7 + s) / float(seeds)
+		out[1] += await fight(id, level, ranks, BUILDS[id]["cast"], false, 7 + s) / float(seeds)
+	return out
 
 
 static func ranks_at(tree_id: String, level: int) -> Dictionary:

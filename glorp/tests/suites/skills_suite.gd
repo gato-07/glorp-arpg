@@ -14,12 +14,13 @@ const NEW_IDS: Array[String] = [
 	"ninja_swap", "ninja_thousand", "ninja_first_cut", "orc_fissure", "orc_undying", "orc_grudge",
 	"cleric_bell", "cleric_choir", "mage_prism", "mage_twin", "warlock_maw",
 	"eng_express", "eng_battery", "ninja_onecut", "ninja_step", "orc_boulder",
+	"warlock_eye", "warlock_seam", "warlock_tithe",
 ]
 ## No dañan por sí solas en los 3 s de la prueba general (se prueban aparte).
 const NO_PLAIN_DAMAGE: Array[String] = ["orc_totem", "ninja_smoke", "cleric_guard", "warlock_debt", "orc_undying", "eng_fence",
-	"cleric_choir", "mage_twin", "eng_battery", "ninja_step"]
+	"cleric_choir", "mage_twin", "eng_battery", "ninja_step", "warlock_seam", "warlock_tithe"]
 ## Nodos por árbol.
-const TREE_SIZES: Dictionary = {"cleric": 13, "mage": 13, "warlock": 12, "engineer": 13, "ninja": 13, "orc": 12}
+const TREE_SIZES: Dictionary = {"cleric": 13, "mage": 13, "warlock": 15, "engineer": 13, "ninja": 13, "orc": 12}
 
 var _tree: SceneTree
 var _check: Callable
@@ -489,7 +490,7 @@ func _test_orc() -> void:
 	_ok(not e.status.has_dot("bleed"), "sin crítico no hay hemorragia")
 	e.take_damage(100.0, PHYS, true)
 	await _secs(4.5)
-	_ok(absf(_lost(e) - 320.0) < 2.0, "la hemorragia hace el 120%% (%.1f)" % (_lost(e) - 200.0))
+	_ok(absf(_lost(e) - 340.0) < 2.0, "la hemorragia hace el 140%% (%.1f)" % (_lost(e) - 200.0))
 
 	await _reset({"orc_frenzy": 3})
 	for i: int in range(7):

@@ -1,9 +1,11 @@
 class_name QuestCatalog
 extends RefCounted
-## Catálogo de encargos de Juan: cadena principal (10 encargos repartidos entre los 6 jefes)
+## Catálogo de encargos de Juan: cadena principal (13 encargos repartidos entre los 9 jefes)
 ## y plantillas repetibles sin fin al terminarla.
 
 const MAX_SKILL_POINTS_IN_CHAIN: int = 2
+## Entregado este, los ratos sin encargo principal a mano se llenan con repetibles.
+const REPEATS_FROM: String = "q_mug"
 ## Desde esta zona Juan da raros; antes, mágicos con sus dos afijos.
 const RARE_FROM_TIER: int = 3
 const RARE_AFFIXES: int = 3
@@ -146,7 +148,7 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"id": "q_mug",
 		"order": 9,
 		"title": "Mi taza de café",
-		"prompt": "Último favor de la lista: mi taza blanca de café. El Arconte Crono-Viscoso la puso en un altar. A mí me vale para el desayuno.",
+		"prompt": "Un favor de los importantes: mi taza blanca de café. El Arconte Crono-Viscoso la puso en un altar. A mí me vale para el desayuno.",
 		"item_id": "quest_mug",
 		"boss_type": "boss_archon",
 		"zone_id": "dungeon_boss",
@@ -155,6 +157,48 @@ const MAIN_QUESTS: Array[Dictionary] = [
 		"xp_pct": 0.15,
 		"reward_choice": true,
 		"skill_point": 1,
+	},
+	{
+		"id": "q_sunglasses",
+		"order": 10,
+		"title": "Unas gafas de sol",
+		"prompt": "Con tanto reflejo no hay quien lea el periódico. El Escorpión de Vidrio tiene unas gafas de sol. No sé para qué, con esos ojos.",
+		"item_id": "quest_sunglasses",
+		"boss_type": "boss_scorpion",
+		"zone_id": "glass_dunes",
+		"req_tier": 7,
+		"shards": 112,
+		"xp_pct": 0.15,
+		"reward_choice": true,
+		"skill_point": 0,
+	},
+	{
+		"id": "q_candles",
+		"order": 11,
+		"title": "Velas de cumpleaños",
+		"prompt": "Tengo una tarta y ninguna vela. La Reina de Ámbar vive rodeada de cera; alguna habrá salido con forma de vela.",
+		"item_id": "quest_candles",
+		"boss_type": "boss_queen",
+		"zone_id": "amber_hive",
+		"req_tier": 8,
+		"shards": 124,
+		"xp_pct": 0.15,
+		"reward_choice": true,
+		"skill_point": 0,
+	},
+	{
+		"id": "q_bookmark",
+		"order": 12,
+		"title": "Un marcapáginas",
+		"prompt": "Llevo años en la página cuarenta y algo, y siempre la pierdo. El Bibliotecario sin Fondo tendrá un marcapáginas. El libro ya lo tengo yo.",
+		"item_id": "quest_bookmark",
+		"boss_type": "boss_librarian",
+		"zone_id": "endless_archive",
+		"req_tier": 9,
+		"shards": 140,
+		"xp_pct": 0.15,
+		"reward_choice": true,
+		"skill_point": 0,
 	},
 ]
 
@@ -218,6 +262,36 @@ const REPEATABLE_TEMPLATES: Array[Dictionary] = [
 		"boss_type": "boss_archon",
 		"zone_id": "dungeon_boss",
 		"shards": 50,
+		"xp_pct": 0.07,
+	},
+	{
+		"tpl_id": "rep_scorpion",
+		"title": "Otras gafas de sol",
+		"prompt": "Me senté encima de las otras. Si vuelves por las Dunas de Vidrio, el Escorpión seguro que tiene más pares.",
+		"item_id": "quest_sunglasses",
+		"boss_type": "boss_scorpion",
+		"zone_id": "glass_dunes",
+		"shards": 56,
+		"xp_pct": 0.07,
+	},
+	{
+		"tpl_id": "rep_queen",
+		"title": "Otra caja de velas",
+		"prompt": "Este año también cumplo. Si pasas por la Colmena de Ámbar, ya sabes a quién pedírselas.",
+		"item_id": "quest_candles",
+		"boss_type": "boss_queen",
+		"zone_id": "amber_hive",
+		"shards": 62,
+		"xp_pct": 0.07,
+	},
+	{
+		"tpl_id": "rep_librarian",
+		"title": "Otro marcapáginas",
+		"prompt": "He empezado un segundo libro. El Bibliotecario sin Fondo no echará en falta otro marcapáginas.",
+		"item_id": "quest_bookmark",
+		"boss_type": "boss_librarian",
+		"zone_id": "endless_archive",
+		"shards": 68,
 		"xp_pct": 0.07,
 	},
 ]

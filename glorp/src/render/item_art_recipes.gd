@@ -173,6 +173,9 @@ const ICONS: Dictionary = {
 	"quest_battery": "R 2 2 12 12 glass; R 3 3 10 10 bone; C 7.5 8 3.6 silver; O 7.5 8 2.6 1 steel; D silver3 6 6 7 6; D ink 7 8 8 8; R 5 3 6 1 navy",
 	"quest_remote": "R 5 1 6 14 dark; D blood3 6 2; D grey2 9 2 6 4 8 4 10 4 6 6 8 6 10 6 6 8 8 8 10 8; C 8 11 1.2 grey; D tech2 7 13 9 13",
 	"quest_mug": "R 3 5 8 9 bone; O 11.5 9 2.2 1.2 bone; E 6.5 5 3.6 1.2 wood; D wood0 5 5 7 5 8 5; D bone3 4 6 4 7 4 8; L 3 13 10 13 1 cloth0; D cloth2 5 2 6 3 8 2 9 3",
+	"quest_sunglasses": "L 1 6 14 6 1.2 dark; C 4.5 8 2.7 ink; C 11.5 8 2.7 ink; D tech2 3 7 4 7 10 7 11 7; D tech3 3 8 10 8; L 1 6 1 9 1 dark; L 14 6 14 9 1 dark",
+	"quest_candles": "R 2 7 2 7 blood; R 7 5 2 9 bone; R 12 7 2 7 tech; D fire3 3 4 8 2 13 4; D fire 3 5 8 3 13 5; D bone3 2 9 3 11 12 9 13 11; D blood3 7 7 8 9 7 11; D ink 3 6 8 4 13 6",
+	"quest_bookmark": "P bone 5 1 10 1 10 12 7.5 10 5 12; L 5 3 10 3 1 navy; D navy0 6 5 7 5 8 5 9 5 6 7 7 7 8 7; L 8 1 11 4 1 blood; L 11 4 12 8 1.6 blood; D blood3 12 9 11 9 13 9",
 	# --- Exclusivos del Mercado bizarro ---
 	"stapler_1h": "P iron 2 11 11 3 13 5 4 13; P crimson 3 9 10 2 12 4 5 11; L 6 12 13 6 1.4 steel; D tech3 12 4 13 5 11 6; D silver3 4 11 8 8",
 	"mop_staff_2h": "L 1 14 9 6 1.6 wood; P void 7 4 12 1 15 5 11 9 7 7; L 10 5 14 2 1 toxic; L 11 7 15 6 1 toxic; L 9 7 12 10 1 void3; D toxic3 14 3 14 8 12 10; D brass 8 7",

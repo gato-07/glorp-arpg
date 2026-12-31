@@ -4,8 +4,10 @@ extends RefCounted
 const SIZES: Dictionary = {
 	"spore_crawler": Vector2i(34, 32), "void_acolyte": Vector2i(30, 34), "coil_drone": Vector2i(30, 28),
 	"volt_leech": Vector2i(40, 34), "bone_sentinel": Vector2i(44, 42),
+	"glass_scarab": Vector2i(42, 34), "amber_wasp": Vector2i(42, 36), "ink_tome": Vector2i(46, 40),
 	"boss_matriarch": Vector2i(76, 58), "boss_colossus": Vector2i(88, 68), "boss_seraph": Vector2i(92, 66),
 	"boss_archon": Vector2i(84, 66), "boss_eel": Vector2i(96, 70), "boss_bonewright": Vector2i(96, 74),
+	"boss_scorpion": Vector2i(126, 92), "boss_queen": Vector2i(130, 110), "boss_librarian": Vector2i(124, 98),
 }
 
 
@@ -131,7 +133,7 @@ func _creatures(check: Callable) -> void:
 ## Enemigos con aspecto propio en su caverna: completos y distintos del normal.
 func _cave_looks(check: Callable) -> void:
 	for id: String in CaveFoeArt.SPRITES:
-		var base: String = CaveFoeArt.base_of(id)
+		var base: String = FoeLooks.base_of(id)
 		var ok: bool = true
 		var moving: bool = true
 		for anim: String in CreatureArt.anims_of(base):
@@ -144,8 +146,7 @@ func _cave_looks(check: Callable) -> void:
 		check.call(ok and CreatureArt.anims_of(id) == CreatureArt.anims_of(base), "%s: las mismas animaciones que %s, con otro dibujo" % [id, base])
 		check.call(moving, "%s: los frames cambian" % id)
 	for id: String in CaveFoeArt.SHOTS:
-		check.call(PixelArtFactory.get_sprite(id).get_image().get_used_rect().get_area() > 40, "%s: disparo dibujado" % id)
-	check.call(CaveFoeArt.sprite_for("void_acolyte", "ashen_foundry") == "void_acolyte" and CaveFoeArt.sprite_for("coil_drone", "crystal_glacier_cave") == "coil_drone" and CaveFoeArt.shot_for("proj_tech", "crystal_glacier_cave").is_empty(), "Fuera de su caverna, el aspecto de siempre")
+		check.call(PixelArtFactory.get_sprite(id + ("@ice" if id == "proj_frost" else "@ember")).get_image().get_used_rect().get_area() > 40, "%s: disparo dibujado" % id)
 
 
 ## Cada equipo deduce el aspecto de su zona; reglas, hitbox y animaciones no se enteran.
@@ -153,7 +154,7 @@ func _looks_in_world(tree: SceneTree, check: Callable) -> void:
 	tree.root.get_node("GameState").call("start_new_run", 777)
 	var world: WorldRoot = (load("res://src/world/world_root.tscn") as PackedScene).instantiate() as WorldRoot
 	tree.root.add_child(world)
-	for zone: String in CaveFoeArt.ZONES:
+	for zone: String in ["ashen_foundry_cave", "ashen_foundry_cave2", "crystal_glacier_cave"]:
 		world.load_zone(zone)
 		world.get_player().set("_invuln_timer", 9999.0)
 		var ok: bool = true
@@ -162,7 +163,7 @@ func _looks_in_world(tree: SceneTree, check: Callable) -> void:
 			var e: Enemy = n as Enemy
 			if e == null or e.is_queued_for_deletion():
 				continue
-			ok = ok and e.look == CaveFoeArt.sprite_for(e.enemy_type, zone, e.is_guardian())
+			ok = ok and e.look == FoeLooks.sprite_for(e.enemy_type, zone, e.is_guardian())
 			if e.is_guardian():
 				chief = e
 		check.call(ok and chief != null and chief.look.ends_with("_chief"), "%s: todos con su aspecto y el guardián con el suyo" % zone)
@@ -181,7 +182,7 @@ func _looks_in_world(tree: SceneTree, check: Callable) -> void:
 		await _wait(tree, 0.05)
 	world.load_zone("overworld")
 	await _wait(tree, 0.05)
-	check.call(tree.get_nodes_in_group("enemies").all(func(n: Node) -> bool: return n.is_queued_for_deletion() or not n is Enemy or (n as Enemy).look == (n as Enemy).enemy_type), "En el resto de zonas, todos como siempre")
+	check.call(tree.get_nodes_in_group("enemies").all(func(n: Node) -> bool: return n.is_queued_for_deletion() or not n is Enemy or (n as Enemy).look == FoeLooks.sprite_for((n as Enemy).enemy_type, "overworld")), "En otra zona, cada uno con el aspecto de allí")
 	tree.root.remove_child(world)
 	world.queue_free()
 	await tree.process_frame

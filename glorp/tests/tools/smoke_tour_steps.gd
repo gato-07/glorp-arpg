@@ -24,7 +24,7 @@ func go(tree: SceneTree) -> bool:
 		var foes: Array[Node] = tree.get_nodes_in_group("enemies")
 		var chief: bool = foes.any(func(n: Node) -> bool: return n is BossEntity or n is Enemy and (n as Enemy).is_guardian())
 		_check(GameState.current_zone_id == id and foes.size() > 10 and chief, "%s: %d enemigos y quien los manda" % [id, foes.size()])
-	_check(SaveManager.save_current() and SaveManager.list_characters().size() == 1, "guarda la partida")
+	_check(SaveManager.save_current() and SaveManager.list_characters().any(func(c: Dictionary) -> bool: return c["id"] == SaveManager.current_id and not c["corrupt"]), "guarda la partida")
 	return _ok
 
 

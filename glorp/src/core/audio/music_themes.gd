@@ -507,4 +507,157 @@ const THEMES: Dictionary = {
 			{"steps": 16, "chords": [[5, "m7"], [7, "sus4"], [0, "m"]], "layers": ["pad", "bell"], "drums": "soft", "bass": "sparse"},
 		],
 	},
+	# Dunas de Vidrio: caravana lenta, modo frigio mayor, caña al frente y vidrio que tintinea.
+	"glass_dunes": {
+		"bpm": 100.0, "root": 38, "scale": [0, 1, 4, 5, 7, 8, 10], "swing": 0.10, "lofi": false, "level": 1.0,
+		"room": 0.34,
+		"pad": {"wave": "saw", "detune": 0.006, "cut": 780.0, "cut_end": 1250.0, "attack": 0.55, "gain": 0.15, "duck": 0.28},
+		"bass": {"wave": "pluck", "gain": 0.56},
+		"arp": {"wave": "bell", "cut": 5200.0, "decay": 0.30, "gain": 0.26, "pattern": "x..x..x.....x.x.", "order": [0, 2, 1, 2, 3], "octave": 24, "send": 0.60},
+		"lead": {"wave": "reed", "cut": 2600.0, "detune": 0.004, "gain": 0.27, "octave": 12, "send": 0.46, "vibrato": 0.013},
+		"bell_gain": 0.15, "echo_steps": 3, "echo_feedback": 0.44,
+		"drums": {
+			"soft": {"bodhran": "X.....o.X.......", "spoon": "..x...x...x...x."},
+			"main": {"bodhran": "X..x..o.X...x...", "rim": "......X.....X..o", "spoon": "x.xxx.xxx.xxx.xx"},
+			"big": {"bodhran": "X..x..x.X..xx.x.", "kick": "X.......X.......", "rim": "......X.....X.X.", "tom": "..............xx", "spoon": "x.xxx.xxx.xxx.xx"},
+		},
+		"bassline": {"sparse": "r-----5-r-------", "main": "r--r..5-r---8-5.", "run": "r-r-5-r-8-5-r-5-"},
+		"melody": {
+			"A": ["x-----x-x-x-----x---x-----------", "x---x-x-----x---x-x-x---------.."],
+			"B": ["x-x-x-x---x-----x-x-x-----------", "..x-x---x-x-x---x---------x-----"],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "5"], [0, "5"], [1, "M"], [0, "M"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "M"], [1, "M"], [10, "m"], [0, "M"]], "layers": ["bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[5, "m"], [1, "M7"], [10, "m7"], [0, "7b9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "big", "bass": "run", "melody": "B"},
+			{"steps": 16, "chords": [[0, "5"], [1, "M7"], [0, "5"], [10, "m"]], "layers": ["pad", "arp", "bell"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "M"], [1, "M"], [5, "m"], [0, "M"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "big", "bass": "run", "melody": "A"},
+		],
+	},
+	# Colmena de Ámbar: zumbido obrero, lidio con séptima menor, bajo pegajoso que nunca descansa.
+	"amber_hive": {
+		"bpm": 118.0, "root": 41, "scale": [0, 2, 4, 6, 7, 9, 10], "swing": 0.22, "lofi": false, "level": 0.98,
+		"room": 0.24,
+		"pad": {"wave": "saw", "detune": 0.013, "cut": 520.0, "cut_end": 1500.0, "attack": 0.30, "gain": 0.17, "duck": 0.50},
+		"bass": {"wave": "saw", "cut": 720.0, "cut_end": 210.0, "gain": 0.23},
+		"arp": {"wave": "organ", "cut": 2300.0, "decay": 0.14, "gain": 0.27, "pattern": "xx.xx.xxx.xx.xx.", "order": [0, 1, 2, 1, 3, 2], "octave": 12, "send": 0.24},
+		"lead": {"wave": "square", "cut": 1900.0, "detune": 0.006, "gain": 0.17, "octave": 12, "send": 0.38, "vibrato": 0.009},
+		"bell_gain": 0.12, "echo_steps": 3, "echo_feedback": 0.32,
+		"drums": {
+			"soft": {"kick": "X.......X.......", "spoon": "x.xxx.xxx.xxx.xx"},
+			"main": {"kick": "X...X...X...X...", "snare": "....x.......x...", "hat": "..x...x...x...xO", "spoon": "x..x..x...x..x.."},
+			"big": {"kick": "X...X..xX...X.x.", "snare": "....X.......X..o", "tom": "......x..x....x.", "hat": "x.O.x.O.x.O.x.O."},
+		},
+		"bassline": {"sparse": "r-----r-----5---", "main": "r.rr.r5.r.rr.7r.", "run": "r.8.r.7.r.8.5.7."},
+		"melody": {
+			"A": ["x-x-..x-x-..x---x-x-..x---------", "x-x-..x-x-..x-x-x---x-----......"],
+			"B": ["x---x---x-x-x---......x-x-x-----", "x-x-x---x---x-x-x-----------...."],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "9"], [0, "9"], [2, "M"], [0, "9"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "9"], [2, "M"], [10, "M7"], [0, "9"]], "layers": ["bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[9, "m7"], [2, "M"], [7, "m7"], [0, "9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "big", "bass": "run", "melody": "B"},
+			{"steps": 16, "chords": [[10, "M9#11"], [9, "m7"], [2, "M"], [2, "M"]], "layers": ["pad", "arp", "bell"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "9"], [2, "M"], [10, "M7"], [2, "M"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "big", "bass": "main", "melody": "A"},
+		],
+	},
+	# Archivo sin Fondo: vals de biblioteca a oscuras. Tres por cuatro, teclas y un reloj que cuenta mal.
+	"endless_archive": {
+		"bpm": 88.0, "root": 40, "scale": [0, 2, 3, 5, 7, 8, 11], "swing": 0.0, "lofi": true, "level": 1.0,
+		"room": 0.46,
+		"pad": {"wave": "organ", "detune": 0.005, "cut": 860.0, "cut_end": 620.0, "attack": 0.45, "gain": 0.16, "duck": 0.12},
+		"bass": {"wave": "pluck", "gain": 0.54},
+		"arp": {"wave": "keys", "cut": 3000.0, "decay": 0.42, "gain": 0.36, "pattern": "x...x.x.x.x.", "order": [0, 2, 3, 1, 3], "octave": 12, "send": 0.50},
+		"lead": {"wave": "tri", "cut": 2700.0, "detune": 0.004, "gain": 0.30, "octave": 24, "send": 0.60, "vibrato": 0.007},
+		"bell_gain": 0.20, "echo_steps": 4, "echo_feedback": 0.46,
+		"drums": {
+			"soft": {"rim": "x.....o.....", "hat": "....o...o..."},
+			"main": {"kick": "X...........", "rim": "x...o...o...", "hat": "..o.x.o.x.o."},
+			"big": {"kick": "X.....x.....", "snare": "....o...X...", "rim": "x.o.x.o.x.o.", "hat": "..o.x.o.x.O."},
+		},
+		"bassline": {"sparse": "r-----------", "main": "r---5---8---", "walk": "r---7---5-8-"},
+		"melody": {
+			"A": ["x-------x---x-----x-x---", "x---x---x---x-----------"],
+			"B": ["x---x-x-x---x---x-x-x---", "x-------x---x-------...."],
+		},
+		"sections": [
+			{"steps": 12, "chords": [[0, "m9"], [8, "M7"], [5, "m9"], [7, "7b9"]], "layers": ["arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 12, "chords": [[0, "m9"], [5, "m7"], [2, "dim7"], [7, "7b9"], [0, "m9"], [8, "M7"], [5, "m7"], [7, "M"]], "layers": ["bass", "arp", "lead"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 12, "chords": [[8, "M9"], [3, "M7"], [5, "m9"], [0, "m9"], [2, "dim7"], [11, "dim7"], [7, "sus4"], [7, "7b9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "big", "bass": "walk", "melody": "B"},
+			{"steps": 12, "chords": [[0, "m9"], [11, "dim7"], [8, "M7"], [7, "7b9"]], "layers": ["pad", "arp", "bell"], "drums": "soft", "bass": "sparse"},
+			{"steps": 12, "chords": [[0, "m9"], [5, "m7"], [2, "dim7"], [7, "7b9"], [8, "M7"], [5, "m7"], [7, "7b9"], [0, "m"]], "layers": ["pad", "bass", "arp", "lead"], "drums": "big", "bass": "walk", "melody": "A"},
+		],
+	},
+	# Caverna · Venas de Vidrio: copas frotadas y un pulso muy hondo.
+	"cave_glass_dunes": {
+		"bpm": 70.0, "root": 38, "scale": [0, 1, 4, 5, 7, 8, 10], "swing": 0.0, "lofi": false, "level": 0.94,
+		"room": 0.56, "cave_ambience": 0.034,
+		"pad": {"wave": "tri", "detune": 0.004, "cut": 2100.0, "cut_end": 1300.0, "attack": 0.75, "gain": 0.20, "duck": 0.10},
+		"bass": {"wave": "pluck", "gain": 0.48},
+		"arp": {"wave": "bell", "cut": 5600.0, "decay": 0.60, "gain": 0.24, "pattern": "x....x....x.....", "order": [3, 1, 2, 0], "octave": 24, "send": 0.80},
+		"lead": {"wave": "reed", "cut": 1900.0, "detune": 0.004, "gain": 0.20, "octave": 12, "send": 0.70, "vibrato": 0.014},
+		"bell_gain": 0.24, "echo_steps": 5, "echo_feedback": 0.55,
+		"drums": {
+			"soft": {"bodhran": "X..............."},
+			"main": {"bodhran": "X.....o.........", "spoon": "........x.....x."},
+		},
+		"bassline": {"sparse": "r---------------", "main": "r-----5---------"},
+		"melody": {
+			"A": ["x-------x-x-x-------------------", "x---x-----------x-----------...."],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "5"], [1, "M7"], [0, "M"]], "layers": ["pad", "arp"], "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "M"], [10, "m"], [1, "M7"]], "layers": ["pad", "bass", "arp", "bell"], "drums": "soft", "bass": "main"},
+			{"steps": 16, "chords": [[5, "m"], [1, "M7"], [0, "7b9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[10, "m"], [1, "M"], [0, "5"]], "layers": ["pad", "bell"], "drums": "soft", "bass": "sparse"},
+		],
+	},
+	# Caverna · Cría y tinajas: el zumbido desde dentro, despacio y muy cerca.
+	"cave_amber_hive": {
+		"bpm": 78.0, "root": 36, "scale": [0, 2, 4, 6, 7, 9, 10], "swing": 0.12, "lofi": false, "level": 0.94,
+		"room": 0.40, "cave_ambience": 0.026,
+		"pad": {"wave": "saw", "detune": 0.016, "cut": 420.0, "cut_end": 700.0, "attack": 0.60, "gain": 0.24, "duck": 0.20},
+		"bass": {"wave": "saw", "cut": 460.0, "cut_end": 140.0, "gain": 0.24},
+		"arp": {"wave": "organ", "cut": 1600.0, "decay": 0.20, "gain": 0.24, "pattern": "xx......xx..x...", "order": [0, 1, 3, 2], "octave": 12, "send": 0.55},
+		"lead": {"wave": "tri", "cut": 1700.0, "detune": 0.008, "gain": 0.26, "octave": 12, "send": 0.55, "vibrato": 0.015},
+		"bell_gain": 0.12, "echo_steps": 4, "echo_feedback": 0.42,
+		"drums": {
+			"soft": {"tom": "X......o........"},
+			"main": {"kick": "X.......X.......", "tom": "......o......o..", "spoon": "x.x.....x.x....."},
+		},
+		"bassline": {"sparse": "r---------------", "main": "r-----r---7-----"},
+		"melody": {
+			"A": ["x-----x-----x---x---------------", "x---x-----x-----x-----------...."],
+		},
+		"sections": [
+			{"steps": 16, "chords": [[0, "9"], [2, "M"], [0, "9"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 16, "chords": [[0, "9"], [10, "M7"], [2, "M"]], "layers": ["pad", "bass", "arp"], "drums": "main", "bass": "main"},
+			{"steps": 16, "chords": [[9, "m7"], [2, "M"], [0, "9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 16, "chords": [[10, "M9#11"], [2, "M"], [0, "5"]], "layers": ["pad", "arp"], "drums": "soft", "bass": "sparse"},
+		],
+	},
+	# Caverna · Sótanos del Archivo: el mismo vals, a media luz y con hojas de menos.
+	"cave_endless_archive": {
+		"bpm": 64.0, "root": 40, "scale": [0, 2, 3, 5, 7, 8, 11], "swing": 0.0, "lofi": true, "level": 0.94,
+		"room": 0.58, "cave_ambience": 0.034,
+		"pad": {"wave": "organ", "detune": 0.007, "cut": 700.0, "cut_end": 480.0, "attack": 0.60, "gain": 0.18, "duck": 0.08},
+		"bass": {"wave": "pluck", "gain": 0.48},
+		"arp": {"wave": "keys", "cut": 2100.0, "decay": 0.60, "gain": 0.32, "pattern": "x.....x...x.", "order": [0, 3, 2, 1], "octave": 12, "send": 0.72},
+		"lead": {"wave": "keys", "cut": 2400.0, "detune": 0.004, "gain": 0.30, "octave": 24, "send": 0.75, "vibrato": 0.006},
+		"bell_gain": 0.20, "echo_steps": 6, "echo_feedback": 0.52,
+		"drums": {
+			"soft": {"rim": "x.....o....."},
+			"main": {"tom": "X...........", "rim": "x...o...o..."},
+		},
+		"bassline": {"sparse": "r-----------", "main": "r-------5---"},
+		"melody": {
+			"A": ["x-------x---x-----------", "x---x---x---x-------...."],
+		},
+		"sections": [
+			{"steps": 12, "chords": [[0, "m9"], [8, "M7"], [2, "dim7"], [7, "7b9"]], "layers": ["arp"], "drums": "soft", "bass": "sparse"},
+			{"steps": 12, "chords": [[0, "m9"], [5, "m7"], [11, "dim7"], [0, "m"]], "layers": ["pad", "bass", "arp"], "drums": "main", "bass": "main"},
+			{"steps": 12, "chords": [[8, "M7"], [3, "M7"], [2, "dim7"], [7, "7b9"]], "layers": ["pad", "bass", "lead", "bell"], "drums": "main", "bass": "main", "melody": "A"},
+			{"steps": 12, "chords": [[5, "m9"], [7, "sus4"], [0, "m9"], [0, "m"]], "layers": ["pad", "arp", "bell"], "drums": "soft", "bass": "sparse"},
+		],
+	},
 }

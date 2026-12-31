@@ -15,6 +15,8 @@ static func handlers() -> Dictionary:
 		"warlock_debt": debt,
 		"warlock_avatar": avatar,
 		"warlock_maw": maw,
+		"warlock_seam": seam,
+		"warlock_tithe": tithe,
 	}
 
 
@@ -57,7 +59,9 @@ static func entropy(ctx: SkillContext) -> bool:
 	for i: int in range(mini(6, struck.size())):
 		var at: Vector2 = struck[i].global_position + Vector2(0.0, -8.0)
 		VfxArcane.play(ctx.player, "wisp", at, {"to": ctx.origin - at, "salt": i})
-	ctx.leech(ctx.hit_area(here, ctx.node.range_px, dmg, DARK) * 0.03)
+	# Maldice antes de herir: el que caiga con el golpe también contagia.
+	CurseBook.spread("entropy", ctx.by_rank(CurseBook.ENTROPY), CurseBook.ENTROPY_TIME, struck.duplicate(), here, CurseBook.ENTROPY_FOES)
+	ctx.hit_area(here, ctx.node.range_px, dmg, DARK)
 	if mastered:
 		ctx.cooldown_cut = minf(3.2, 0.8 * float(struck.size()))
 	ctx.shake(3.0)
@@ -87,6 +91,35 @@ static func agony(ctx: SkillContext) -> bool:
 	return true
 
 
+static func seam(ctx: SkillContext) -> bool:
+	var target: Node2D = ctx.enemy_near_cursor(ctx.node.range_px)
+	if target == null:
+		return false
+	var mastered: bool = _open(ctx, "rend", 0.40, Vector2(1.12, 0.90))
+	var here: Vector2 = target.global_position
+	var time: float = CurseBook.SEAM_TIME
+	if mastered:
+		# Maestría: cuantas más maldiciones encima, más tarda en cerrarse.
+		var status: StatusEffects = target.get("status") as StatusEffects
+		var others: int = status.curses.size() - int(status.has_curse("seam")) + int(status.has_dot("agony"))
+		time += minf(CurseBook.SEAM_EXTRA_MAX, CurseBook.SEAM_EXTRA * float(others))
+	for foe: Node2D in CurseBook.spread("seam", ctx.by_rank(CurseBook.SEAM), time, SkillContext.enemies_in(ctx.player.get_tree(), here, CurseBook.SEAM_RADIUS), here, CurseBook.SEAM_FOES):
+		VfxArcane.play(ctx.player, "seam_open", foe.global_position, {"follow": foe, "mastered": mastered})
+	ctx.shake(1.5)
+	ctx.sfx("curse_seam", 0.06, -6.0)
+	return true
+
+
+static func tithe(ctx: SkillContext) -> bool:
+	var target: Node2D = ctx.enemy_near_cursor(ctx.node.range_px)
+	if target == null or not (target.get("status") as StatusEffects).apply_curse("tithe", ctx.by_rank(CurseBook.TITHE), CurseBook.TITHE_TIME):
+		return false
+	var mastered: bool = _open(ctx, "cast", 0.34, Vector2(0.92, 1.14))
+	VfxArcane.play(ctx.player, "tithe", target.global_position, {"follow": target, "to": ctx.origin - target.global_position, "mastered": mastered})
+	ctx.sfx("curse_tithe", 0.05, -6.0)
+	return true
+
+
 static func tentacle(ctx: SkillContext) -> bool:
 	var t := UmbralTentacle.new()
 	t.life = 8.0
@@ -109,7 +142,7 @@ static func debt(ctx: SkillContext) -> bool:
 	m.ratio = ctx.by_rank([0.35, 0.45, 0.55]) * ctx.power
 	m.jumps = 2 if _open(ctx, "shoot", 0.34, Vector2(0.94, 1.10)) else 0
 	ctx.deploy(m, target.global_position, true)
-	VfxArcane.play(ctx.player, "debt_sign", target.global_position, {"follow": target})
+	VfxArcane.play(ctx.player, "debt_sign", target.global_position, {"follow": target, "to": Vector2(0.0, DebtMark.scroll_y(target))})
 	ctx.sfx("warlock_curse", 0.14, -7.0)
 	return true
 
@@ -121,7 +154,7 @@ static func avatar(ctx: SkillContext) -> bool:
 	a.life = 8.0
 	a.radius = ctx.node.range_px
 	a.damage = (3.0 + ctx.stats.dark_damage * 0.35) * ctx.scale
-	a.bonus = ctx.by_rank([0.20, 0.30, 0.40]) * ctx.power
+	a.bonus = ctx.by_rank([0.16, 0.24, 0.32]) * ctx.power
 	a.mastered = _open(ctx, "cast", 0.60, Vector2(0.84, 1.24))
 	a.rip_damage = (12.0 + ctx.stats.dark_damage * 1.1) * ctx.scale
 	ctx.deploy(a, ctx.player.global_position + Vector2(0.0, -1.0))

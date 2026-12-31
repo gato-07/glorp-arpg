@@ -38,6 +38,18 @@ const LAYERS: Dictionary = {
 		[24, [Color("#6FC2A8"), Color("#A8D8C8"), Color("#4B7C78")], Vector2(4, -4), Vector2(12, 3), 9.0, 2, 0.40, "calm"],
 		[8, [Color("#E8B85A")], Vector2(-5, -5), Vector2(5, 3), 14.0, 1, 0.8, "firefly"],
 	],
+	GameEnums.ZoneType.GLASS_DUNES: [
+		[34, [Color("#E8C0A8"), Color("#C89888"), Color("#F0D4B8")], Vector2(26, 0), Vector2(54, 8), 5.0, 1, 0.45, "steady"],
+		[12, [Color("#7CF0E4"), Color("#D8FFF6")], Vector2(2, -4), Vector2(12, 3), 4.0, 1, 0.75, "blink"],
+	],
+	GameEnums.ZoneType.AMBER_HIVE: [
+		[20, [Color("#FFC848"), Color("#E89A28"), Color("#FFE690")], Vector2(-5, -8), Vector2(5, 2), 8.0, 2, 0.55, "calm"],
+		[12, [Color("#FFD66A")], Vector2(-14, -6), Vector2(14, 6), 22.0, 1, 0.7, "firefly"],
+	],
+	GameEnums.ZoneType.ENDLESS_ARCHIVE: [
+		[20, [Color("#E6D8B4"), Color("#C4B896")], Vector2(-6, 8), Vector2(6, 16), 14.0, 2, 0.50, "steady"],
+		[14, [Color("#5A6CC8"), Color("#8FA8FF")], Vector2(-4, -10), Vector2(4, -3), 6.0, 1, 0.60, "calm"],
+	],
 	GameEnums.ZoneType.DUNGEON_BOSS: [
 		[20, [Color("#E28EFF"), Color("#B46BFF")], Vector2(-12, -34), Vector2(12, -14), 10.0, 2, 0.75, "calm"],
 		[16, [Color("#42F5E6"), Color("#AFFFF8")], Vector2(-10, -26), Vector2(10, -9), 6.0, 1, 0.8, "blink"],

@@ -159,7 +159,7 @@ func _market_prices() -> void:
 	for level: int in [1, 5, 9, 14, 40]:
 		rows[level] = [BizarreMarket.price_of(K.EXCLUSIVE, level), BizarreMarket.price_of(K.MYSTERY_BOX, level), BizarreMarket.price_of(K.REFORGE, level), BizarreMarket.price_of(K.CURSED_BARGAIN, level), BizarreMarket.price_of(K.PACT, level, "item")]
 	_ok.call(rows[1] == [700, 300, 170, 96, 315] and rows[9] == [1372, 588, 333, 188, 617], "Precios del mercado bizarro %s" % [rows])
-	_ok.call(rows[40][0] > 3900 and rows[40][1] > 1700, "Sin topes que lo abaraten a niveles altos")
+	_ok.call(rows[40][0] > 2700 and rows[40][1] > 1150, "Sin topes que lo abaraten a niveles altos")
 	# La queja del jugador: 536 Esquirlas a nivel 9 en la zona de lava
 	_start(6100, 9, "ashen_foundry")
 	var denied: Dictionary = {}

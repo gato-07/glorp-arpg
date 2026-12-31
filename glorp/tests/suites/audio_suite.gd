@@ -8,6 +8,7 @@ const NEW_SFX: Array[String] = [
 	"voice_merchant", "voice_merchant2", "voice_trainer", "voice_trainer2", "dialog_pop", "coat_open", "emerald_chime",
 	"zone_warp", "codex_open", "codex_page", "die_volt_leech", "die_bone_sentinel", "boss_dive", "boss_tick", "boss_gear", "mastery",
 	"bell_toll", "choir", "prism_hum", "maw_bite", "train_horn", "single_cut",
+	"boss_burrow", "boss_glass", "boss_buzz", "boss_honey", "boss_shelf", "boss_pages", "boss_ink",
 ]
 
 
@@ -230,7 +231,7 @@ func _test_boss_scores(check: Callable) -> void:
 		if wav.loop_begin > 0:
 			jump = maxi(jump, absi(pcm.decode_s16(wav.loop_begin * 4) - pcm.decode_s16(wav.loop_begin * 4 - 4)))
 		check.call(seam <= jump, "%s: el bucle cierra sin chasquido (%d, mayor paso interno %d)" % [id, seam, jump])
-	check.call(seen.size() == 6, "Los seis temas son distintos (%d)" % seen.size())
+	check.call(seen.size() == 9, "Los nueve temas son distintos (%d)" % seen.size())
 
 
 func _test_music_manager(tree: SceneTree, check: Callable) -> void:

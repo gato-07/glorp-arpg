@@ -5,10 +5,13 @@ extends RefCounted
 ## Medida: una zona limpia a fondo deja unas 250-350 Esquirlas entre botín, ventas y encargos.
 
 const PRICE_STEP: float = 0.12
+## Pasada la Catedral lo que se gana apenas crece: los precios frenan para no despegarse.
+const LATE_LEVEL: int = 16
+const LATE_STEP: float = 0.05
 
 
 static func price_factor(level: int) -> float:
-	return 1.0 + PRICE_STEP * float(maxi(1, level) - 1)
+	return 1.0 + PRICE_STEP * float(clampi(level, 1, LATE_LEVEL) - 1) + LATE_STEP * float(maxi(0, level - LATE_LEVEL))
 
 
 static func price(base: float, level: int) -> int:

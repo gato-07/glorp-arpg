@@ -5,7 +5,8 @@ extends RefCounted
 ## El jefe se avanza a mano (paso fijo de 1/60) contra un muñeco que anota los golpes: así se
 ## comprueba cada paso sin esperar en tiempo real.
 
-const BOSSES: Array[String] = ["boss_matriarch", "boss_colossus", "boss_seraph", "boss_eel", "boss_bonewright", "boss_archon"]
+const BOSSES: Array[String] = ["boss_matriarch", "boss_colossus", "boss_seraph", "boss_eel", "boss_bonewright", "boss_archon",
+	"boss_scorpion", "boss_queen", "boss_librarian"]
 const DT: float = 1.0 / 60.0
 const LEVEL: int = 4
 
@@ -140,7 +141,7 @@ func _catalog() -> void:
 		_ok(own, "%s: una animación propia y un aviso por ataque" % id)
 		_ok(b.boss_name != "" and b.boss_subtitle != "", "%s: nombre y subtítulo" % id)
 		b.free()
-	_ok(rising, "Vida y experiencia crecen de la matriarca al arconte")
+	_ok(rising, "Vida y experiencia crecen de la matriarca al bibliotecario")
 
 
 func _shapes() -> void:
@@ -212,6 +213,8 @@ func _patterns(id: String) -> void:
 					for h: Dictionary in b._layer.warnings:
 						if not seen.has(h["seed"]):
 							seen[h["seed"]] = true
+							# Un muro cierra el paso al lado del jugador: no tiene por qué acertarle
+							warned += 0 if h.has("solid") else 1
 							shortest = minf(shortest, float(h["duration"]))
 					shown = shown or b._gesture == str(names[i][0])
 					if trouble != "":
@@ -220,7 +223,6 @@ func _patterns(id: String) -> void:
 					quiet = quiet + 1 if idle else 0
 					if quiet > 20:
 						break
-				warned += seen.size()
 				if trouble == "" and quiet <= 20:
 					trouble = "no termina"
 				if trouble == "" and not _walkable(b.global_position):
@@ -429,7 +431,7 @@ func _leech() -> void:
 	_dummy.global_position = _center + Vector2(50, 0)
 	var e: Enemy = _enemy("volt_leech", _center)
 	e._attack_timer = 0.0
-	_ok(e._state == "swim" and e._anims.has("swim"), "La sanguijuela acecha sumergida")
+	_ok(e._state == "swim" and not e._frames("swim").is_empty(), "La sanguijuela acecha sumergida")
 	e._physics_process(DT)
 	_ok(e._state == "wind" and e._layer.warnings.size() == 1, "Avisa antes de saltar")
 	var aim: Vector2 = e._layer.warnings[0]["pos"]

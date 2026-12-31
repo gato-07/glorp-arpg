@@ -117,17 +117,20 @@ func _test_moraga_portrait(check: Callable) -> void:
 
 func _test_moraga_lounge(check: Callable) -> void:
 	var first: Dictionary = {}
-	for mood: String in MoragaLoungeArt.MOODS:
+	for anim: String in MoragaLoungeArt.ANIMS:
+		var info: Dictionary = MoragaLoungeArt.ANIMS[anim]
 		var unique: Dictionary = {}
 		var fits: bool = true
-		for f: int in range(MoragaLoungeArt.FRAMES):
-			var img: Image = MoragaLoungeArt.build(mood, f)
-			fits = fits and img.get_size() == MoragaLoungeArt.SIZE and _opaque_bounds(img).size.x >= 100 and _opaque_bounds(img).position.y > 0
+		for f: int in range(int(info["frames"])):
+			var img: Image = MoragaLoungeArt.build(anim, f)
+			var used: Rect2i = _opaque_bounds(img)
+			fits = fits and img.get_size() == MoragaLoungeArt.SIZE and used.size.x >= 100 and used.position.y > 0 and used.position.x > 0 and used.end.x < img.get_width()
 			unique[hash(img.get_data())] = true
-		check.call(fits, "Moraga recostado cabe en su lienzo (%s)" % mood)
-		check.call(unique.size() >= 6, "Moraga recostado se mueve (%s: %d)" % [mood, unique.size()])
-		first[hash(MoragaLoungeArt.build(mood, 0).get_data())] = true
-	check.call(first.size() == MoragaLoungeArt.MOODS.size(), "Moraga recostado cambia de gesto")
+		check.call(fits, "Moraga recostado cabe en su lienzo (%s)" % anim)
+		check.call(unique.size() >= 6, "Moraga recostado se mueve (%s: %d)" % [anim, unique.size()])
+		first[hash(MoragaLoungeArt.build(anim, int(info["frames"]) / 2).get_data())] = true
+	check.call(first.size() == MoragaLoungeArt.ANIMS.size(), "Cada animación de Moraga es distinta")
+	check.call(MoragaLoungeArt.frame("no_existe", 0) == MoragaLoungeArt.frame("calm", 0), "Una animación desconocida cae a la de reposo")
 
 
 func _test_kitchen_props(check: Callable) -> void:

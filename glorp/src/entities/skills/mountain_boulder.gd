@@ -70,7 +70,8 @@ func _impact() -> void:
 	Scenery.area(global_position, r)
 	for enemy: Node2D in enemies_around(global_position, r):
 		_seen[enemy.get_instance_id()] = true
-		enemy.call("apply_knockback", (enemy.global_position - global_position).normalized() * (170.0 if _first else 90.0))
+		if enemy.has_method("apply_knockback"): # a un jefe no se le empuja
+			enemy.call("apply_knockback", (enemy.global_position - global_position).normalized() * (170.0 if _first else 90.0))
 		strike_direct(enemy, damage * (1.0 if _first else HOP_SHARE), GameEnums.DamageType.PHYSICAL)
 	VfxForge.play("crater", global_position, {"ramp": "ember", "radius": r, "amount": 9 if _first else 6, "life": 1.3, "ground": true, "gold": mastered})
 	VfxForge.play("rocks", global_position, {"radius": r, "amount": 9 if _first else 4, "life": 0.7, "gold": mastered})

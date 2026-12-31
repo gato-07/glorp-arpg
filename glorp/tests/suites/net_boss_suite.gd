@@ -1,5 +1,5 @@
 extends RefCounted
-## Los seis jefes con tres jugadores en procesos distintos: despiertan, atacan, cambian de fase y
+## Los nueve jefes con tres jugadores en procesos distintos: despiertan, atacan, cambian de fase y
 ## caen a la vez para todos.
 
 const GUESTS: Array[String] = ["Caro", "Dani"]

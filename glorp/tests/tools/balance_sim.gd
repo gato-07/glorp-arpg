@@ -23,6 +23,9 @@ const ENEMIES: Dictionary = {
 	"coil_drone": [34.0, 13.0, 8.0, 3.0, 30, 8],
 	"volt_leech": [30.0, 11.0, 10.0, 3.4, 30, 8],
 	"bone_sentinel": [60.0, 20.0, 12.0, 4.0, 42, 10],
+	"glass_scarab": [48.0, 16.0, 11.0, 3.8, 36, 9],
+	"amber_wasp": [27.0, 10.5, 8.0, 3.0, 30, 8],
+	"ink_tome": [38.0, 13.0, 9.0, 3.2, 34, 9],
 }
 # [vida, vida/nivel, xp]. Copiado de BossEntity.
 # Peso de un golpe de jefe del montón: entre el flojo (1) y el fuerte (2,75).
@@ -34,6 +37,9 @@ const BOSSES: Dictionary = {
 	"boss_eel": [1780.0, 190.0, 390],
 	"boss_bonewright": [1960.0, 205.0, 425],
 	"boss_archon": [2150.0, 225.0, 480],
+	"boss_scorpion": [2500.0, 262.0, 540],
+	"boss_queen": [2520.0, 265.0, 600],
+	"boss_librarian": [2600.0, 272.0, 670],
 }
 
 
@@ -248,7 +254,7 @@ func _zone(id: String, h: Hero, rng: RandomNumberGenerator, uniques: String, out
 			row["quest"] += int(q["shards"])
 	_purse += int(row["shards"]) + int(row["sold"]) + int(row["quest"])
 	if thoroughness >= 1.0 and not ZoneRegistry.is_cave(id):
-		_spend(h, row, uniques)
+		_spend(h, row, uniques, rng)
 	row["purse"] = _purse
 	row["lvl_out"] = h.progress(gs)
 
@@ -321,14 +327,14 @@ func pull_price(level: int) -> int:
 	return MerchantStock.dispenser_price(level)
 
 
-func _spend(h: Hero, row: Dictionary, uniques: String) -> void:
+func _spend(h: Hero, row: Dictionary, uniques: String, rng: RandomNumberGenerator) -> void:
 	gs.set("level", h.level)
 	row["price"] = pull_price(h.level)
 	var budget: int = int(_purse * PULL_SHARE)
 	while budget >= int(row["price"]):
 		gs.set("inventory", Inventory.new())
 		gs.set("shards", int(row["price"]))
-		var res: Dictionary = gs.call("gamble_bizarre_item", row["price"])
+		var res: Dictionary = gs.call("gamble_bizarre_item", row["price"], rng)
 		if not bool(res["ok"]):
 			break
 		budget -= int(row["price"])

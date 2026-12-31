@@ -98,7 +98,7 @@ func _test_mastery_warlock_engineer() -> void:
 		await _secs(0.3)
 		_ok(_lost(near) > 0.0 and _lost(e) == 0.0, "el aura del Avatar solo alcanza a los cercanos")
 		e.take_damage(100.0, PHYS)
-		_ok(absf(_lost(e) - 100.0 * (1.1 + 0.1 * float(r))) < 0.5, "el Avatar potencia los golpes (rango %d, %.1f)" % [r, _lost(e)])
+		_ok(absf(_lost(e) - 100.0 * [1.16, 1.24, 1.32][r - 1]) < 0.5, "el Avatar potencia los golpes (rango %d, %.1f)" % [r, _lost(e)])
 		near.queue_free()
 		await _steps(2)
 		var hp: float = _gs.current_hp
@@ -220,7 +220,7 @@ func _test_mastery_passives() -> void:
 		e.status.apply_dot("poison", 0.0, 5.0, PHYS)
 		e.status.apply_dot("burn", 0.0, 5.0, PHYS)
 		e.take_damage(100.0, PHYS)
-		_ok(absf(_lost(e) - 100.0 - 2.0 * [2.0, 3.5, 5.0][r - 1]) < 0.5, "Miseria Compuesta suma por mal (rango %d)" % r)
+		_ok(absf(_lost(e) - 100.0 - 2.0 * [1.0, 2.0, 3.0][r - 1]) < 0.5, "Miseria Compuesta suma por mal (rango %d)" % r)
 
 		await _reset({"eng_hive": r, "eng_mines": 1, "eng_drone": 1, "eng_turret": 1, "eng_fence": 1})
 		for id: String in ["eng_mines", "eng_drone", "eng_turret", "eng_fence"]:

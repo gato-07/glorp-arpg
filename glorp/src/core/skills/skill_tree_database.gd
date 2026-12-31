@@ -15,6 +15,7 @@ static func _ensure_initialized() -> void:
 	SkillTreeExpansion.register_all()
 	SkillTreeMastery.register_all()
 	SkillTreeUltimate.register_all()
+	SkillTreeCurses.register_all()
 	for id: String in _nodes:
 		(_nodes[id] as SkillNodeDefinition).mastery_text = SkillMasteries.text_for(id)
 
@@ -148,7 +149,7 @@ static func _register_default_trees() -> void:
 	)
 	var w_entropy := _make_active_node(
 		"warlock_entropy", "warlock", "Maldición de Entropía",
-		"Onda corrupta a tu alrededor: 100/125/150% de daño y te cura el 3% de lo que hace.",
+		"Onda que maldice 8s hasta a 8 enemigos cercanos: pegan un 14/18/22% más flojo. Daño 100/125/150% por rango. A un jefe, la mitad de maldición.",
 		"skill_warlock_entropy", 1, 2, 3, ["warlock_lance"], 1,
 		GameEnums.DamageType.DARK_MAGIC, 94.0
 	)

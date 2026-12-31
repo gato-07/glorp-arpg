@@ -8,4 +8,7 @@ const SCORES: Dictionary = {
 	"boss_eel": preload("res://src/core/audio/boss_scores/boss_eel.gd").SCORE,
 	"boss_bonewright": preload("res://src/core/audio/boss_scores/boss_bonewright.gd").SCORE,
 	"boss_archon": preload("res://src/core/audio/boss_scores/boss_archon.gd").SCORE,
+	"boss_scorpion": preload("res://src/core/audio/boss_scores/boss_scorpion.gd").SCORE,
+	"boss_queen": preload("res://src/core/audio/boss_scores/boss_queen.gd").SCORE,
+	"boss_librarian": preload("res://src/core/audio/boss_scores/boss_librarian.gd").SCORE,
 }

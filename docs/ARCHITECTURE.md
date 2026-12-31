@@ -47,7 +47,7 @@ Los 4 nodos base están en `skill_tree_database.gd`; la expansión (4 más por �
 | Ninja | Clones de Sombra, Paso Fantasma, Abanico de Shurikens, Emboscada Letal | Bomba de Hollín, Senda de Cuchillas, Filo de Cicuta, Reflejo de Humo | Permuta Sombría, Danza de las Mil Sombras, Primer Filo |
 | Orco | Torbellino de Sangre, Piel de Hierro, Grito de Guerra, Furia Berserker | Salto Demoledor, Tótem de Guerra, Hacha Carnicera, Festín de Cráneos | Grieta Sísmica, Negarse a Morir, Rencor |
 
-Segunda culminante y bufo: Clérigo, Campana del Gozo y Coro del Gozo; Mago, Rayo Prismático y Proyección del Espíritu; Brujo, Fauces del Vertedero; Ingeniero, Expreso Errante y Batería Glórpica de Campo (potencia torretas, drones, minas y vallas); Ninja, Corte Dimensional y Paso de la Muerte; Orco, Roca Madre.
+Segunda culminante y bufo: Clérigo, Campana del Gozo y Coro del Gozo; Mago, Rayo Prismático y Proyección del Espíritu; Brujo, Fauces del Vertedero (sus maldiciones Mal de Ojo, Costura Abierta y Diezmo de Sangre están en `skill_tree_curses.gd`); Ingeniero, Expreso Errante y Batería Glórpica de Campo (potencia torretas, drones, minas y vallas); Ninja, Corte Dimensional y Paso de la Muerte; Orco, Roca Madre.
 
 La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo en el mundo son una entidad con su copia para la sala en `SkillGhosts`. Iconos en `src/render/skill_icon_*.gd`.
 
@@ -69,7 +69,7 @@ La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo
 - **Mercado bizarro** (`bizarre_market.gd`): se abre tras el primer jefe. Tres ofertas por expedición, la exclusiva y dos distintas, al nivel del jugador; si sube, `_relevel` rehace las mismas piezas con su semilla. Un bono propio del mercado tiene que conocerlo `TradeItem`, o la pieza no se podrá comerciar.
 - **Tragaperras de Bibb** (`Kind.SLOT` → `SlotMachinePanel`, casilla `ZoneData.slot_tile`): reglas en `slot_machine.gd`, tres tiras de 60 paradas y pagos en `TRIPLES` y `PAIRS`. `SlotMachine.odds(apuesta)` enumera todas las combinaciones y el panel enseña esas cifras; `slot_machine_suite` exige un retorno del 80 % ± 2. `spin()` cobra, decide, entrega y guarda antes de volver: el panel solo anima. Nada viaja por la red.
 - `SlotMachineArt` no puede nombrar a `SlotMachine`: `PixelArtFactory` se carga en las pruebas antes que los autoloads.
-- `MoragaLoungeArt`: Moraga recostado en la esquina del panel de la tragaperras. Usa `MoragaArt.draw_face`, la misma cara que su retrato. Mira al frente, a los rodillos mientras giran y alza el vaso con premio; no recibe clics y `slot_machine_suite` exige que no pise nada.
+- `MoragaLoungeArt`: Moraga recostado en la esquina del panel de la tragaperras. Usa `MoragaArt.draw_face`, la misma cara que su retrato. `ANIMS` lista sus animaciones: pasatiempos cuando nadie juega (beber, bostezar, lavarse) y reacciones a la tirada, que elige `SlotMachinePanel._Moraga`. No recibe clics y `slot_machine_suite` exige que no pise nada.
 - Un `WorldInteractable` solo enseña su rótulo si es el que respondería a [E] (el más cercano).
 - **Juan** (`Kind.JUAN`): encargos en `src/core/quests/` (`QuestCatalog` los datos, `QuestLog` las reglas). El jefe suelta lo que diga `GameState.quests.boss_drop()`. Diario con la tecla L.
 - NPCs y mobiliario del lobby: `src/render/npc_art.gd`.
@@ -86,7 +86,7 @@ La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo
 
 - `HeroArt`: héroe por capas según `GameState.appearance`. Una opción nueva en `HeroArt` aparece sola en la pantalla de creación. Poses en `hero_pose.gd` / `hero_motion.gd`.
 - `CreatureArt` (`minion_art.gd`, `boss_art.gd`): enemigos y jefes. `NpcArt`: NPC y mobiliario.
-- `CaveFoeArt`: aspecto propio de los enemigos según la caverna. `sprite_for(tipo, zona, guardián)` da el dibujo, `Enemy.look` lo guarda y `STYLES` reúne los colores de luz, aviso, carga y disparo. `enemy_type` no cambia (IA, daño, botín, códice y sonidos dependen de él) y nada viaja por la red: cada equipo lo deduce de su zona. `CreatureArt.warm_zone` prepara los cuadros desde la zona madre. Un aspecto nuevo necesita su zona en `ZONES`, su lienzo en `SPRITES`, sus colores en `STYLES` (y su caso en `palette`), su dibujo en `draw`, su sufijo en `base_of` y su muerte en `DeathFx.spawn_enemy`.
+- `FoeLooks` y `src/render/foes/`: aspecto de cada enemigo según su zona. Ver «Enemigos».
 - `ItemArt` (`item_art_recipes.gd`): un icono por objeto base; `PixelArtFactory.get_instance_icon(item)` añade variaciones por rareza, afijos y `visual_seed`.
 - Un consumible nuevo se define con `ItemData.use_effect` / `use_params`, que interpreta `ConsumableEffects`.
 
@@ -119,7 +119,7 @@ La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo
 
 ## Zonas, cavernas y jefes
 
-Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el tipo: `main` (con jefe), `mid` (de paso) y `cave` (caverna de su `parent`). Las dos últimas heredan un tier y tienen **guardián** en vez de jefe. Lo decidido sobre cada lugar está en `docs/LORE.md`; los demás nombres siguen siendo **provisionales**.
+Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 9) es el progreso; `kind`, el tipo: `main` (con jefe), `mid` (de paso) y `cave` (caverna de su `parent`). Las dos últimas heredan un tier y tienen **guardián** en vez de jefe. Lo decidido sobre cada lugar está en `docs/LORE.md`; los demás nombres siguen siendo **provisionales**.
 
 | Tier | Nivel | Zona | Tamaño | Jefe o guardián | Cavernas |
 | --- | --- | --- | --- | --- | --- |
@@ -131,9 +131,15 @@ Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el t
 | 4 | 8–11 | Ciénaga Voltaica (`volt_marsh`) | `166×128` | **Anguila Madre** (`boss_eel`) | 2 |
 | 4 | 10–13 | Vías Anegadas (`drowned_rails`) | de paso | Guardagujas Hundido | — |
 | 5 | 11–14 | Osario Mecánico (`bone_clockwork`) | `166×132` | **Relojero de Hueso** (`boss_bonewright`) | 1 |
-| 6 | 13+ | Catedral de la Bobina Oscura (`dungeon_boss`) | `152×118` | **Arconte Crono-Viscoso** (`boss_archon`) | 2 |
+| 6 | 13–16 | Catedral de la Bobina Oscura (`dungeon_boss`) | `152×118` | **Arconte Crono-Viscoso** (`boss_archon`) | 2 |
+| 7 | 16–19 | Dunas de Vidrio (`glass_dunes`) | diagonal de medias lunas | **Escorpión de Vidrio** (`boss_scorpion`) | 2 |
+| 8 | 19–22 | Colmena de Ámbar (`amber_hive`) | panal hexagonal | **Reina de Ámbar** (`boss_queen`) | 2 |
+| 9 | 22+ | Archivo sin Fondo (`endless_archive`) | galería alrededor de un foso | **Bibliotecario sin Fondo** (`boss_librarian`) | 2 |
 
 - **Nivel:** `ZoneRegistry.level_for` acompaña al jugador solo entre `min_level` y tres más. La última zona y sus cavernas no tienen techo.
+- **Última zona:** `ZoneRegistry.is_last()` decide el final abierto; nadie compara con un id. `GameState.open_past_archon()` abre las Dunas a quien ya venció al Arconte en una versión anterior.
+- **Elencos:** `ZoneRegistry.CASTS` y `cast_of()` dicen qué tipos de enemigo salen en cada zona y sus cavernas; `new_zones_suite` comprueba que los generadores lo cumplen. Fuera del Páramo de Esporas no hay hongos.
+- **Zonas finales:** `FarFloors` pinta sus suelos y `FarProps` su decorado, peligros y bocas de caverna. El ritmo de animación se pide con `BiomeArt.fps_of()`.
 - **Portales y bocas:** `ZoneLinks.apply` los enlaza según el orden del registro; un generador no necesita saber cuál es su vecina. Las principales marcan su boca con `ZoneBuilder.cave_site`.
 - **Cavernas:** ids `<zona>_cave` y `<zona>_cave2`, un solo generador (`zone_cave.gd`) con un estilo por zona. Solo se entra por su boca o por un portal abierto dentro (`Expedition.can_enter`). No tienen lugares de interés ni punto de control.
 - **Guardián:** un campeón con ficha en el registro y un ataque de `Enemy.GUARDIAN_MOVES`. Premio seguro para cada jugador.
@@ -157,6 +163,17 @@ Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el t
 
 `BossEntity` lleva el cuerpo común (despertar, fases, aturdimiento, muerte), `BossCatalog` la ficha y `src/entities/bosses/*_brain.gd` los ataques. Todo golpe al suelo pasa por `HazardLayer`, que dibuja el aviso y aplica el daño en la misma área.
 
+- **Jefes tardíos:** `LateBrain` (base de `ScorpionBrain`, `QueenBrain` y `LibrarianBrain`) aporta actos de varios golpes, refuerzos con tope y muros (máximo 6). Un muro es un peligro con `solid`: `HazardLayer` levanta el `BossWall` en cada equipo al estallar el aviso, sin mensaje propio, y solo corta el paso al jugador. Una zona con `slow` frena mediante `Player.mire()`; la forma `hex` es una celda de panal. Un peligro con `guide` solo señala un camino.
+- **`BossShot`** hereda de `BoneGear` y tiene cuatro vuelos: `glass` (rebota), `sting`, `leaf` y `page` (va y vuelve). Se crea con `WorldRoot.spawn_boss_shot`, que valida los datos, y viaja con el evento `shot`.
+- Un jefe no tiene `apply_knockback`: comprueba siempre `has_method`. `boss_skills_suite` lanza todas las habilidades contra un `BossEntity` real y lo vigila.
+
+## Enemigos
+
+- **Tipo y aspecto:** `enemy_type` decide comportamiento y cifras; `look` decide dibujo, nombre, proyectil, luz, sonido y muerte. `FoeLooks.ZONES` da un estilo a cada zona principal y sus cavernas lo heredan. Cada estilo es un archivo de `src/render/foes/` que se carga la primera vez que se pide; `ember` e `ice` usan también `cave_foe_art.gd`. Nada de esto viaja por la red. Los proyectiles con estilo se llaman `proyectil@estilo`.
+- **Un estilo nuevo:** archivo de arte, fila en `ZONES` y `CAST`, materiales en `FoeBurst` y fichas en `CodexData`.
+- **Precarga:** `CreatureArt.warm_zone()` dibuja en hilos los enemigos de la zona al empezar el viaje; `warm_idles()` prepara las miniaturas del códice.
+- **Lógica propia:** `FoeMoves` lleva las cifras, estados y cuadros del escarabajo, la avispa y el tomo. Los estados nuevos van al final de `NET_STATES` (máximo 16). Si cambia `Enemy.net_write`, cambia `NetWorld.SNAP_BYTES`: si no cuadran, el invitado tira las fotos sin avisar. `foes_suite` lo vigila.
+
 ## Equilibrio
 
 - **Botín:** los raros salen de la élite (constantes al principio de `LootGenerator`): más de cuatro de cada cinco, de campeones, guardianes, jefes y lugares con pelea.
@@ -166,10 +183,11 @@ Fuente única: `ZoneRegistry.ZONES`. `tier` (0 a 6) es el progreso; `kind`, el t
 - **Autoequipar:** al recoger del suelo, `GameState.auto_equip` viste la pieza si su ranura está libre. Lo que tira el jugador lleva la marca `thrown` y no se vuelve a poner.
 - **Curación:** todo lo continuo (robo de vida, auras, tótems) pasa por `Player.apply_leech`, con un tope del 3 % de la vida por segundo. En pelea la regeneración queda en el 5 %. Las pociones curan en 3,5 s y comparten 10 s de espera.
 - **Velocidad:** ataque y movimiento suman todo en una sola curva (`StatCalculator.attack_rate` y `move_rate`): nunca multipliques la velocidad por fuera.
-- **Árboles:** `SkillTuning.BALANCE` ajusta el daño de cada uno. Se mide con `tests/tools/run_tree_bench.gd`.
-- **Dureza:** `ZoneDifficulty` tiene un valor por paso del viaje (`ZoneRegistry.step_of`, el nivel mínimo de la zona, cavernas y zonas de paso incluidas) y se aplica después de `setup()`. Es el sitio para ajustar la dificultad; el `tier` solo decide el progreso del botín. Los golpes de jefe se miden en vida de un personaje de su nivel (`boss_hit`). `late_hp` sigue subiendo la vida pasado el último paso, porque la Catedral no tiene techo de nivel. Los guardianes usan `Enemy.GUARDIAN_HP` y `GUARDIAN_DAMAGE`, iguales para todos los bichos. `catch_up` premia ir por debajo de la zona y recorta la experiencia a partir de tres niveles de más.
+- **Árboles:** se ajusta solo `SkillTuning.BALANCE`, midiendo con `run_tree_bench.gd -- <nivel> real seeds=4` en varios procesos: uno solo puede variar un 10 %. El Brujo va a propósito por debajo en daño, a cambio de sus maldiciones. `boss` usa un `BossEntity` real, `team` mide lo que aporta un Brujo, `tank` el aguante y `parts` lo que pone cada habilidad.
+- **Maldiciones:** `CurseBook` guarda la tabla (fuerza y tiempo máximos, malditos a la vez, parte que sufre un jefe) y `StatusEffects.curses` el estado. Repetir una la renueva. El Estigma sigue siendo daño en el tiempo, pero cuenta como mal. `hit_mult()` rebaja el golpe del enemigo; Costura y Miseria se suman en `PlayerPassives._mastery_mult` con tope `MAX_OPEN`. En red, el invitado la pide con `send_status("curse")`, el anfitrión la valida y la reparte con `foe_event("curse")`.
+- **Dureza:** `ZoneDifficulty` tiene un valor por paso del viaje (`ZoneRegistry.step_of`, el nivel mínimo de la zona, cavernas y zonas de paso incluidas) y se aplica después de `setup()`. Es el sitio para ajustar la dificultad; el `tier` solo decide el progreso del botín. Los golpes de jefe se miden en vida de un personaje de su nivel (`boss_hit`). Hay 24 pasos, uno por nivel mínimo, y `late_hp` sigue subiendo la vida desde el 25, porque la última zona no tiene techo. La experiencia por nivel crece más despacio desde `GameState.XP_SOFT` y los precios desde `Economy.LATE_LEVEL`. Los guardianes usan `Enemy.GUARDIAN_HP` y `GUARDIAN_DAMAGE`, iguales para todos los bichos. `catch_up` premia ir por debajo de la zona y recorta la experiencia a partir de tres niveles de más.
 - **Proyectiles:** quien dispara da su velocidad base; `ProjectileTuning` la ajusta por tipo, zona y velocidad del jugador, conservando el alcance.
-- **Simulador:** `--script res://tests/tools/run_balance_sim.gd -- 9 quick` (unos 10 s; sin `quick` añade las comparaciones; `seed=N` cambia la semilla y `rush` mide al jugador con prisa). Recorre también zonas de paso y cavernas. Sus tablas de enemigos y jefes son copias: actualízalas si cambian las fórmulas.
+- **Simulador:** `--script res://tests/tools/run_balance_sim.gd -- 9 quick` (unos 10 s; sin `quick` añade las comparaciones; `seed=N` cambia la semilla y `rush` mide al jugador con prisa). Recorre también zonas de paso y cavernas. Es repetible con la misma semilla; para comparar zonas usa 36 partidas, porque con 9 el azar pesa más que la diferencia. Sus tablas de enemigos y jefes son copias: actualízalas si cambian las fórmulas.
 
 ## Luz y partículas
 

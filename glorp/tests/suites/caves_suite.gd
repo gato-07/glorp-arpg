@@ -41,16 +41,16 @@ func _test_registry() -> void:
 		var kind: String = z["kind"]
 		var has_boss: bool = str(z["boss"]) != ""
 		_check.call(kind in ["hub", "main", "mid", "cave"] and has_boss == (kind == "main") and ZoneRegistry.guardian_of(z["id"]).is_empty() == (kind in ["hub", "main"]), "%s: jefe o guardián según su clase" % z["id"])
-	_check.call(ids.size() == ZoneRegistry.ZONES.size() and ids.size() == 18, "18 zonas sin repetir")
-	_check.call(ZoneRegistry.route().map(func(z: Dictionary) -> String: return z["id"]) == ["hub", "overworld", "ashen_foundry", "ashfrost_pass", "crystal_glacier", "volt_marsh", "drowned_rails", "bone_clockwork", "dungeon_boss"], "La ruta, en orden")
+	_check.call(ids.size() == ZoneRegistry.ZONES.size() and ids.size() == 27, "27 zonas sin repetir")
+	_check.call(ZoneRegistry.route().map(func(z: Dictionary) -> String: return z["id"]) == ["hub", "overworld", "ashen_foundry", "ashfrost_pass", "crystal_glacier", "volt_marsh", "drowned_rails", "bone_clockwork", "dungeon_boss", "glass_dunes", "amber_hive", "endless_archive"], "La ruta, en orden")
 	for z: Dictionary in ZoneRegistry.route():
 		var floors: Array[String] = ZoneRegistry.caves_of(z["id"])
-		var want: int = 0 if z["kind"] != "main" else (2 if z["id"] in ["ashen_foundry", "volt_marsh", "dungeon_boss"] else 1)
+		var want: int = 0 if z["kind"] != "main" else (2 if z["id"] in ["ashen_foundry", "volt_marsh", "dungeon_boss", "glass_dunes", "amber_hive", "endless_archive"] else 1)
 		_check.call(floors.size() == want, "%s: %d plantas de caverna" % [z["id"], want])
 		for i: int in range(floors.size()):
 			_check.call(ZoneRegistry.parent_of(floors[i]) == z["id"] and ZoneRegistry.tier_of(floors[i]) == int(z["tier"]) and int(ZoneRegistry.get_zone(floors[i])["min_level"]) == int(z["min_level"]) + 1 + i, "%s hereda progreso y sube de nivel" % floors[i])
 	_check.call(ZoneRegistry.level_for("ashfrost_pass", 1) == 5 and ZoneRegistry.level_for("ashfrost_pass", 7) == 7 and ZoneRegistry.level_for("ashfrost_pass", 40) == 5 + ZoneRegistry.LEVEL_ROOM, "La zona acompaña solo dentro de su ventana")
-	_check.call(ZoneRegistry.level_for("dungeon_boss", 40) == 40 and ZoneRegistry.level_for("dungeon_boss_cave2", 40) == 40 and ZoneRegistry.level_for("hub", 40) == 1, "La última y sus cavernas, sin techo")
+	_check.call(ZoneRegistry.level_for("endless_archive", 40) == 40 and ZoneRegistry.level_for("endless_archive_cave2", 40) == 40 and ZoneRegistry.level_for("dungeon_boss", 40) < 40 and ZoneRegistry.level_for("hub", 40) == 1, "La última y sus cavernas, sin techo")
 
 
 # --- Trazado -------------------------------------------------------------------------------
@@ -160,7 +160,7 @@ func _test_chain() -> void:
 	for z: Dictionary in ZoneRegistry.ZONES:
 		made[z["id"]] = ZoneGenerator.generate_zone(z["id"], 12)
 	for step: int in [1, -1]:
-		var at: String = "hub" if step == 1 else "dungeon_boss"
+		var at: String = "hub" if step == 1 else "endless_archive"
 		var walked: Array[String] = [at]
 		while ZoneRegistry.neighbor(at, step) != "" and walked.size() < 20:
 			var want: String = ZoneRegistry.neighbor(at, step)
@@ -174,7 +174,7 @@ func _test_chain() -> void:
 			_check.call(back.size() == 1 and Vector2(land - (back[0]["tile"] as Vector2i)).length() <= 15.0, "De %s se aparece en %s junto al portal de vuelta" % [at, want])
 			at = want
 			walked.append(at)
-		_check.call(walked.size() == 9, "Cadena completa %s: %s" % ["de ida" if step == 1 else "de vuelta", " → ".join(walked)])
+		_check.call(walked.size() == 12, "Cadena completa %s: %s" % ["de ida" if step == 1 else "de vuelta", " → ".join(walked)])
 	for z: Dictionary in ZoneRegistry.ZONES:
 		if z["kind"] != "cave":
 			continue
@@ -387,7 +387,7 @@ func _test_menu() -> void:
 	await _tree.process_frame
 	await _tree.process_frame
 	var rows: Dictionary = modal.get("_zone_buttons")
-	_check.call(rows.size() == 9 and not rows.keys().any(func(id: String) -> bool: return ZoneRegistry.is_cave(id)), "Nueve destinos, ninguna caverna")
+	_check.call(rows.size() == 12 and not rows.keys().any(func(id: String) -> bool: return ZoneRegistry.is_cave(id)), "Doce destinos, ninguna caverna")
 	var marks: Array = modal.get("_cave_marks")["ashen_foundry"]
 	_check.call(marks.size() == 2 and marks[0].visible and not marks[1].visible and not modal.get("_cave_marks")["overworld"][0].visible, "La caverna pisada sale como marca")
 	_check.call(modal.get_combined_minimum_size().y <= 273.0, "El menú cabe (%.0f px)" % modal.get_combined_minimum_size().y)

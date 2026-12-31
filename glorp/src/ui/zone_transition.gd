@@ -20,6 +20,9 @@ const MOTIF_BY_ZONE: Dictionary = {
 	"dungeon_boss": 6,
 	"ashfrost_pass": 8,
 	"drowned_rails": 9,
+	"glass_dunes": 11,
+	"amber_hive": 12,
+	"endless_archive": 13,
 }
 const MOTIF_DEATH: int = 7
 const MOTIF_CAVE: int = 10

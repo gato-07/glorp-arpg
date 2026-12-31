@@ -28,6 +28,9 @@ const SHAPES: Dictionary = {
 	"stain": ["...aaa......", ".aaaaaaa.a..", "aaaaaaaaaa..", ".aaaaaaaa...", "...aaa.a...."],
 	"rune": ["..bbbb..", ".b....b.", "b..dd..b", "b.d..d.b", "b..dd..b", ".b....b.", "..bbbb.."],
 	"splinter": ["cc..........", ".bbcc.......", "...abbcc..c.", "......abbcb.", ".........aa."],
+	"scrap": ["ccccccc...", "cbabcbc...", "cccccccccc", "...cabbabc", "...ccccccc", "...cbbbacc", "....cccccc"],
+	"drip": ["...bb....", "..bccb...", ".bbccbb..", ".bbbbbb.b", "..bbbb..."],
+	"hexes": [".aa..aa...", "a..aa..a..", "a..aa..a..", ".aa..aa.a.", "..a...aa.a", "..a...aa.a", "...aaa..a."],
 	"weed": [".c..c...", "..b..b..", ".b..b...", "..b..b.c", ".b..b.b.", "..a..a.."],
 }
 
@@ -55,7 +58,7 @@ const SETS: Dictionary = {
 		"road": [["crack", ["#6f95b8"], 2], ["crack2", ["#6f95b8"], 2]],
 	},
 	GameEnums.ZoneType.VOLT_MARSH: {
-		"floor": [["weed", ["#1c2a1c", "#4a6a2c", "#7a9a3c"], 5], ["tuft", ["#1c2a1c", "#46662c", "#7c9a40"], 5], ["puddle", ["#17282a", "#1d3c42", "#3c6c6a"], 3], ["caps", ["#1c2a1c", "#8a9468", "#9ab848", "#6f8f2a"], 1], ["pebbles", ["#1c2a20", "#4c5c48", "#6c7c64"], 2]],
+		"floor": [["weed", ["#1c2a1c", "#4a6a2c", "#7a9a3c"], 5], ["tuft", ["#1c2a1c", "#46662c", "#7c9a40"], 5], ["puddle", ["#17282a", "#1d3c42", "#3c6c6a"], 3], ["pebbles", ["#1c2a20", "#4c5c48", "#6c7c64"], 2]],
 		"base": [["weed", ["#1c2a1c", "#4a6a2c", "#7a9a3c"], 3], ["rubble", ["#1c2a20", "#46543e", "#66765a"], 2]],
 		"road": [["splinter", ["#33271f", "#6a5236", "#98794e"], 2], ["grass", ["#2a2c1c", "#4a6a2c", "#7a9a3c"], 2]],
 	},
@@ -73,6 +76,21 @@ const SETS: Dictionary = {
 		"floor": [["puddle", ["#182624", "#1f3f42", "#4a7c78"], 4], ["splinter", ["#1c1c18", "#54432f", "#7a6246"], 3], ["bolts", ["#1c1c18", "#5c4c3c", "#86705a"], 3], ["weed", ["#1a2420", "#3f5c44", "#64845c"], 4], ["pebbles", ["#1c1f1c", "#4c5450", "#6c7670"], 3]],
 		"base": [["rubble", ["#1c1f1c", "#444c48", "#666f68"], 3], ["weed", ["#1a2420", "#3f5c44", "#64845c"], 3]],
 		"road": [["weed", ["#1a2420", "#3f5c44", "#64845c"], 1], ["pebbles", ["#1c1f1c", "#4c5450", "#6c7670"], 1]],
+	},
+	GameEnums.ZoneType.GLASS_DUNES: {
+		"floor": [["shards", ["#1d6670", "#3fb8b0", "#a8f4e8"], 2], ["pebbles", ["#5c4048", "#846460", "#ae8c7e"], 4], ["drift", ["#74535a", "#9a7870", "#b8968a"], 5], ["weed", ["#54403c", "#7c6448", "#a88c5c"], 2], ["bones", ["#5c4648", "#b09888", "#d8c4ac"], 1]],
+		"base": [["drift", ["#74535a", "#9a7870", "#b8968a"], 4], ["rubble", ["#5c4048", "#846460", "#ae8c7e"], 2], ["shards", ["#1d6670", "#3fb8b0", "#a8f4e8"], 1]],
+		"road": [["crack", ["#62464e"], 2], ["drift", ["#74535a", "#9a7870", "#b8968a"], 2]],
+	},
+	GameEnums.ZoneType.AMBER_HIVE: {
+		"floor": [["hexes", ["#4c3014"], 4], ["drip", ["#6c3206", "#c26e0e", "#ffc848"], 3], ["stain", ["#4c3014"], 2], ["splinter", ["#4c3014", "#94682a", "#c4903e"], 2]],
+		"base": [["drip", ["#6c3206", "#c26e0e", "#ffc848"], 4], ["rubble", ["#4c3014", "#94682a", "#c4903e"], 3]],
+		"road": [["drip", ["#6c3206", "#c26e0e", "#ffc848"], 1], ["stain", ["#5c3a18"], 1]],
+	},
+	GameEnums.ZoneType.ENDLESS_ARCHIVE: {
+		"floor": [["scrap", ["#4a5aa0", "#a89c7c", "#c4b896"], 4], ["stain", ["#1a1e3c"], 4], ["splinter", ["#32282a", "#6c564a", "#8c7460"], 1], ["crack", ["#32282a"], 2]],
+		"base": [["scrap", ["#4a5aa0", "#a89c7c", "#c4b896"], 4], ["rubble", ["#32282a", "#7c3a44", "#b0a484"], 2]],
+		"road": [["stain", ["#30386c"], 3], ["scrap", ["#4a5aa0", "#a89c7c", "#d0c4a2"], 1]],
 	},
 	GameEnums.ZoneType.DUNGEON_BOSS: {
 		"floor": [["crack", ["#2a0f2c"], 4], ["crack2", ["#2a0f2c"], 4], ["rune", ["#2a0f2c", "#6c3a64", "#000000", "#8a5a96"], 2], ["stain", ["#34123a"], 3], ["pebbles", ["#2a0f2c", "#5c4668", "#80688c"], 1]],

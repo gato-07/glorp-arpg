@@ -123,6 +123,27 @@ func slow(id: int) -> bool:
 	return true
 
 
+func curse(id: int, what: String, power: float, time: float) -> bool:
+	return (Net.world._live(id).get("status") as StatusEffects).apply_curse(what, power, time)
+
+
+## Mensaje de maldición sin pasar por las reglas, como lo mandaría un tramposo.
+func curse_raw(id: int, args: Array) -> bool:
+	Net.world.send_status(Net.world._live(id), "curse", args)
+	return true
+
+
+## Maldiciones que se ven aquí en ese enemigo: {id: [fuerza, segundos]}.
+func curses(id: int) -> Dictionary:
+	var out: Dictionary = {}
+	var foe_node: Node2D = Net.world._live(id)
+	if foe_node != null:
+		var all: Dictionary = (foe_node.get("status") as StatusEffects).curses
+		for what: String in all:
+			out[what] = [all[what]["power"], all[what]["time"]]
+	return out
+
+
 func push(id: int, impulse: Vector2) -> bool:
 	Net.world._live(id).call("apply_knockback", impulse)
 	return true

@@ -60,7 +60,7 @@ func _ready() -> void:
 
 func open_panel() -> void:
 	_prize.visible = false
-	_moraga.toast_left = 0.0
+	_moraga.play("calm")
 	_result = {}
 	_glow_left = 0.0
 	_machine.coins.clear()
@@ -122,6 +122,7 @@ func _refuse(why: String) -> void:
 	SoundManager.play_sfx("shop_deny")
 	match why:
 		"poor":
+			_moraga.play("empty")
 			_say_display("Te faltan %d Esquirlas" % (SlotMachine.price(bet, GameState.level) - GameState.shards), BAD)
 			_speech.say(NpcDialogue.pick(NpcDialogue.MERCHANT, "slot_poor"))
 		"full":
@@ -135,6 +136,7 @@ func _refuse(why: String) -> void:
 func play_result(res: Dictionary) -> void:
 	_result = res
 	_spinning = true
+	_moraga.play("watch")
 	_spin_time = 0.0
 	_sound_left = 0.12
 	_stopped = 0
@@ -173,7 +175,7 @@ func _process(delta: float) -> void:
 	for i: int in range(SlotMachine.REELS):
 		_reels[i].lit = lit[i] and fposmod(_time, 0.4) < 0.26
 		_reels[i].queue_redraw()
-	_moraga.tick(delta, _spinning)
+	_moraga.tick(delta)
 	_machine.tick(delta, _time, _glow_level if _glow_left > 0.0 else 0, _spinning)
 
 
@@ -214,8 +216,7 @@ func _reveal() -> void:
 	var item: ItemInstance = _result["item"] as ItemInstance
 	_glow_level = 4 if item != null else (0 if mult == 0 else (1 if mult <= 3 else (2 if mult <= 15 else 3)))
 	_glow_left = [0.0, 1.4, 2.4, 4.0, 8.0][_glow_level]
-	if mult > 1 or item != null:
-		_moraga.toast_left = maxf(2.0, _glow_left)
+	_moraga.react(_glow_level, mult)
 	if item != null:
 		SoundManager.play_sfx("slot_jackpot", 0.0, -5.0)
 		_say_display("¡PREMIO GORDO!", GOLD)
@@ -647,15 +648,18 @@ class _Machine:
 			_top.draw_rect(Rect2(p + Vector2(-1.0, -2.0), Vector2(1.0, 1.0)), Color("#d8fff4"))
 
 
-## Moraga, de adorno en la esquina: mira los rodillos y alza el vaso cuando toca premio.
+## Moraga, de adorno en la esquina: mira los rodillos, reacciona a la tirada y, si nadie juega, se
+## entretiene solo.
 class _Moraga:
 	extends Control
 
-	const FPS: float = 6.0
+	const PASTIMES: Array[String] = ["sip", "yawn", "wash"]
+	const CHEER_TIME: float = 4.0
 
-	var toast_left: float = 0.0
+	var anim: String = "calm"
 	var _time: float = 0.0
-	var _mood: String = "calm"
+	var _rest: float = 4.0
+	var _last: String = ""
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -666,17 +670,37 @@ class _Moraga:
 		var art := Vector2(MoragaLoungeArt.SIZE)
 		return Rect2((size - art).floor(), art)
 
-	func mood() -> String:
-		return _mood
+	func play(id: String) -> void:
+		anim = id
+		_time = 0.0
+		_rest = randf_range(5.0, 9.0)
+		queue_redraw()
 
-	func tick(delta: float, spinning: bool) -> void:
+	## glow: 0 nada, 1 poco, 2 bien, 3 grande, 4 premio gordo. Recuperar la apuesta no le impresiona.
+	func react(glow: int, mult: int) -> void:
+		if glow >= 3:
+			play("cheer")
+		elif mult > 1:
+			play("toast")
+		else:
+			play("shake" if glow == 0 else "calm")
+
+	func tick(delta: float) -> void:
 		_time += delta
-		toast_left = maxf(0.0, toast_left - delta)
-		_mood = "watch" if spinning else ("toast" if toast_left > 0.0 else "calm")
+		var info: Dictionary = MoragaLoungeArt.ANIMS[anim]
+		var over: bool = _time >= CHEER_TIME if anim == "cheer" else (not bool(info["loop"]) and _time * float(info["fps"]) >= float(info["frames"]))
+		if over:
+			play("calm")
+		elif anim == "calm":
+			_rest -= delta
+			if _rest <= 0.0:
+				var next: Array = PASTIMES.filter(func(id: String) -> bool: return id != _last)
+				_last = str(next.pick_random())
+				play(_last)
 		queue_redraw()
 
 	func _draw() -> void:
-		draw_texture(MoragaLoungeArt.frame(_mood, int(_time * FPS)), spot().position)
+		draw_texture(MoragaLoungeArt.frame(anim, int(_time * float(MoragaLoungeArt.ANIMS[anim]["fps"]))), spot().position)
 
 
 ## Celebración del premio gordo: rayos, confeti y la ficha del objeto.

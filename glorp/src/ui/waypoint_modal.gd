@@ -3,8 +3,8 @@ extends PanelContainer
 
 signal closed()
 
-## Con nueve destinos no caben filas más altas sobre el HUD.
-const ROW_HEIGHT: float = 21.0
+## Con doce destinos no caben filas más altas sobre el HUD.
+const ROW_HEIGHT: float = 17.0
 
 var _zone_buttons: Dictionary = {}
 var _zone_status_labels: Dictionary = {}
@@ -20,7 +20,7 @@ func _ready() -> void:
 	UiTheme.attach_corner_rivets(self)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 2)
+	root.add_theme_constant_override("separation", 1)
 	add_child(root)
 
 	# Header
@@ -67,8 +67,8 @@ func _ready() -> void:
 		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		row.offset_left = 20.0 if mid else 8.0
 		row.offset_right = -8.0
-		row.offset_top = 2.0
-		row.offset_bottom = -2.0
+		row.offset_top = 0.0
+		row.offset_bottom = 0.0
 		row.add_theme_constant_override("separation", 6)
 		btn.add_child(row)
 

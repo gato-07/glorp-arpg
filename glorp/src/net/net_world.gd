@@ -7,7 +7,7 @@ extends Node
 const SNAP_EVERY: float = 0.066
 ## Fuera de este radio no se manda el movimiento de un enemigo a ese invitado.
 const VIEW: float = 760.0
-const SNAP_BYTES: int = 17
+const SNAP_BYTES: int = 16
 const SNAP_MAX: int = 64
 const TRAVEL_WAIT: float = 3.0
 const WIPE_WAIT: float = 1.4
@@ -642,7 +642,7 @@ func _hurt(amount: float, damage_type: int) -> void:
 		wr.get_player().receive_damage(amount, clampi(damage_type, 0, GameEnums.DamageType.size() - 1))
 
 
-## Algo que un enemigo del anfitrión hace y todos deben ver y sufrir: "hazard", "proj", "gear",
+## Algo que un enemigo del anfitrión hace y todos deben ver y sufrir: "hazard", "proj", "gear", "shot",
 ## "wave", "ghost", "sfx" o "shake". foe puede ser null.
 func foe_event(foe: Node2D, kind: String, args: Array) -> void:
 	if not Net.is_host() or loaded_epoch != epoch:
@@ -662,6 +662,8 @@ func _foe_event(p_epoch: int, id: int, kind: String, args: Array) -> void:
 			wr.spawn_foe_projectile.callv(args)
 		"gear":
 			wr.spawn_foe_gear.callv(args)
+		"shot":
+			wr.spawn_boss_shot.callv(args)
 		"sfx":
 			SoundManager.play_sfx(str(args[0]), 0.08, float(args[1]))
 		"shake":

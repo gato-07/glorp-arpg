@@ -38,7 +38,7 @@ func _rng(s: int) -> RandomNumberGenerator:
 func _curve() -> void:
 	for pair: Array in [["vida", ZoneDifficulty.ENEMY_HP, 1.40], ["vida de jefe", ZoneDifficulty.BOSS_HP, 1.20], ["daño", ZoneDifficulty.DAMAGE, 1.10]]:
 		var t: Array[float] = pair[1]
-		var ok: bool = t.size() == 15
+		var ok: bool = t.size() == 24
 		for i: int in range(1, t.size()):
 			ok = ok and t[i] > t[i - 1] and t[i] / t[i - 1] <= float(pair[2])
 			if i >= 2:
@@ -48,18 +48,18 @@ func _curve() -> void:
 	_ok(ZoneDifficulty.damage_mult(99) == ZoneDifficulty.DAMAGE[-1], "fuera de la tabla, el último valor")
 
 
-## La Catedral no tiene techo de nivel: la vida sigue al equipo cuando se acaban los pasos.
+## La última zona no tiene techo de nivel: la vida sigue al equipo cuando se acaban los pasos.
 func _late() -> void:
-	_ok(ZoneDifficulty.late_hp(1) == 1.0 and ZoneDifficulty.late_hp(15) == 1.0 and ZoneDifficulty.late_hp(16) > 1.0, "hasta el último paso no hay vida de más")
+	_ok(ZoneDifficulty.late_hp(1) == 1.0 and ZoneDifficulty.late_hp(24) == 1.0 and ZoneDifficulty.late_hp(25) > 1.0, "hasta el último paso no hay vida de más")
 	var sim: RefCounted = SimScript.new(_gs)
 	var ttk: Array[float] = []
-	for level: int in [15, 20, 26]:
+	for level: int in [24, 29, 35]:
 		var dps: float = 0.0
 		for i: int in range(6):
 			dps += float(sim.call("hero_at", "fuerza", level, _rng(900 + i)).dps) / 6.0
-		ttk.append((35.0 + 13.0 * level) * ZoneDifficulty.hp_mult(15, false) * ZoneDifficulty.late_hp(level) / dps)
-	print("  vida tardía, TTK a 15/20/26: ", ttk)
-	_ok(ttk[1] > ttk[0] * 0.85 and ttk[1] < ttk[0] * 1.2 and ttk[2] > ttk[0] * 0.8 and ttk[2] < ttk[0] * 1.25, "pasado el nivel 15 la última zona aprieta lo mismo (%s)" % str(ttk))
+		ttk.append((35.0 + 13.0 * level) * ZoneDifficulty.hp_mult(24, false) * ZoneDifficulty.late_hp(level) / dps)
+	print("  vida tardía, TTK a 24/29/35: ", ttk)
+	_ok(ttk[1] > ttk[0] * 0.85 and ttk[1] < ttk[0] * 1.2 and ttk[2] > ttk[0] * 0.8 and ttk[2] < ttk[0] * 1.25, "pasado el nivel 24 la última zona aprieta lo mismo (%s)" % str(ttk))
 
 
 ## La dureza sale solo de la zona: igual para anfitrión e invitados, vaya cada uno al nivel que vaya.
@@ -91,7 +91,7 @@ func _steps() -> void:
 
 func _guardians() -> void:
 	var life: Dictionary = {}
-	for type: String in ["spore_crawler", "void_acolyte", "coil_drone", "volt_leech", "bone_sentinel"]:
+	for type: String in ["spore_crawler", "void_acolyte", "coil_drone", "volt_leech", "bone_sentinel", "glass_scarab", "amber_wasp", "ink_tome"]:
 		var e := Enemy.new()
 		e.setup(type, 8, true)
 		var champion: float = e.max_hp
@@ -129,7 +129,7 @@ func _sources() -> void:
 	_ok(rares["normal"] / gear["normal"] < 0.06 and rares["normal"] < 0.25, "un enemigo común casi nunca da un raro (%.2f por zona)" % rares["normal"])
 	_ok(rares["chest"] / gear["chest"] < 0.17, "ni un cofre (%.2f por zona)" % rares["chest"])
 	_ok(all_gear >= 10.0 and all_gear - total >= 7.0, "y sigue habiendo de sobra para ir tirando (%.1f piezas)" % all_gear)
-	for t: int in range(1, 7):
+	for t: int in range(1, 10):
 		_ok(LegendaryOdds.base_chance("normal", t) < LegendaryOdds.base_chance("champion", t) * 0.2 and LegendaryOdds.base_chance("dispenser", t) < LegendaryOdds.base_chance("champion", t), "zona %d: el legendario está en la élite" % t)
 	for kind: String in LootGenerator.POI_RARE:
 		_ok(PoiCatalog.KINDS.has(kind) and float(LootGenerator.POI_RARE[kind]) <= 0.5, "%s no es una mina de raros" % kind)
@@ -157,7 +157,7 @@ func _over_level() -> void:
 
 ## La partida simulada: cada zona del viaje aprieta más que la anterior (con margen para el azar).
 func _journey() -> void:
-	var rows: Array[Dictionary] = (SimScript.new(_gs) as RefCounted).call("average", 9)
+	var rows: Array[Dictionary] = (SimScript.new(_gs) as RefCounted).call("average", 36)
 	var prev: Dictionary = {}
 	var boss: Dictionary = {}
 	for r: Dictionary in rows:
@@ -171,4 +171,4 @@ func _journey() -> void:
 			if not boss.is_empty():
 				_ok(r["boss_ttk"] > boss["boss_ttk"] * 0.97 and r["boss_ttk"] / r["boss_hits"] > boss["boss_ttk"] / boss["boss_hits"], "%s: el jefe es más duro que el anterior (%.0f s, antes %.0f)" % [r["zone"], r["boss_ttk"], boss["boss_ttk"]])
 			boss = r
-	_ok(prev["in_ttk"] >= 1.2 and prev["in_ttk"] <= 1.7 and prev["in_hits"] >= 7.0 and prev["in_hits"] <= 11.0, "la última zona exige (%.2f s, %.1f golpes)" % [prev["in_ttk"], prev["in_hits"]])
+	_ok(prev["in_ttk"] >= 1.5 and prev["in_ttk"] <= 2.1 and prev["in_hits"] >= 6.5 and prev["in_hits"] <= 11.0, "la última zona exige (%.2f s, %.1f golpes)" % [prev["in_ttk"], prev["in_hits"]])

@@ -49,6 +49,7 @@ var _detail_role: Label
 var _detail_zone: Label
 var _detail_text: Label
 
+const WARM_DELAY: float = 3.0
 var _open_tween: Tween
 var _page_tween: Tween
 
@@ -375,6 +376,8 @@ func _ready() -> void:
 	if not EventBus.codex_entry_unlocked.is_connected(_on_entry_unlocked):
 		EventBus.codex_entry_unlocked.connect(_on_entry_unlocked)
 	refresh()
+	# Con la partida ya en marcha, para que la primera visita a Criaturas no la pare
+	get_tree().create_timer(WARM_DELAY).timeout.connect(CreatureArt.warm_idles.bind(CodexData.creature_sprites()))
 
 
 func _exit_tree() -> void:
@@ -384,6 +387,7 @@ func _exit_tree() -> void:
 
 func open_panel() -> void:
 	_opened_frame = Engine.get_process_frames()
+	CreatureArt.warm_idles(CodexData.creature_sprites())
 	if _selected_category == "" and not CodexData.CATEGORIES.is_empty():
 		_selected_category = CodexData.CATEGORIES[0]
 	visible = true

@@ -4,7 +4,7 @@ extends RefCounted
 ## radios amplios (7+ casillas) que giran según la semilla y engranajes satélite en las esquinas.
 
 const POOL: Array[String] = ["bone_sentinel", "bone_sentinel", "void_acolyte", "coil_drone"]
-const DEEP: Array[String] = ["bone_sentinel", "bone_sentinel", "coil_drone", "void_acolyte"]
+const DEEP: Array[String] = ["bone_sentinel", "bone_sentinel", "coil_drone", "volt_leech"]
 const GATE: Array[String] = ["prop_ribcage", "prop_skull_lantern", "prop_spine"]
 const CAVE_FRAME: Array[String] = ["prop_ribcage", "prop_skull_lantern", "prop_spine"]
 

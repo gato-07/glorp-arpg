@@ -14,6 +14,7 @@ var jumps: int = 0
 var inherited: float = 0.0
 
 var _hp: float = 0.0
+var _y: float = -46.0
 var _stored: float = 0.0
 
 
@@ -21,7 +22,14 @@ func _start() -> void:
 	process_physics_priority = 10
 	_hp = float(target.get("hp"))
 	_stored = inherited
+	_y = scroll_y(target)
+	(target.get("status") as StatusEffects).apply_curse("debt", 0.0, life)
 	UnderPaint.attach(self)
+
+
+## Altura del pergamino: por encima de la barra de vida y de la fila de maldiciones.
+static func scroll_y(foe: Node2D) -> float:
+	return (float(foe.call("_bar_y")) if foe.has_method("_bar_y") else (-48.0 if foe.is_in_group("boss") else -34.0)) - 20.0
 
 
 func _step(_delta: float) -> void:
@@ -83,7 +91,7 @@ func _draw() -> void:
 	if elapsed < 0.34 and inherited <= 0.0:
 		return  # Mientras se firma lo dibuja VfxArcane "debt_sign"
 	var debt: float = clampf(_stored / maxf(1.0, damage * 4.0), 0.0, 1.0)
-	var p := Vector2(0.0, -30.0 + roundf(sin(elapsed * 4.0) * 1.5))
+	var p := Vector2(0.0, _y + roundf(sin(elapsed * 4.0) * 1.5))
 	# La deuda acumulada arde alrededor del pergamino
 	var flames: int = int(debt * 8.0)
 	for i: int in range(flames):

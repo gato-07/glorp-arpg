@@ -37,10 +37,10 @@ static func register_all() -> void:
 		"Marca 6s al enemigo junto al cursor. Al vencer o morir estalla: daño base más 35/45/55% de todo lo que sufrió marcado.",
 		"warlock_lance", DARK, 190.0)
 	_mastery("warlock_misery", "warlock", "Miseria Compuesta",
-		"Haces 2/3.5/5% más daño por cada mal distinto del enemigo: estigma, quemadura, veneno y hemorragia.",
+		"Haces 1/2/3% más daño por cada mal distinto del enemigo: maldiciones, quemadura, veneno y hemorragia. Cuenta hasta 6.",
 		"warlock_harvest", DARK, "misery")
 	_capstone("warlock_avatar", "warlock", "Avatar del Umbral",
-		"8s transformado: tus golpes hacen 20/30/40% más y un aura drena a los cercanos para curarte. Pierdes 2% de Vida por segundo. Cada muerte lo alarga 0.5s.",
+		"8s transformado: tus golpes hacen 16/24/32% más y un aura drena a los cercanos para curarte. Pierdes 2% de Vida por segundo. Cada muerte lo alarga 0.5s.",
 		"warlock_tentacle", DARK, 58.0)
 
 	# INGENIERO

@@ -414,6 +414,7 @@ func begin_travel(target_zone_id: String, spawn_tag: String) -> void:
 		get_tree().paused = false # alguien entró en la sala con el menú de pausa abierto
 	# "respawn" al morir, "default" al viajar desde un punto de control, "from_*" por un portal
 	var kind: String = "death" if spawn_tag == "respawn" else ("waypoint" if spawn_tag == "default" else "portal")
+	CreatureArt.warm_zone(target_zone_id) # la cortina da tiempo a dibujar a sus enemigos
 	_transition.play(target_zone_id, kind, _perform_zone_transition.bind(target_zone_id, spawn_tag))
 
 
@@ -967,12 +968,24 @@ func spawn_foe_gear(origin: Vector2, vel: Vector2, dmg: float, life: float) -> v
 	Net.world.foe_event(null, "gear", [origin, vel, dmg, life])
 
 
+## Disparo con vuelo propio de un jefe (BossShot); vel y life, ya ajustadas.
+func spawn_boss_shot(kind: String, origin: Vector2, vel: Vector2, dmg: float, life: float, bounces: int) -> void:
+	if not BossShot.KINDS.has(kind) or not origin.is_finite() or not vel.is_finite():
+		return
+	var shot := BossShot.new()
+	shot.kind = kind
+	shot.life = clampf(life, 0.1, 8.0)
+	shot.setup(origin, vel, dmg, current_zone, clampi(bounces, 0, 6))
+	_effects_layer.add_child(shot)
+	Net.world.foe_event(null, "shot", [kind, origin, vel, dmg, life, bounces])
+
+
 func _spawn_boss_if_needed(zone: ZoneData, zone_level: int) -> void:
 	if zone.boss_spawn.x < 0 or zone.boss_spawn.y < 0:
 		return
 	var b_pos: Vector2 = zone.tile_to_world(zone.boss_spawn)
 	if current_memory().boss_dead:
-		if zone.id == "dungeon_boss":
+		if ZoneRegistry.is_last(zone.id):
 			_add_interactable(
 				WorldInteractable.Kind.PORTAL,
 				"Volver a Petrichor",
@@ -1051,6 +1064,7 @@ func _on_guardian_died(level: int, at: Vector2) -> void:
 func _on_boss_killed(boss_pos: Vector2) -> void:
 	var zone_id: String = current_zone.id if current_zone != null else "dungeon_boss"
 	GameState.defeated_bosses[zone_id] = true # alguna vez: progreso y diálogos
+	GameState.open_past_archon()
 	if current_memory() != null:
 		current_memory().boss_dead = true
 	GameState.merchant.notify_boss_defeated()
@@ -1062,7 +1076,8 @@ func _on_boss_killed(boss_pos: Vector2) -> void:
 	_spawn_loot_items(drops, boss_pos)
 	_drop_quest_item(boss_type, boss_pos)
 
-	if zone_id == "dungeon_boss":
+	_spawn_shards_drop(LootGenerator.roll_world_shards("boss", false), boss_pos)
+	if ZoneRegistry.is_last(zone_id):
 		var portal_pos: Vector2 = boss_pos + Vector2(0.0, -26.0)
 		if current_zone != null:
 			var pt: Vector2i = current_zone.world_to_tile(portal_pos)
@@ -1078,7 +1093,6 @@ func _on_boss_killed(boss_pos: Vector2) -> void:
 		)
 		EventBus.toast_message.emit("¡Victoria! Portal abierto hacia Petrichor", Color("#FFD94A"))
 	else:
-		_spawn_shards_drop(LootGenerator.roll_world_shards("boss", false), boss_pos)
 		EventBus.toast_message.emit("¡Jefe derrotado! Avanza al siguiente portal", Color("#FFD94A"))
 
 

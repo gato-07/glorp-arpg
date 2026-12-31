@@ -42,6 +42,8 @@ var _slot_skill_ids: Array[String] = ["", "", "", "", "", ""]
 var _parked_cooldowns: Dictionary = {}
 var _invuln_timer: float = 0.0
 var _dash_timer: float = 0.0
+var _mire_mult: float = 1.0
+var _mire_until: int = 0
 var _dash_dir: Vector2 = Vector2.RIGHT
 var _flash_timer: float = 0.0
 var _anim_time: float = 0.0
@@ -369,8 +371,18 @@ func _interval(stats: ComputedStats) -> float:
 	return 1.0 / StatCalculator.attack_rate(stats.attack_speed_base, stats.attack_speed_extra, fury)
 
 
+## Suelo pegajoso (miel de la Reina de Ámbar): frena mientras se pisa. Se renueva en cada paso.
+func mire(mult: float) -> void:
+	_mire_mult = clampf(mult, 0.35, 1.0)
+	_mire_until = Engine.get_physics_frames() + 3
+
+
 ## Velocidad al andar ahora mismo, con las mejoras temporales dentro de la misma curva.
 func walk_speed() -> float:
+	return _free_speed() * (_mire_mult if Engine.get_physics_frames() < _mire_until else 1.0)
+
+
+func _free_speed() -> float:
 	var stats: ComputedStats = GameState.computed_stats
 	if stats == null:
 		return StatCalculator.BASE_MOVE
@@ -2006,6 +2018,9 @@ func _try_interact() -> void:
 
 func receive_damage(raw_amount: float, damage_type: int) -> void:
 	if _invuln_timer > 0.0 or _respawning or is_stealthed():
+		return
+	if raw_amount <= 0.0: # Mal de Ojo: el golpe no llega
+		passives.show_miss()
 		return
 	if passives.try_guard():
 		_invuln_timer = 0.25

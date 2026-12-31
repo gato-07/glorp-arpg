@@ -1,6 +1,6 @@
 class_name StatusEffects
 extends RefCounted
-## Estados alterados de un enemigo o jefe: ralentización, congelación y daño en el tiempo.
+## Estados alterados de un enemigo o jefe: ralentización, congelación, daño en el tiempo y maldiciones.
 ## Los jefes sufren el 40% de la ralentización y no se congelan (se ralentizan un 30%).
 
 const TICK: float = 0.5
@@ -19,11 +19,17 @@ var slow_time: float = 0.0
 var freeze_time: float = 0.0
 ## id -> {dps, time, tick, type, stacks, spread}
 var dots: Dictionary = {}
+## id de CurseBook -> {power, time}
+var curses: Dictionary = {}
 
 var _owner: Node2D = null
 ## Lo que alumbra al portador mientras arde o está helado.
 var _lamp: Node2D = null
 var _lamp_tone: Color = Color.TRANSPARENT
+## Mal de Ojo: mientras es true, los golpes que lance el portador fallan.
+var _fumbling: bool = false
+var _fumble_wait: float = 0.0
+var _told: float = 0.0
 
 
 func _init(p_owner: Node2D, p_is_boss: bool = false) -> void:
@@ -42,7 +48,7 @@ static func apply_remote(to: StatusEffects, kind: String, args: Array) -> bool:
 	for i: int in range(args.size()):
 		if not (args[i] is float or args[i] is int or (i == 0 and args[i] is String)) or args[i] is float and not is_finite(args[i]):
 			return false
-	if args.is_empty() or (args[0] is String) != (kind == "dot"):
+	if args.is_empty() or (args[0] is String) != (kind == "dot" or kind == "curse"):
 		return false
 	match kind:
 		"slow":
@@ -56,6 +62,11 @@ static func apply_remote(to: StatusEffects, kind: String, args: Array) -> bool:
 		"dot":
 			if args.size() == 6 and DOT_COLORS.has(args[0]):
 				to.apply_dot(args[0], clampf(args[1], 0.0, NetWorld.MAX_HIT), clampf(args[2], 0.0, 20.0), clampi(args[3], 0, GameEnums.DamageType.size() - 1), clampi(args[4], 1, 10), clampi(args[5], 0, 10))
+				return true
+		"curse":
+			if args.size() == 3 and CurseBook.fits(args[0], args[1], args[2]) and args[2] > 0.0:
+				if not to.apply_curse(args[0], args[1], args[2]):
+					Net.world.foe_event(to._owner, "curse", [args[0], 0.0, 0.0]) # no cabía: que la quite
 				return true
 	return false
 
@@ -114,6 +125,91 @@ func apply_dot(id: String, dps: float, duration: float, dmg_type: int, max_stack
 	cur["spread"] = maxi(int(cur["spread"]), spread)
 
 
+## Repetirla la renueva y se queda con la más fuerte. Devuelve false si ya hay demasiados malditos.
+func apply_curse(id: String, power: float, duration: float) -> bool:
+	if not CurseBook.fits(id, power, duration) or duration <= 0.0 or not CurseBook.has_room(id, self, _owner):
+		return false
+	_keep_curse(id, power, duration)
+	_tell_curse(id)
+	return true
+
+
+func _keep_curse(id: String, power: float, duration: float) -> void:
+	var rule: Dictionary = CurseBook.TABLE[id]
+	var cur: Dictionary = curses.get(id, {"power": 0.0, "time": 0.0})
+	cur["power"] = clampf(maxf(float(cur["power"]), power), 0.0, float(rule["power"]))
+	cur["time"] = clampf(maxf(float(cur["time"]), duration), 0.0, float(rule["time"]))
+	curses[id] = cur
+
+
+# El invitado se lo pide al anfitrión; el anfitrión se lo cuenta a todos.
+func _tell_curse(id: String) -> void:
+	var args: Array = [id, curses[id]["power"], curses[id]["time"]]
+	if _owner.get("puppet") == true:
+		_forward("curse", args)
+	elif Net.is_host() and _owner.get("net_id") is int and _owner.get("net_id") > 0:
+		Net.world.foe_event(_owner, "curse", args)
+
+
+## Aviso del anfitrión: [id, fuerza, segundos]. Con 0 segundos se quita.
+func curse_from_host(args: Array) -> void:
+	if args.size() != 3 or not CurseBook.fits(args[0], args[1], args[2]):
+		return
+	if args[2] <= 0.0:
+		curses.erase(args[0])
+	else:
+		_keep_curse(args[0], args[1], args[2])
+
+
+func drop_curses() -> void:
+	curses.clear()
+	_fumbling = false
+	dots.erase("agony")
+
+
+func has_curse(id: String) -> bool:
+	return curses.has(id)
+
+
+func curse_time(id: String) -> float:
+	return float(curses[id]["time"]) if curses.has(id) else 0.0
+
+
+## Fuerza que de verdad sufre el portador: los jefes resisten una parte.
+func curse_power(id: String) -> float:
+	if not curses.has(id):
+		return 0.0
+	return float(curses[id]["power"]) * (float(CurseBook.TABLE[id]["boss"]) if is_boss else 1.0)
+
+
+## Males distintos que lleva encima (Miseria Compuesta).
+func ills() -> int:
+	return mini(CurseBook.MAX_ILLS, dots.size() + curses.size())
+
+
+## Lo que queda de sus golpes: Entropía los debilita y el Mal de Ojo hace fallar algunos.
+func hit_mult() -> float:
+	if curses.is_empty():
+		return 1.0
+	return 0.0 if _fumbling else 1.0 - curse_power("entropy")
+
+
+## Alarga lo que ya sufre, sin pasar de `most` segundos. El Pagaré tiene su propio reloj.
+func prolong(extra: float, most: float) -> void:
+	for id: Variant in dots:
+		var d: Dictionary = dots[id] as Dictionary
+		d["time"] = maxf(float(d["time"]), minf(most, float(d["time"]) + extra))
+	var tell: bool = _told <= 0.0
+	for id: String in curses:
+		if id == "debt":
+			continue
+		var c: Dictionary = curses[id] as Dictionary
+		c["time"] = maxf(float(c["time"]), minf(most, float(c["time"]) + extra))
+		if tell:
+			_told = 1.0
+			_tell_curse(id)
+
+
 func has_dot(id: String) -> bool:
 	return dots.has(id)
 
@@ -126,23 +222,30 @@ func is_frozen() -> bool:
 func time_scale() -> float:
 	if freeze_time > 0.0:
 		return 0.0
-	return 1.0 - slow_amount if slow_time > 0.0 else 1.0
+	# El Mal de Ojo no se suma al frío: manda el que más frene.
+	var slow: float = slow_amount if slow_time > 0.0 else 0.0
+	if curses.has("eye"):
+		slow = maxf(slow, curse_power("eye"))
+	return 1.0 - slow
 
 
 func any_active() -> bool:
-	return slow_time > 0.0 or freeze_time > 0.0 or not dots.is_empty()
+	return slow_time > 0.0 or freeze_time > 0.0 or not dots.is_empty() or not curses.is_empty()
 
 
 func clear() -> void:
 	slow_time = 0.0
 	freeze_time = 0.0
 	dots.clear()
+	curses.clear()
+	_fumbling = false
 	_shine()
 
 
 func tick(delta: float) -> void:
 	slow_time = maxf(0.0, slow_time - delta)
 	freeze_time = maxf(0.0, freeze_time - delta)
+	_tick_curses(delta)
 	for id: Variant in dots.keys():
 		if not dots.has(id):
 			continue
@@ -160,6 +263,24 @@ func tick(delta: float) -> void:
 		if float(d["time"]) <= 0.0001:
 			dots.erase(id)
 	_shine()
+
+
+func _tick_curses(delta: float) -> void:
+	_told = maxf(0.0, _told - delta)
+	if curses.is_empty():
+		_fumbling = false
+		return
+	for id: String in curses.keys():
+		curses[id]["time"] = float(curses[id]["time"]) - delta
+		if float(curses[id]["time"]) <= 0.0001:
+			curses.erase(id)
+	if not curses.has("eye"):
+		_fumbling = false
+		return
+	_fumble_wait -= delta
+	if _fumble_wait <= 0.0:
+		_fumble_wait = CurseBook.FUMBLE_EVERY
+		_fumbling = randf() < curse_power("eye")
 
 
 ## Luz del estado que más se ve: hielo, fuego y los demás. La sangre no brilla.
@@ -192,6 +313,8 @@ func tint() -> Color:
 		return Color(0.68, 0.88, 1.10)
 	if not dots.is_empty():
 		return Color.WHITE.lerp(DOT_COLORS.get(dots.keys()[0], Color.WHITE) as Color, 0.40)
+	if not curses.is_empty():
+		return Color(0.88, 0.76, 1.0)
 	return Color.WHITE
 
 
@@ -210,7 +333,8 @@ func draw_on(canvas: CanvasItem, top_y: float, half_w: float, t: float) -> void:
 	for id: Variant in dots.keys():
 		var col: Color = DOT_COLORS.get(id, Color.WHITE) as Color
 		var px: float = -float(dots.size() - 1) * 2.5 + float(idx) * 5.0
-		canvas.draw_rect(Rect2(px - 1.5, top_y - 6.0, 3.0, 3.0), col)
+		if id != "agony": # tiene su marca entre las maldiciones
+			canvas.draw_rect(Rect2(px - 1.5, top_y - 6.0, 3.0, 3.0), col)
 		# Gotas/ascuas que se desprenden
 		for k: int in range(2):
 			var ph: float = fposmod(t * 1.3 + float(k) * 0.5 + float(idx) * 0.23, 1.0)
@@ -218,3 +342,8 @@ func draw_on(canvas: CanvasItem, top_y: float, half_w: float, t: float) -> void:
 			var gy: float = lerpf(-8.0, -20.0, ph) if id == "burn" or id == "agony" else lerpf(-10.0, 1.0, ph)
 			canvas.draw_rect(Rect2(gx, gy, 1.5, 1.5), Color(col.r, col.g, col.b, 1.0 - ph))
 		idx += 1
+	if not curses.is_empty() or dots.has("agony"):
+		var lift: float = 12.0 if dots.size() > int(dots.has("agony")) else 7.0
+		if _owner is Enemy and (_owner as Enemy).is_guardian():
+			lift += 9.0 # el nombre del guardián va justo sobre su barra
+		CurseBook.draw_marks(canvas, self, top_y - lift)

@@ -50,6 +50,9 @@ const MOODS: Dictionary = {
 	"volt_marsh": [Color(0.80, 0.86, 0.78), 1.02, 0.80, Color("#081204")],
 	"drowned_rails": [Color(0.80, 0.87, 0.89), 1.02, 0.85, Color("#04110f")],
 	"bone_clockwork": [Color(0.84, 0.79, 0.76), 1.00, 0.55, Color("#150c05")],
+	"glass_dunes": [Color(0.90, 0.79, 0.82), 1.06, 0.55, Color("#1c0a12")],
+	"amber_hive": [Color(0.86, 0.77, 0.66), 1.05, 0.75, Color("#170a02")],
+	"endless_archive": [Color(0.77, 0.77, 0.88), 1.02, 0.55, Color("#060818")],
 	"dungeon_boss": [Color(0.79, 0.74, 0.87), 1.04, 0.65, Color("#0e0418")],
 }
 

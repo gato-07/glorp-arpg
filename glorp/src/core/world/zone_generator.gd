@@ -28,6 +28,12 @@ static func _trace(zone_id: String, seed_value: int) -> ZoneData:
 			return ZoneAshfrost.build(seed_value)
 		"drowned_rails":
 			return ZoneRails.build(seed_value)
+		"glass_dunes":
+			return ZoneDunes.build(seed_value)
+		"amber_hive":
+			return ZoneHive.build(seed_value)
+		"endless_archive":
+			return ZoneArchive.build(seed_value)
 	if ZoneRegistry.is_cave(zone_id):
 		return ZoneCave.build(zone_id, seed_value)
 	return _generate_hub(seed_value)

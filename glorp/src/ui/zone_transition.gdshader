@@ -3,7 +3,8 @@ shader_type canvas_item;
 // Transiciones de pantalla completa en rejilla de 640x360 (sin antialias ni degradados suaves).
 // u_motif: 0=hub, 1=overworld, 2=ashen_foundry, 3=crystal_glacier,
 //          4=volt_marsh, 5=bone_clockwork, 6=dungeon_boss, 7=death,
-//          8=ashfrost_pass, 9=drowned_rails, 10=cave
+//          8=ashfrost_pass, 9=drowned_rails, 10=cave,
+//          11=glass_dunes, 12=amber_hive, 13=endless_archive
 // u_kind:  0=portal, 1=waypoint, 2=death, 3=cave
 // u_phase: 0=closing, 1=covered, 2=revealing
 
@@ -562,6 +563,117 @@ void eval_cave(vec2 uv, vec2 aspect, float p, float b, out float cov_val, out ve
 	}
 }
 
+// --- 11: GLASS DUNES (Dunas de Vidrio) - Olas de arena que suben y vidrio fundido por el rayo ---
+void eval_dunes(vec2 uv, vec2 aspect, float p, float b, out float cov_val, out vec3 col) {
+	vec3 c_dark  = vec3(0.190, 0.110, 0.160);
+	vec3 c_sand0 = vec3(0.420, 0.270, 0.290);
+	vec3 c_sand1 = vec3(0.640, 0.440, 0.410);
+	vec3 c_sand2 = vec3(0.850, 0.650, 0.540);
+	vec3 c_glass = vec3(0.310, 0.850, 0.790);
+	vec3 c_white = vec3(0.880, 1.000, 0.970);
+
+	float crest = sin(uv.x * 7.0 + 1.3) * 0.10 + fbm(vec2(uv.x * 5.0, 3.1)) * 0.22;
+	cov_val = clamp((1.0 - uv.y) * 0.80 + crest, 0.02, 0.96);
+
+	// Dunas por capas: cara clara, sombra detras de la cresta
+	float layer = uv.y * 6.0 + sin(uv.x * 9.0 + floor(uv.y * 6.0) * 2.1 + u_time * 0.35) * 0.55;
+	float f = fract(layer);
+	col = quantize5((1.0 - f) * 0.72 + uv.y * 0.12, b, c_dark, c_sand0, c_sand1, c_sand2, c_sand2);
+	// Rayo hecho vidrio, de arriba abajo
+	float row = floor(uv.y * 18.0);
+	float zig = mix(hash21(vec2(row, 7.0)), hash21(vec2(row + 1.0, 7.0)), fract(uv.y * 18.0));
+	for (int i = 0; i < 2; i++) {
+		float at = (i == 0 ? 0.20 : 0.79) + (zig - 0.5) * (i == 0 ? 0.13 : -0.12);
+		float d = abs(uv.x - at) * aspect.x;
+		if (d < 0.020) {
+			float run = fract(uv.y * 1.4 - u_time * 0.9 + float(i) * 0.5);
+			col = (d < 0.007 || run > 0.88) ? c_white : c_glass;
+		}
+	}
+
+	float front_dist = p - cov_val;
+	if (p < 0.99 && front_dist >= 0.0 && front_dist < 0.042) {
+		col = (front_dist < 0.015) ? c_white : c_glass;
+	}
+}
+
+// --- 12: AMBER HIVE (Colmena de Ambar) - Celdillas que se llenan de miel una a una ---
+void eval_hive(vec2 uv, vec2 aspect, float p, float b, out float cov_val, out vec3 col) {
+	vec3 c_dark  = vec3(0.130, 0.065, 0.025);
+	vec3 c_brown = vec3(0.360, 0.190, 0.060);
+	vec3 c_wax   = vec3(0.780, 0.520, 0.200);
+	vec3 c_honey = vec3(0.940, 0.560, 0.060);
+	vec3 c_gold  = vec3(1.000, 0.830, 0.420);
+
+	// Rejilla hexagonal
+	vec2 h = uv * aspect * 7.0;
+	vec2 s = vec2(1.0, 1.7320508);
+	vec2 a0 = mod(h, s) - s * 0.5;
+	vec2 a1 = mod(h - s * 0.5, s) - s * 0.5;
+	vec2 g = dot(a0, a0) < dot(a1, a1) ? a0 : a1;
+	vec2 id = floor((h - g) * 2.0 + 0.5);
+	vec2 ag = abs(g);
+	float edge = 0.5 - max(ag.x, ag.x * 0.5 + ag.y * 0.8660254);
+	float rnd = hash21(id);
+
+	vec2 mid = (h - g) / 7.0 - vec2(0.5) * aspect;
+	cov_val = clamp(length(mid) / 1.12 + (rnd - 0.5) * 0.28 - edge * 0.10, 0.02, 0.96);
+
+	float level = 0.35 + 0.35 * sin(u_time * 1.4 + rnd * 12.0);
+	bool full = g.y > 0.40 - level;
+	col = quantize5(edge * 0.8 + rnd * 0.28, b, c_dark, c_brown, c_brown, c_brown, c_brown);
+	if (full) {
+		col = (g.y < 0.45 - level) ? c_gold : ((rnd > 0.6) ? c_honey : c_honey * 0.78);
+	}
+	if (edge < 0.075) {
+		col = (g.y < 0.0) ? c_wax : c_wax * 0.62;
+	}
+
+	float front_dist = p - cov_val;
+	if (p < 0.99 && front_dist >= 0.0 && front_dist < 0.045) {
+		col = (front_dist < 0.016) ? vec3(1.0, 0.95, 0.75) : c_gold;
+	}
+}
+
+// --- 13: ENDLESS ARCHIVE (Archivo sin Fondo) - Paginas que tapan la pantalla y tinta que las cala ---
+void eval_archive(vec2 uv, float p, float b, out float cov_val, out vec3 col) {
+	vec3 c_ink   = vec3(0.060, 0.070, 0.160);
+	vec3 c_blue  = vec3(0.200, 0.250, 0.500);
+	vec3 c_shade = vec3(0.560, 0.480, 0.390);
+	vec3 c_paper = vec3(0.830, 0.760, 0.620);
+	vec3 c_light = vec3(0.970, 0.920, 0.800);
+
+	// Hojas en damero desplazado, cada una con su turno
+	vec2 q = uv * vec2(9.0, 5.0);
+	q.x += 0.5 * mod(floor(q.y), 2.0);
+	vec2 cell = floor(q);
+	vec2 f = fract(q);
+	float rnd = hash21(cell + 3.7);
+	float order = (cell.x + cell.y * 1.5) / 16.5;
+	cov_val = clamp(order * 0.70 + rnd * 0.22 + f.x * 0.05, 0.02, 0.96);
+
+	col = (rnd > 0.55) ? c_paper : c_paper * 0.90;
+	if (f.x < 0.03 || f.y < 0.04) col = c_light;
+	if (f.x > 0.96 || f.y > 0.94) col = c_shade;
+	// Renglones que se escriben solos
+	float line = floor(f.y * 9.0);
+	float len = 0.45 + 0.42 * hash21(cell * 7.0 + line);
+	float pen = clamp(fract(u_time * 0.35 + rnd) * 12.0 - line, 0.0, 1.0);
+	if (line >= 1.0 && line <= 7.0 && fract(f.y * 9.0) > 0.62 && f.x > 0.12 && f.x < 0.12 + (len - 0.10) * pen) {
+		col = (hash21(floor(vec2(f.x * 26.0, line)) + cell) > 0.22) ? c_blue : col;
+	}
+	// Mancha de tinta desde las esquinas
+	float blot = fbm(uv * 5.0 + 2.0) + distance(uv, vec2(0.5)) * 0.75;
+	if (blot > 0.94 + (b - 0.5) * 0.05) {
+		col = (blot < 0.97) ? c_blue : c_ink;
+	}
+
+	float front_dist = p - cov_val;
+	if (p < 0.99 && front_dist >= 0.0 && front_dist < 0.040) {
+		col = (front_dist < 0.014) ? c_light : c_blue;
+	}
+}
+
 void fragment() {
 	if (u_progress <= 0.001) {
 		discard;
@@ -596,6 +708,12 @@ void fragment() {
 		eval_ashfrost(uv, p, b, cov_val, col);
 	} else if (u_motif == 9) {
 		eval_rails(uv, p, b, cov_val, col);
+	} else if (u_motif == 11) {
+		eval_dunes(uv, aspect, p, b, cov_val, col);
+	} else if (u_motif == 12) {
+		eval_hive(uv, aspect, p, b, cov_val, col);
+	} else if (u_motif == 13) {
+		eval_archive(uv, p, b, cov_val, col);
 	} else {
 		eval_cave(uv, aspect, p, b, cov_val, col);
 	}

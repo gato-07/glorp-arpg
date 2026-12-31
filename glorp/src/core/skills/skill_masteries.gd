@@ -50,6 +50,9 @@ const WARLOCK: Dictionary = {
 	"warlock_debt": "Si el marcado muere, el pagaré pasa a otro con la mitad de lo acumulado. Hasta 2 veces.",
 	"warlock_misery": "Cada golpe tuyo alarga 1s todos los males del enemigo, hasta 12s restantes.",
 	"warlock_avatar": "Transformado, tu Impulso desgarra a quienes atraviesas y te cura un 2% de Vida por cada uno.",
+	"warlock_eye": "El mal de ojo mira también a otro enemigo a menos de 60 px.",
+	"warlock_seam": "Dura 1.5s más por cada otra maldición que ya lleve encima, hasta 6s más.",
+	"warlock_tithe": "Cuando golpeas tú, recuperas además un 1% de tu maná.",
 	"warlock_maw": "Cada enemigo devorado le da un mordisco más, hasta 3.",
 }
 

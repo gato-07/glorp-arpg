@@ -15,6 +15,8 @@ const BORN_TUNED: Array[String] = [
 	"cleric_bell", "cleric_choir", "mage_prism", "mage_twin", "warlock_maw",
 	"eng_express", "eng_battery", "ninja_onecut", "ninja_step", "orc_boulder",
 ]
+## Maldiciones nuevas: esperan algo más de lo que duran.
+const CURSES: Array[String] = ["warlock_seam", "warlock_tithe"]
 ## Utilidad y defensa: la espera sube alrededor de x1,25 y el daño no es lo suyo.
 const UTILITY: Array[String] = [
 	"cleric_aegis", "cleric_sanctuary", "cleric_guard", "mage_blink", "warlock_avatar", "eng_hook",
@@ -148,10 +150,13 @@ func _test_catalog() -> void:
 
 func _test_skill_table() -> void:
 	var actives: Array = _db.get_active_nodes()
-	_ok(actives.size() == 46 and SkillTuning.ACTIVES.size() == 46 and OLD_WAITS.size() + BORN_TUNED.size() == 46, "las 46 activas están en la tabla")
+	_ok(actives.size() == 48 and SkillTuning.ACTIVES.size() == 48 and OLD_WAITS.size() + BORN_TUNED.size() + CURSES.size() == 48, "las 48 activas están en la tabla")
 	for n: Variant in actives:
 		var row: Array = SkillTuning.ACTIVES.get(n.id, [0.0, 0.0, 0.0])
 		_ok(is_equal_approx(n.cooldown, row[0]) and is_equal_approx(n.mana_cost, row[1]) and is_equal_approx(n.damage_multiplier, float(row[2]) * float(SkillTuning.BALANCE.get(n.id, 1.0))), "%s usa los números de la tabla" % n.id)
+		if CURSES.has(n.id):
+			_ok(float(row[0]) >= 10.0, "%s: espera más de lo que dura" % n.id)
+			continue
 		if BORN_TUNED.has(n.id):
 			_ok(float(row[0]) >= 20.0, "%s: espera larga" % n.id)
 			continue

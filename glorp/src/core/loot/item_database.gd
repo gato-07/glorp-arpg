@@ -952,6 +952,7 @@ static func get_all_items() -> Array[ItemData]:
 ## zone_tier: solo lo que cae en ese tramo del viaje; 0 = todo.
 static func get_equippable_pool(zone_tier: int = 0) -> Array[ItemData]:
 	_ensure_initialized()
+	zone_tier = mini(zone_tier, LAST_BAND)
 	var list: Array[ItemData] = []
 	for key: Variant in _items.keys():
 		var item: ItemData = _items[key] as ItemData
@@ -992,6 +993,8 @@ const UNIQUE_MIN_TIER: Dictionary = {
 ## Tramo de zonas (tier mínimo y máximo) en el que cae cada base; las que no están caen en todas.
 ## Lo sencillo se queda en las primeras y lo aparatoso no asoma hasta que toca. Cada tier conserva
 ## todas las ranuras y armas de las seis afinidades (lo comprueba scaling_suite).
+## De LAST_BAND en adelante cae siempre lo mismo.
+const LAST_BAND: int = 6
 const ZONE_BANDS: Dictionary = {
 	# De principiante
 	"iron_blade_1h": [1, 2], "copper_ring": [1, 2], "leather_belt": [1, 3], "traveler_cloak": [1, 3],

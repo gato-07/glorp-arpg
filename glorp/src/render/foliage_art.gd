@@ -19,10 +19,12 @@ const SHAPES: Dictionary = {
 	"dune": ["...cc....", ".cccbcc..", "bbbbbbbbb"],
 	"bonelet": ["..cc....", "..bc.cc.", ".c.bbc..", "cbbbb...", ".b.bbcb.", "..aaaa.."],
 	"wire": ["...d......", "..b..d....", ".b...b..d.", ".b..b..b..", "..b.b.b...", "..bab.b...", "...aaab..."],
+	"papers": ["......cc..", "..cc..bcc.", ".cbbc.cbbc", "cbbbbccbbb", ".aaaaaaaa."],
+	"sprigs": ["c.......c..", ".c..c..c...", "..b.b.b..c.", "...bbb..b..", "c...b.bb...", ".bb.bb.....", "...aaaa...."],
 	"twigs": [".c.....c.", "..b.c.b..", "..bb.b...", "...bbb.c.", ".c.bab...", "..baab..."],
 }
 ## Lo que se balancea; el resto son montones que se aplastan.
-const STIFF: Array[String] = ["mound", "dune", "bonelet"]
+const STIFF: Array[String] = ["mound", "dune", "bonelet", "papers"]
 
 ## Color de cada material de suelo: luz, medio y sombra. soft: guarda huellas. splash: cómo salpica.
 const GROUNDS: Dictionary = {
@@ -35,6 +37,9 @@ const GROUNDS: Dictionary = {
 	"stone": {"tones": ["#a4a4a8", "#74747c", "#3a3a44"], "soft": false, "splash": "dust"},
 	"wood": {"tones": ["#b08c5c", "#7c6040", "#3c2c20"], "soft": false, "splash": "dust"},
 	"bone": {"tones": ["#d8caa4", "#8c7e62", "#3a3228"], "soft": false, "splash": "dust"},
+	"sand": {"tones": ["#c8a08c", "#9a7870", "#5c4048"], "soft": true, "splash": "dust"},
+	"wax": {"tones": ["#d8a04c", "#94682a", "#4c3014"], "soft": true, "splash": "drop"},
+	"paper": {"tones": ["#d8ccaa", "#978c70", "#54443f"], "soft": false, "splash": "dust"},
 	"metal": {"tones": ["#c0a070", "#7c6048", "#2c2220"], "soft": false, "splash": "dust"},
 }
 
@@ -61,7 +66,7 @@ const LOOKS: Dictionary = {
 	},
 	GameEnums.ZoneType.VOLT_MARSH: {
 		"floor": "mud", "path": "wood", "accent": "stone", "fill": 0.55,
-		"plants": [["tall", ["#1c2a1c", "#46662c", "#7c9a40"], 5], ["blades", ["#1c2a1c", "#4a6a2c", "#7a9a3c"], 4], ["fern", ["#1c2a1c", "#3c5c34", "#668a44"], 2], ["stalks", ["#1c2a1c", "#8a9468", "#9ab848", "#6f8f2a"], 1]],
+		"plants": [["tall", ["#1c2a1c", "#46662c", "#7c9a40"], 5], ["blades", ["#1c2a1c", "#4a6a2c", "#7a9a3c"], 4], ["fern", ["#1c2a1c", "#3c5c34", "#668a44"], 2]],
 		"shore": [["reed", ["#1c2a1c", "#54702e", "#8aa844", "#8c6a3c"], 1]],
 	},
 	GameEnums.ZoneType.BONE_CLOCKWORK: {
@@ -78,6 +83,21 @@ const LOOKS: Dictionary = {
 		"floor": "mud", "path": "wood", "accent": "stone", "fill": 0.40,
 		"plants": [["blades", ["#1a2420", "#3f5c44", "#64845c"], 5], ["tall", ["#1a2420", "#3a5846", "#6a8a64"], 3], ["fern", ["#1a2420", "#35544a", "#54786a"], 1]],
 		"shore": [["reed", ["#1a2420", "#466450", "#749470", "#7a6246"], 1]],
+	},
+	GameEnums.ZoneType.GLASS_DUNES: {
+		"floor": "sand", "path": "stone", "accent": "stone", "fill": 0.30,
+		"plants": [["dune", ["#74535a", "#a07e74", "#c09c8c"], 5], ["sprigs", ["#4c3a38", "#80684c", "#b09460"], 3], ["blades", ["#54403c", "#8a7050", "#bca070"], 2]],
+		"shore": [],
+	},
+	GameEnums.ZoneType.AMBER_HIVE: {
+		"floor": "wax", "path": "wax", "accent": "stone", "fill": 0.22,
+		"plants": [["mound", ["#4c3014", "#946228", "#c08c3c"], 4], ["dune", ["#4c3014", "#845624", "#ac7a34"], 3], ["wire", ["#4c3014", "#a86a18", "#d89430", "#ffc848"], 2]],
+		"shore": [["wire", ["#6c3206", "#c26e0e", "#ffc848", "#fff0a0"], 1]],
+	},
+	GameEnums.ZoneType.ENDLESS_ARCHIVE: {
+		"floor": "wood", "path": "paper", "accent": "stone", "fill": 0.15,
+		"plants": [["papers", ["#2e2628", "#a89c7c", "#d0c4a2"], 6], ["wire", ["#14182c", "#28305c", "#4a5aa0", "#8fa8ff"], 2]],
+		"shore": [],
 	},
 	GameEnums.ZoneType.DUNGEON_BOSS: {
 		"floor": "stone", "path": "stone", "accent": "stone", "fill": 0.20,

@@ -139,6 +139,9 @@ func _paint_tile(tx: int, ty: int, tile: int, m: int, th: int) -> Image:
 		or _ztype == GameEnums.ZoneType.BONE_CLOCKWORK
 		or _ztype == GameEnums.ZoneType.ASHFROST_PASS
 		or _ztype == GameEnums.ZoneType.DROWNED_RAILS
+		or _ztype == GameEnums.ZoneType.GLASS_DUNES
+		or _ztype == GameEnums.ZoneType.AMBER_HIVE
+		or _ztype == GameEnums.ZoneType.ENDLESS_ARCHIVE
 	)
 	var sampler: Callable
 	if _underground:
@@ -161,9 +164,17 @@ func _paint_tile(tx: int, ty: int, tile: int, m: int, th: int) -> Image:
 				sampler = BiomeFloors.ashfrost_pixel
 			GameEnums.ZoneType.DROWNED_RAILS:
 				sampler = BiomeFloors.rails_pixel
+			GameEnums.ZoneType.GLASS_DUNES:
+				sampler = FarFloors.dunes_pixel
+			GameEnums.ZoneType.AMBER_HIVE:
+				sampler = FarFloors.hive_pixel
+			GameEnums.ZoneType.ENDLESS_ARCHIVE:
+				sampler = FarFloors.archive_pixel
 			_:
 				sampler = PixelArtFactory._sample_dungeon_pixel
 
+	var far: bool = _underground and _ztype >= GameEnums.ZoneType.GLASS_DUNES
+	var far_tones: Dictionary = FarFloors.cave_palette(_ztype) if far else {}
 	var buf: PackedByteArray = PackedByteArray()
 	buf.resize(TS * TS * 4)
 	var off: int = 0
@@ -173,6 +184,8 @@ func _paint_tile(tx: int, ty: int, tile: int, m: int, th: int) -> Image:
 			var col: Color
 			if _underground:
 				col = BiomeFloors.cave_pixel(_ztype, tile, lx, ly, tx, ty, h, th, m)
+				if far:
+					col = FarFloors.cave_touch(_ztype, tile, lx, ly, tx, th, m, col, far_tones)
 			elif tile == ZoneData.TileType.GAP and not biome:
 				col = BiomeFloors.gap_pixel(_ztype, lx, ly, tx, ty, h, th, m)
 			elif biome:

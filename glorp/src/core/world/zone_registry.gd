@@ -5,7 +5,7 @@ extends RefCounted
 ## ("mid") y las cavernas ("cave") heredan el de una principal ("main").
 ## El orden de las principales y las de paso es también el de sus portales; las cavernas van al final.
 ## `guardian`: quién guarda una zona sin jefe {name, type (enemigo), move (ver Enemy.GUARDIAN_MOVES)}.
-## Los nombres de zonas de paso, cavernas y guardianes son provisionales.
+## Los nombres de zonas de paso, cavernas, guardianes y las tres últimas principales son provisionales.
 
 const ZONES: Array[Dictionary] = [
 	{"id": "hub", "kind": "hub", "name": "Bastión de Petrichor", "short": "Bastión de Petrichor", "boss": "", "boss_name": "", "tier": 0, "min_level": 1, "accent": Color("#F0CA74")},
@@ -19,6 +19,9 @@ const ZONES: Array[Dictionary] = [
 		"guardian": {"name": "Guardagujas Hundido", "type": "bone_sentinel", "move": "mortar"}},
 	{"id": "bone_clockwork", "kind": "main", "name": "Osario Mecánico", "short": "Osario Mecánico", "boss": "boss_bonewright", "boss_name": "Relojero de Hueso", "tier": 5, "min_level": 11, "accent": Color("#E8D9B0")},
 	{"id": "dungeon_boss", "kind": "main", "name": "Catedral de la Bobina Oscura", "short": "Catedral Oscura", "boss": "boss_archon", "boss_name": "Arconte Crono-Viscoso", "tier": 6, "min_level": 13, "accent": Color("#B46BFF")},
+	{"id": "glass_dunes", "kind": "main", "name": "Dunas de Vidrio", "short": "Dunas de Vidrio", "boss": "boss_scorpion", "boss_name": "Escorpión de Vidrio", "tier": 7, "min_level": 16, "accent": Color("#4FD8C8")},
+	{"id": "amber_hive", "kind": "main", "name": "Colmena de Ámbar", "short": "Colmena de Ámbar", "boss": "boss_queen", "boss_name": "Reina de Ámbar", "tier": 8, "min_level": 19, "accent": Color("#FFB52E")},
+	{"id": "endless_archive", "kind": "main", "name": "Archivo sin Fondo", "short": "Archivo sin Fondo", "boss": "boss_librarian", "boss_name": "Bibliotecario sin Fondo", "tier": 9, "min_level": 22, "accent": Color("#8FA8FF")},
 	{"id": "overworld_cave", "kind": "cave", "parent": "overworld", "name": "Gruta de Esporas", "short": "Gruta de Esporas", "boss": "", "boss_name": "", "tier": 1, "min_level": 2, "accent": Color("#6CD97B"),
 		"guardian": {"name": "Reptador Viejo", "type": "spore_crawler", "move": "nova"}},
 	{"id": "ashen_foundry_cave", "kind": "cave", "parent": "ashen_foundry", "name": "Gran Fábrica Fundida", "short": "Gran Fábrica Fundida", "boss": "", "boss_name": "", "tier": 2, "min_level": 4, "accent": Color("#FF7A38"),
@@ -37,7 +40,34 @@ const ZONES: Array[Dictionary] = [
 		"guardian": {"name": "Sacristán del Vacío", "type": "void_acolyte", "move": "fan"}},
 	{"id": "dungeon_boss_cave2", "kind": "cave", "parent": "dungeon_boss", "name": "Cripta de la Bobina · Fondo", "short": "Fondo de la Cripta", "boss": "", "boss_name": "", "tier": 6, "min_level": 15, "accent": Color("#B46BFF"),
 		"guardian": {"name": "Centinela de la Bobina", "type": "bone_sentinel", "move": "mortar"}},
+	{"id": "glass_dunes_cave", "kind": "cave", "parent": "glass_dunes", "name": "Galería Vitrificada", "short": "Galería Vitrificada", "boss": "", "boss_name": "", "tier": 7, "min_level": 17, "accent": Color("#4FD8C8"),
+		"guardian": {"name": "Escarabajo Mayor", "type": "glass_scarab", "move": "nova"}},
+	{"id": "glass_dunes_cave2", "kind": "cave", "parent": "glass_dunes", "name": "Galería Vitrificada · Fondo", "short": "Fondo de la Galería", "boss": "", "boss_name": "", "tier": 7, "min_level": 18, "accent": Color("#4FD8C8"),
+		"guardian": {"name": "Centinela Enterrado", "type": "bone_sentinel", "move": "mortar"}},
+	{"id": "amber_hive_cave", "kind": "cave", "parent": "amber_hive", "name": "Celdas de Cría", "short": "Celdas de Cría", "boss": "", "boss_name": "", "tier": 8, "min_level": 20, "accent": Color("#FFB52E"),
+		"guardian": {"name": "Avispa Nodriza", "type": "amber_wasp", "move": "fan"}},
+	{"id": "amber_hive_cave2", "kind": "cave", "parent": "amber_hive", "name": "Celdas de Cría · Fondo", "short": "Fondo de las Celdas", "boss": "", "boss_name": "", "tier": 8, "min_level": 21, "accent": Color("#FFB52E"),
+		"guardian": {"name": "Centinela de Cera", "type": "bone_sentinel", "move": "nova"}},
+	{"id": "endless_archive_cave", "kind": "cave", "parent": "endless_archive", "name": "Depósito de Tinta", "short": "Depósito de Tinta", "boss": "", "boss_name": "", "tier": 9, "min_level": 23, "accent": Color("#8FA8FF"),
+		"guardian": {"name": "Tomo Mayor", "type": "ink_tome", "move": "fan"}},
+	{"id": "endless_archive_cave2", "kind": "cave", "parent": "endless_archive", "name": "Depósito de Tinta · Fondo", "short": "Fondo del Depósito", "boss": "", "boss_name": "", "tier": 9, "min_level": 24, "accent": Color("#8FA8FF"),
+		"guardian": {"name": "Acólito de Tinta", "type": "void_acolyte", "move": "mortar"}},
 ]
+
+## Quién puede salir en cada zona principal o de paso; sus cavernas heredan el elenco.
+const CASTS: Dictionary = {
+	"overworld": ["spore_crawler", "void_acolyte", "coil_drone"],
+	"ashen_foundry": ["spore_crawler", "coil_drone", "void_acolyte"],
+	"ashfrost_pass": ["spore_crawler", "coil_drone", "void_acolyte"],
+	"crystal_glacier": ["spore_crawler", "coil_drone", "void_acolyte"],
+	"volt_marsh": ["volt_leech", "spore_crawler", "coil_drone", "void_acolyte"],
+	"drowned_rails": ["volt_leech", "coil_drone", "bone_sentinel", "void_acolyte"],
+	"bone_clockwork": ["bone_sentinel", "void_acolyte", "coil_drone", "volt_leech"],
+	"dungeon_boss": ["void_acolyte", "coil_drone", "spore_crawler", "bone_sentinel"],
+	"glass_dunes": ["glass_scarab", "spore_crawler", "coil_drone", "bone_sentinel"],
+	"amber_hive": ["amber_wasp", "spore_crawler", "bone_sentinel", "void_acolyte"],
+	"endless_archive": ["ink_tome", "void_acolyte", "coil_drone", "volt_leech"],
+}
 
 ## Niveles que una zona acompaña al jugador por encima de su mínimo.
 const LEVEL_ROOM: int = 3
@@ -78,6 +108,13 @@ static func guardian_of(zone_id: String) -> Dictionary:
 	return get_zone(zone_id).get("guardian", {}) as Dictionary
 
 
+## Elenco de enemigos de una zona o caverna.
+static func cast_of(zone_id: String) -> Array[String]:
+	var out: Array[String] = []
+	out.assign(CASTS.get(parent_of(zone_id) if is_cave(zone_id) else zone_id, CASTS["overworld"]) as Array)
+	return out
+
+
 static func short_name(zone_id: String) -> String:
 	return str(get_zone(zone_id).get("short", zone_id))
 
@@ -85,6 +122,11 @@ static func short_name(zone_id: String) -> String:
 ## Zonas en el orden del viaje (Bastión, principales y de paso), sin cavernas.
 static func route() -> Array[Dictionary]:
 	return ZONES.filter(func(z: Dictionary) -> bool: return z["kind"] != "cave")
+
+
+## La última del viaje: sin portal de salida ni techo de nivel.
+static func is_last(zone_id: String) -> bool:
+	return zone_id == str(route()[-1]["id"])
 
 
 ## Plantas de la caverna de una zona principal, de arriba abajo.
@@ -127,8 +169,7 @@ static func level_for(zone_id: String, player_level: int) -> int:
 	if int(z.get("tier", 0)) == 0:
 		return 1
 	var from: int = int(z["min_level"])
-	var last: String = str(route()[-1]["id"])
-	if zone_id == last or parent_of(zone_id) == last:
+	if is_last(zone_id) or is_last(parent_of(zone_id)):
 		return maxi(from, player_level)
 	return clampi(player_level, from, from + LEVEL_ROOM)
 

@@ -3,17 +3,17 @@ extends RefCounted
 ## Catedral de la Bobina Oscura: gran basílica cavernosa de naves columnadas abiertas, coro central
 ## entre fosos abisales, capillas con arcos anchos, crucero monumental y altar del Arconte.
 
-const POOL: Array[String] = ["void_acolyte", "void_acolyte", "coil_drone"]
-const TECH: Array[String] = ["coil_drone", "coil_drone", "void_acolyte", "spore_crawler"]
+const POOL: Array[String] = ["void_acolyte", "void_acolyte", "coil_drone", "bone_sentinel"]
+const TECH: Array[String] = ["coil_drone", "coil_drone", "bone_sentinel", "void_acolyte", "spore_crawler"]
 const GATE: Array[String] = ["prop_arch", "prop_brazier", "prop_pylon"]
 const CAVE_FRAME: Array[String] = ["prop_arch", "prop_brazier", "prop_obelisk"]
 
 
 static func build(seed_value: int) -> ZoneData:
 	var b: ZoneBuilder = ZoneBuilder.new({
-		"id": "dungeon_boss", "name": "Catedral de la Bobina Oscura", "subtitle": "Altar del Arconte · Jefe Final",
+		"id": "dungeon_boss", "name": "Catedral de la Bobina Oscura", "subtitle": "Altar del Arconte · %s" % ZoneRegistry.level_text("dungeon_boss"),
 		"type": GameEnums.ZoneType.DUNGEON_BOSS, "boss": "boss_archon", "salt": 0xD0B5,
-	}, seed_value, 152, 118)
+	}, seed_value, 154, 118)
 
 	var cy: int = 59
 	var arrival: Vector2i = Vector2i(18, cy)
@@ -81,6 +81,10 @@ static func build(seed_value: int) -> ZoneData:
 	for d: Vector2i in ZoneBuilder.DIAGONALS:
 		b.octagon(altar + d * 9, 2, 2, 1, ZoneBuilder.GAP)
 
+	# Puerta trasera, detrás del altar: de aquí se sigue el viaje
+	var exit_gate: Vector2i = Vector2i(148, cy)
+	b.corridor([Vector2i(139, cy), exit_gate], 3, ZoneBuilder.PATH, 0)
+
 	_rails(b, naves, chapel_x, choir, altar)
 	b.smooth_specks()
 
@@ -91,6 +95,7 @@ static func build(seed_value: int) -> ZoneData:
 	b.cave_site(cave_pos, CAVE_FRAME)
 	b.boss(altar + Vector2i(3, 0), Rect2i(altar.x - 18, altar.y - 18, 37, 37))
 	b.portal(entry_gate, "bone_clockwork", "from_boss", "Osario Mecánico", GATE)
+	b.portal(exit_gate, "glass_dunes", "", "", GATE)
 
 	_props(b, naves, chapel_x, choir, altar)
 

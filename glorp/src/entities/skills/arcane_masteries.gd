@@ -119,11 +119,8 @@ func note_hit(enemy: Node2D, amount: float) -> void:
 
 ## Miseria Compuesta: golpear alarga todos los males.
 func after_hit(status: StatusEffects) -> void:
-	if status == null or status.dots.is_empty() or not GameState.is_mastered("warlock_misery"):
-		return
-	for id: Variant in status.dots:
-		var d: Dictionary = status.dots[id] as Dictionary
-		d["time"] = maxf(float(d["time"]), minf(12.0, float(d["time"]) + 1.0))
+	if status != null and status.ills() > 0 and GameState.is_mastered("warlock_misery"):
+		status.prolong(1.0, 12.0)
 
 
 ## Lucidez Prismática: con una carga activa, las siguientes se guardan.

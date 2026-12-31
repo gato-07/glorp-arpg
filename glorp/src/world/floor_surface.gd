@@ -46,6 +46,18 @@ const LOOKS: Dictionary = {
 		"rock": 0.9, "shore": 1.0, "roof": Color("#0f1a1c"), "rim": Color("#476660"),
 		"warm": Color(1.14, 1.04, 0.92), "cool": Color(0.84, 0.95, 0.98), "flow": 1, "shine": Color("#6fc2b0"), "clouds": 0.12,
 	},
+	GameEnums.ZoneType.GLASS_DUNES: {
+		"rock": 1.0, "shore": 0.8, "ground": 1.0, "roof": Color("#543840"), "rim": Color("#c89a86"),
+		"warm": Color(1.18, 1.05, 0.90), "cool": Color(0.92, 0.86, 1.06), "flow": 1, "shine": Color("#8cf0e4"), "clouds": 0.10,
+	},
+	GameEnums.ZoneType.AMBER_HIVE: {
+		"rock": 0.5, "shore": 0.7, "ground": 0.4, "roof": Color("#28160a"), "rim": Color("#b47c30"),
+		"warm": Color(1.18, 1.06, 0.80), "cool": Color(0.92, 0.82, 0.84), "flow": 1, "shine": Color("#ffc848"),
+	},
+	GameEnums.ZoneType.ENDLESS_ARCHIVE: {
+		"roof": Color("#171420"), "rim": Color("#6c5040"),
+		"warm": Color(1.12, 1.04, 0.90), "cool": Color(0.84, 0.89, 1.08), "shine": Color("#6a80d8"),
+	},
 	GameEnums.ZoneType.DUNGEON_BOSS: {
 		"roof": Color("#120c1e"), "rim": Color("#54427a"),
 		"warm": Color(1.10, 0.98, 1.00), "cool": Color(0.86, 0.90, 1.06), "shine": Color("#9a6bff"),
@@ -59,6 +71,9 @@ const CAVES: Dictionary = {
 	GameEnums.ZoneType.VOLT_MARSH: [1, Color("#4f9a94")],
 	GameEnums.ZoneType.BONE_CLOCKWORK: [3, Color("#b98f3e")],
 	GameEnums.ZoneType.DUNGEON_BOSS: [3, Color("#b46bff")],
+	GameEnums.ZoneType.GLASS_DUNES: [1, Color("#4fd8c8")],
+	GameEnums.ZoneType.AMBER_HIVE: [1, Color("#ffb52e")],
+	GameEnums.ZoneType.ENDLESS_ARCHIVE: [3, Color("#6a80ff")],
 }
 
 const CODE: String = "shader_type canvas_item;

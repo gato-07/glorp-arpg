@@ -43,7 +43,7 @@ static func register_all() -> void:
 		"Sin maná, pagas lo que falte con Vida (1.5/1.2/0.9 por punto) y esa habilidad pega 15/25/35% más. Nunca te mata.",
 		2, 3, "warlock_pact", DARK, "blood_pact")
 	_active("warlock_agony", "warlock", "Estigma Voraz",
-		"Maldice al enemigo junto al cursor durante 10s. Si muere maldito, el estigma salta a 2/3/4 enemigos.",
+		"Consume 10s al enemigo junto al cursor. Si muere maldito, el estigma salta a 2/3/4 enemigos y arrastra sus otras maldiciones.",
 		2, "warlock_entropy", DARK, 190.0)
 	_passive("warlock_execute", "warlock", "Siega Final",
 		"Tus golpes ejecutan a enemigos por debajo del 10/15/20% de Vida. A un jefe así de herido le haces 15/25/35% más daño.",
@@ -82,7 +82,7 @@ static func register_all() -> void:
 
 	# ORCO
 	_passive("orc_bleed", "orc", "Hacha Carnicera",
-		"Tus críticos físicos abren una hemorragia: 60/90/120% del golpe como daño extra en 4s.",
+		"Tus críticos físicos abren una hemorragia: 70/105/140% del golpe como daño extra en 4s.",
 		2, 3, "orc_thick_skin", PHYS, "bleed")
 	_active("orc_leap", "orc", "Salto Demoledor",
 		"Saltas hasta el cursor sin recibir daño y aplastas la zona (daño 100/125/150%): empuja y ralentiza 50% durante 2/2.5/3s.",

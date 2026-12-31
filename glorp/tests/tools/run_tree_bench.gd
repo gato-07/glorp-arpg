@@ -12,6 +12,7 @@ func _go() -> void:
 	var script: GDScript = load("res://tests/tools/tree_bench.gd") as GDScript
 	var bench: RefCounted = script.new()
 	bench.set("real_gear", args.has("real"))
+	bench.set("real_boss", args.has("boss"))
 	await bench.call("setup", self)
 	var levels: Array = []
 	var seeds: int = 1
@@ -24,6 +25,14 @@ func _go() -> void:
 	var only: Array = Array(args).filter(func(a: String) -> bool: return a in script.get("BUILDS"))
 	if args.has("skills"):
 		await bench.call("skills_table", only)
+	elif args.has("team") or args.has("tank") or args.has("parts"):
+		for level: int in (levels if not levels.is_empty() else script.get("LEVELS")):
+			if args.has("team"):
+				await bench.call("team_table", level, only, seeds)
+			elif args.has("tank"):
+				await bench.call("tank_table", level, only)
+			else:
+				await bench.call("parts_table", level, only, seeds)
 	elif args.has("caps"):
 		await bench.call("capstone_table", only, seeds, levels if not levels.is_empty() else [2, 3])
 	else:

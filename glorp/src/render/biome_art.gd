@@ -22,6 +22,7 @@ const FRAMES: Dictionary = {
 	"prop_cave_roots": 4, "prop_cave_bones": 1, "prop_cave_torch": 6,
 	"cave_mouth_overworld": 4, "cave_mouth_ashen_foundry": 4, "cave_mouth_crystal_glacier": 4,
 	"cave_mouth_volt_marsh": 4, "cave_mouth_bone_clockwork": 4, "cave_mouth_dungeon_boss": 4,
+	"cave_mouth_glass_dunes": 4, "cave_mouth_amber_hive": 4, "cave_mouth_endless_archive": 4,
 	"cave_exit": 4, "cave_down": 4,
 }
 const FPS: Dictionary = {
@@ -36,6 +37,7 @@ const FPS: Dictionary = {
 	"prop_cave_shroom": 3.5, "prop_cave_crystal": 4.0, "prop_cave_roots": 2.5, "prop_cave_torch": 7.5,
 	"cave_mouth_overworld": 3.0, "cave_mouth_ashen_foundry": 4.0, "cave_mouth_crystal_glacier": 3.5,
 	"cave_mouth_volt_marsh": 5.0, "cave_mouth_bone_clockwork": 3.5, "cave_mouth_dungeon_boss": 4.0,
+	"cave_mouth_glass_dunes": 4.0, "cave_mouth_amber_hive": 3.0, "cave_mouth_endless_archive": 3.0,
 	"cave_exit": 3.5, "cave_down": 4.0,
 }
 
@@ -54,13 +56,18 @@ const RAIL_SIG_L: Color = Color("#e0fff4")
 
 
 static func has_sprite(sprite_id: String) -> bool:
-	return FRAMES.has(sprite_id)
+	return FRAMES.has(sprite_id) or FarProps.FRAMES.has(sprite_id)
+
+
+static func fps_of(sprite_id: String, other: float) -> float:
+	return float(FPS.get(sprite_id, FarProps.FPS.get(sprite_id, other)))
 
 
 static func build_animation(sprite_id: String) -> Array[Image]:
 	var out: Array[Image] = []
-	for i: int in range(int(FRAMES[sprite_id])):
-		out.append(_draw(sprite_id, i))
+	var far: bool = FarProps.FRAMES.has(sprite_id)
+	for i: int in range(int(FarProps.FRAMES[sprite_id] if far else FRAMES[sprite_id])):
+		out.append(FarProps.draw(sprite_id, i) if far else _draw(sprite_id, i))
 	return out
 
 
@@ -105,6 +112,9 @@ static func _draw(id: String, f: int) -> Image:
 		"cave_mouth_volt_marsh": return _cave_mouth("volt_marsh", f)
 		"cave_mouth_bone_clockwork": return _cave_mouth("bone_clockwork", f)
 		"cave_mouth_dungeon_boss": return _cave_mouth("dungeon_boss", f)
+		"cave_mouth_glass_dunes": return _cave_mouth("glass_dunes", f)
+		"cave_mouth_amber_hive": return _cave_mouth("amber_hive", f)
+		"cave_mouth_endless_archive": return _cave_mouth("endless_archive", f)
 		"cave_exit": return _cave_exit(f)
 		"cave_down": return _cave_down(f)
 		"prop_fridge", "prop_fridge_sunk", "prop_fridge_heap", "prop_fridge_container", "prop_giant_bolt", "prop_giant_nut", "prop_giant_gear", "prop_crucible", "prop_girders", "decal_factory_plate", "lore_dump":
@@ -976,6 +986,12 @@ static func _cave_mouth(biome: String, f: int) -> Image:
 			stone_col = Color("#4a3f66")
 			trim_col = Color("#7a62ad")
 			glow_col = Color("#b46bff")
+		"glass_dunes":
+			stone_col = Color("#96736a")
+		"amber_hive":
+			stone_col = Color("#8c5e28")
+		"endless_archive":
+			stone_col = Color("#5c4a4c")
 	var stone: Array[Color] = PixelBrush.ramp(stone_col)
 	var trim: Array[Color] = PixelBrush.ramp(trim_col)
 
@@ -1046,6 +1062,8 @@ static func _cave_mouth(biome: String, f: int) -> Image:
 			PixelBrush.rect(img, 17, 7, 2, 4, Color("#42f5e6") if pulse else glow_col)
 			PixelBrush.px(img, 10, 18, glow_col)
 			PixelBrush.px(img, 25, 18, glow_col)
+		_:
+			FarProps.mouth(img, biome, f)
 
 	PixelBrush.outline(img)
 	return img

@@ -7,7 +7,8 @@ extends Node2D
 ## dmg_type, color, shape y style. Formas: circle; ring (inner..radius); cone (dir, spread = medio
 ## ángulo); line (dir, len, half) y hands (agujas que giran: dir, spin, half, arms = tramos
 ## radiales [desde, hasta] de cada aguja). Con linger > 0 la zona sigue activa ese tiempo y hiere
-## con tick_damage a quien la toque.
+## con tick_damage a quien la toque. hex es una celda de panal de ese radio. Una zona con `solid` levanta
+## un muro (BossWall) mientras dura, y con `slow` frena a quien la pisa.
 
 const TICK_EVERY: float = 0.45
 const IMPACT_TIME: float = 0.42
@@ -21,6 +22,7 @@ var _ghosts: Array[Dictionary] = []
 var _time: float = 0.0
 var _air: _AirLayer = null
 var _dirty: bool = false
+var _walls: Dictionary = {} # semilla del peligro -> su muro
 
 
 ## Impactos por encima de los personajes.
@@ -46,6 +48,7 @@ func _ready() -> void:
 	_air.z_index = 18
 	add_child(_air)
 	LightField.watch(self)
+	tree_exiting.connect(_drop_walls)
 
 
 func add(pos: Vector2, radius: float, duration: float, dmg: float, dmg_type: int, color: Color, extra: Dictionary = {}) -> Dictionary:
@@ -72,7 +75,22 @@ func impacts() -> Array[Dictionary]:
 	return _impacts
 
 
+func _drop_walls() -> void:
+	for w: Variant in _walls.values():
+		if is_instance_valid(w):
+			(w as BossWall).lower()
+	_walls.clear()
+
+
+func _raise_wall(h: Dictionary) -> void:
+	var holder: Node = get_parent().get_parent() if get_parent() != null else null
+	if holder != null:
+		h["wall_id"] = Time.get_ticks_usec() * 100 + _walls.size()
+		_walls[h["wall_id"]] = BossWall.raise(holder, h)
+
+
 func clear() -> void:
+	_drop_walls()
 	warnings.clear()
 	zones.clear()
 	_impacts.clear()
@@ -103,6 +121,8 @@ func advance(delta: float, player: Node2D) -> Array[Dictionary]:
 		blown.append(h)
 		if player != null and float(h["damage"]) > 0.0 and contains(h, player.global_position):
 			hurt(player, float(h["damage"]), int(h["dmg_type"]))
+		if h.has("guide"):
+			continue # solo señala un camino: el golpe lo da quien lo recorre
 		var im: Dictionary = h.duplicate()
 		im["age"] = 0.0
 		_impacts.append(im)
@@ -111,13 +131,21 @@ func advance(delta: float, player: Node2D) -> Array[Dictionary]:
 			h["age"] = 0.0
 			h["tick"] = TICK_EVERY
 			zones.append(h)
+			if h.has("solid"):
+				_raise_wall(h)
 	for i: int in range(zones.size() - 1, -1, -1):
 		var z: Dictionary = zones[i]
 		z["age"] = float(z["age"]) + delta
 		z["dir"] = float(z.get("dir", 0.0)) + float(z.get("spin", 0.0)) * delta
 		z["tick"] = float(z["tick"]) - delta
+		if z.has("slow") and player != null and player.has_method("mire") and contains(z, player.global_position):
+			player.call("mire", float(z["slow"]))
 		if float(z["age"]) >= float(z["linger"]):
 			zones.remove_at(i)
+			var wall: Variant = _walls.get(z.get("wall_id", 0))
+			if is_instance_valid(wall):
+				(wall as BossWall).lower()
+			_walls.erase(z.get("wall_id", 0))
 		elif float(z["tick"]) <= 0.0 and player != null and contains(z, player.global_position):
 			z["tick"] = TICK_EVERY
 			hurt(player, float(z.get("tick_damage", 0.0)), int(z["dmg_type"]))
@@ -164,6 +192,10 @@ static func contains(h: Dictionary, point: Vector2) -> bool:
 			if dist > float(h["radius"]):
 				return false
 			return dist < 1.0 or absf(angle_difference(rel.angle(), float(h["dir"]))) <= float(h["spread"])
+		"hex":
+			var q: Vector2 = rel.abs()
+			var r: float = float(h["radius"])
+			return q.x <= r * 0.866 and q.y <= r - q.x * 0.577
 		"line":
 			var local: Vector2 = rel.rotated(-float(h["dir"]))
 			return local.x >= 0.0 and local.x <= float(h["len"]) and absf(local.y) <= float(h["half"])

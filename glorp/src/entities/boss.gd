@@ -6,7 +6,7 @@ extends CharacterBody2D
 signal boss_killed(boss_pos: Vector2)
 
 const ACTIVATE_RANGE: float = 175.0
-const FLOATERS: Array[String] = ["boss_seraph", "boss_archon"]
+const FLOATERS: Array[String] = ["boss_seraph", "boss_archon", "boss_queen"]
 ## Ataques cuyo sostén se reproduce entero de principio a fin en vez de repetirse.
 const PROGRESS_HOLD: Array[String] = ["leap", "toll"]
 const WAKE_TIME: float = 1.15
@@ -187,7 +187,8 @@ func _apply_visuals() -> void:
 		return
 	_anims.clear()
 	var minions: Array[String] = []
-	minions.assign(_data["minions"] as Array)
+	for type: String in _data["minions"]: # con el aspecto de esta zona
+		minions.append(FoeLooks.sprite_for(type, GameState.current_zone_id))
 	CreatureArt.warm(boss_type, minions)
 	_art_pending.clear()
 	for id: String in [boss_type] + minions:
@@ -1019,6 +1020,8 @@ func _puppet_step(delta: float) -> void:
 ## Aviso del anfitrión sobre este jefe.
 func net_event(kind: String, args: Array) -> void:
 	match kind:
+		"curse":
+			status.curse_from_host(args)
 		"hazard":
 			_layer.add.callv(args)
 		"wave":

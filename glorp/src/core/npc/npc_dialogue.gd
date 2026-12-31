@@ -38,6 +38,9 @@ const LINES: Dictionary = {
 		"boss_colossus": ["El Coloso de la forja, hecho chatarra… ¿No te habrás guardado un tornillo para Bibb?"],
 		"boss_seraph": ["Dicen que el Serafín cayó del cielo de hielo. Dicen que fuiste tú. Yo digo: ¡descuento! …Es broma."],
 		"boss_archon": ["Entraste en la Catedral y saliste. Nadie sale. Voy a cobrarte igual, pero con respeto."],
+		"boss_scorpion": ["¿Hiciste añicos al Escorpión? ¡Jeh! Trae los trozos grandes. Los vendo como ventanas."],
+		"boss_queen": ["¿La Reina de Ámbar? ¡Jeh! Con cuidado al pisar mi alfombra: vienes goteando miel."],
+		"boss_librarian": ["¿Venciste al Bibliotecario? Jeh… Oye, ¿no verías por ahí una factura a mi nombre?"],
 		"boss_eel": ["¿La Anguila Madre? ¡Jeh! Por fin. Llevaba meses dándole calambre a mi mejor cliente. A mis dos clientes."],
 		"boss_bonewright": ["Así que paraste al Relojero. Jeh. Ahora nadie sabe qué hora es. Cobro el doble a partir de las seis."],
 		"veteran": [
@@ -196,6 +199,9 @@ const LINES: Dictionary = {
 		"boss_colossus": ["El Coloso duerme al fin. Su fuego fue un deber que nadie le perdonó. Tú lo liberaste."],
 		"boss_seraph": ["Incluso el hielo guarda luto por el Serafín. En tu mano queda su frío. No dejes que llegue al pecho."],
 		"boss_archon": ["El Arconte ha callado. Esperé siglos ese silencio… y ahora no sé qué hacer con él."],
+		"boss_scorpion": ["El Escorpión se quebró sobre la arena. Era hermoso a su manera, viajero… Cuida tus manos de sus restos."],
+		"boss_queen": ["La Reina ya no llama a los suyos. Qué silencio tan ancho deja una colmena cuando nadie zumba."],
+		"boss_librarian": ["El Bibliotecario cerró su último libro. Ojalá alguien, alguna vez, lo recuerde a él."],
 		"boss_eel": ["La Anguila Madre ya no brilla bajo el agua. Era temible, viajero. Y también la única luz de su calle."],
 		"boss_bonewright": ["El Relojero dejó caer sus agujas. Pasó la vida midiendo el tiempo… y nunca le sobró ni un rato."],
 		"veteran": [
@@ -281,6 +287,9 @@ const LINES: Dictionary = {
 		"boss_colossus": ["El Coloso de la forja ya no estorba. Lástima el desperdicio de brasas."],
 		"boss_seraph": ["Cayó el Serafín. Si te sobra hielo de allí, aquí no hace falta; enfría demasiado el guiso."],
 		"boss_archon": ["El Arconte ha cesado su actividad. Conviene celebrar los trámites cerrados con un plato hondo."],
+		"boss_scorpion": ["Queda constancia de la rotura del Escorpión. Se ruega sacudirse el vidrio antes de sentarse a la mesa."],
+		"boss_queen": ["La Reina de Ámbar ha causado baja. Si sobró miel, la cocina la acepta. Sin alas, por favor."],
+		"boss_librarian": ["El Bibliotecario ya no reclama devoluciones. Si traes un libro de recetas, aquí nadie preguntará."],
 		"boss_eel": ["La Anguila Madre fuera de servicio. Por fin las latas de la estantería han dejado de zumbar."],
 		"boss_bonewright": ["El Relojero ya no marca la hora. Aquí los tiempos de cocción se miden igual, a pulso."],
 		"veteran": [
@@ -362,6 +371,9 @@ const LINES: Dictionary = {
 		"boss_colossus": ["¿Así que paraste al Coloso de la forja? Normal, hacía un calor insoportable allá abajo."],
 		"boss_seraph": ["Dicen que venciste al Serafín del glaciar. Buena paliza. A mí el frío seco me sienta fatal para la garganta."],
 		"boss_archon": ["¿Que entraste en la Catedral y venciste al Arconte? Madre mía, qué mérito. Yo ni me acerco por ese barrio."],
+		"boss_scorpion": ["¿Un escorpión entero de vidrio? Uf, con lo mal que se barren luego los cristalitos."],
+		"boss_queen": ["Anda, venciste a la Reina de Ámbar. Yo con una avispa en la cocina ya me salgo al patio."],
+		"boss_librarian": ["¿Pudiste con el Bibliotecario? Qué bueno. Yo una vez devolví un libro tarde y todavía me da apuro."],
 		"boss_eel": ["Bien hecho con la Anguila Madre. Últimamente daba unos calambrazos que ni enchufar una tostadora."],
 		"boss_bonewright": ["Al fin alguien frena al Relojero. Con tanto tictac no había quien echara una cabezada."],
 		"veteran": [
@@ -434,6 +446,8 @@ const BOSS_BY_ZONE: Dictionary = {
 	"overworld": "boss_matriarch", "ashen_foundry": "boss_colossus",
 	"crystal_glacier": "boss_seraph", "dungeon_boss": "boss_archon",
 	"volt_marsh": "boss_eel", "bone_clockwork": "boss_bonewright",
+	"glass_dunes": "boss_scorpion", "amber_hive": "boss_queen",
+	"endless_archive": "boss_librarian",
 }
 
 ## Lo que cada NPC ya sabe de esta partida. Se reinicia al cambiar de run_seed (otro personaje o partida).

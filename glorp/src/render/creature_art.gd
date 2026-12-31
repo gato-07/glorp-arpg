@@ -5,7 +5,9 @@ extends RefCounted
 
 const SPRITES: Array[String] = [
 	"spore_crawler", "void_acolyte", "coil_drone", "volt_leech", "bone_sentinel",
+	"glass_scarab", "amber_wasp", "ink_tome",
 	"boss_matriarch", "boss_colossus", "boss_seraph", "boss_archon", "boss_eel", "boss_bonewright",
+	"boss_scorpion", "boss_queen", "boss_librarian",
 ]
 ## Piezas sueltas que también se piden por PixelArtFactory.get_sprite / get_animation_frames.
 const EXTRAS: Array[String] = ["proj_gear", "boss_eel_segment"]
@@ -16,19 +18,23 @@ const ACTION_FRAMES: int = 7
 const LOOP_FPS: Dictionary = {
 	"spore_crawler": [7.0, 13.0], "void_acolyte": [7.0, 9.0], "coil_drone": [10.0, 14.0],
 	"volt_leech": [8.0, 12.0], "bone_sentinel": [6.0, 7.0],
+	"glass_scarab": [6.0, 12.0], "amber_wasp": [16.0, 18.0], "ink_tome": [6.0, 9.0],
 	"boss_matriarch": [7.0, 10.0], "boss_colossus": [6.0, 8.0], "boss_seraph": [9.0, 11.0],
 	"boss_archon": [8.0, 9.0], "boss_eel": [8.0, 11.0], "boss_bonewright": [8.0, 8.0],
+	"boss_scorpion": [7.0, 12.0], "boss_queen": [9.0, 11.0], "boss_librarian": [6.0, 7.0],
 }
 
 # Cuadros dibujados en otro hilo, a la espera de que alguien los pida: "id:anim" -> Array[Image].
 static var _ready_images: Dictionary = {}
 static var _warmed: Dictionary = {}
+const IDLE_JOBS: int = 6
+static var _idles_warmed: bool = false
 static var _tasks: Array[int] = []
 static var _lock: Mutex = Mutex.new()
 
 
 static func has_sprite(sprite_id: String) -> bool:
-	return SPRITES.has(sprite_id) or EXTRAS.has(sprite_id) or CaveFoeArt.has_sprite(sprite_id)
+	return SPRITES.has(sprite_id) or EXTRAS.has(sprite_id) or BossArtLate.PIECES.has(sprite_id) or FoeLooks.has_sprite(sprite_id)
 
 
 static func loop_fps(sprite_id: String, walking: bool) -> float:
@@ -54,21 +60,41 @@ static func warm(boss_id: String, minions: Array[String] = []) -> void:
 	for anim: String in BossMotion.all_anims(boss_id):
 		jobs.append(PackedStringArray([boss_id, anim]))
 	for minion: String in minions:
-		for anim: String in anims_of(minion):
-			jobs.append(PackedStringArray([minion, anim]))
+		if not _warmed.has(minion):
+			_warmed[minion] = true
+			for anim: String in anims_of(minion):
+				jobs.append(PackedStringArray([minion, anim]))
 	_start_job(jobs, "Arte de " + boss_id)
 
 
-## Lo mismo con los enemigos que tienen aspecto propio en esta zona o en sus cavernas.
+## Lo mismo con el reparto de una zona (y de sus cavernas, que comparten estilo). Primero las posturas
+## que se ven al llegar. Se llama al empezar el viaje, con la cortina echada, y de nuevo al cargar.
 static func warm_zone(zone_id: String) -> void:
-	var jobs: Array[PackedStringArray] = []
-	for id: String in CaveFoeArt.needed_near(zone_id):
+	var ids: Array[String] = []
+	for id: String in FoeLooks.looks_of(zone_id):
 		if not _warmed.has(id):
 			_warmed[id] = true
-			for anim: String in anims_of(id):
-				jobs.append(PackedStringArray([id, anim]))
-	if not jobs.is_empty():
-		_start_job(jobs, "Arte de " + zone_id)
+			ids.append(id)
+	if ids.is_empty():
+		return
+	# Un hilo por criatura: se reparten el trabajo y llegan antes
+	for id: String in ids:
+		var jobs: Array[PackedStringArray] = []
+		for anim: String in anims_of(id):
+			jobs.append(PackedStringArray([id, anim]))
+		_start_job(jobs, "Arte de " + id)
+
+
+## Reposo de cada criatura del códice, repartido en unos pocos hilos: su lista las enseña todas a la vez.
+static func warm_idles(ids: Array[String]) -> void:
+	if _idles_warmed:
+		return
+	_idles_warmed = true
+	for part: int in range(IDLE_JOBS):
+		var jobs: Array[PackedStringArray] = []
+		for i: int in range(part, ids.size(), IDLE_JOBS):
+			jobs.append(PackedStringArray([ids[i], "idle"]))
+		_start_job(jobs, "Reposo del códice")
 
 
 static func _start_job(jobs: Array[PackedStringArray], title: String) -> void:
@@ -99,10 +125,14 @@ static func anims_of(id: String) -> Array[String]:
 	if BossMotion.is_boss(id):
 		return BossMotion.all_anims(id)
 	var out: Array[String] = ["idle", "walk", "cast" if id.begins_with("void_acolyte") else "attack", "hurt", "death"]
-	if id == "volt_leech":
+	if id.begins_with("volt_leech"):
 		out.append_array(["swim", "open"] as Array[String])
-	elif id == "bone_sentinel":
+	elif id.begins_with("bone_sentinel"):
 		out.append_array(["open", "block"] as Array[String])
+	elif id.begins_with("glass_scarab"):
+		out.append_array(["roll", "open"] as Array[String])
+	elif id.begins_with("ink_tome"):
+		out.append_array(["glide", "open", "block"] as Array[String])
 	return out
 
 
@@ -133,13 +163,15 @@ static func _build(sprite_id: String, anim_name: String) -> Array[Image]:
 	match sprite_id:
 		"proj_gear":
 			return [BossArtDeep.gear_sprite()] as Array[Image]
+		"proj_glass", "proj_sting", "proj_page", "boss_wall_glass", "boss_wall_shelf":
+			return BossArtLate.piece(sprite_id)
 		"boss_eel_segment":
 			# De la cabeza a la cola; el último lleva la aleta
 			for i: int in range(5):
 				out.append(BossArtDeep.eel_segment(float(i) / 4.0, anim_name.ends_with(BossMotion.SUFFIX_P2), i == 4))
 			return out
-	if CaveFoeArt.SHOTS.has(sprite_id):
-		return [CaveFoeArt.draw(sprite_id, {})] as Array[Image]
+	if FoeLooks.is_shot(sprite_id):
+		return [FoeLooks.draw(sprite_id, {})] as Array[Image]
 	if BossMotion.is_boss(sprite_id):
 		for p: Dictionary in BossMotion.poses(sprite_id, anim_name):
 			out.append(_draw(sprite_id, p))
@@ -158,8 +190,10 @@ static func _build(sprite_id: String, anim_name: String) -> Array[Image]:
 
 
 static func _draw(id: String, p: Dictionary) -> Image:
-	if CaveFoeArt.SPRITES.has(id):
-		return CaveFoeArt.draw(id, p)
+	if FoeLooks.has_look(id):
+		return FoeLooks.draw(id, p)
+	if FoeLooks.NATIVE.has(id) and FoeLooks.has_look(FoeLooks.look_in(id, "")):
+		return FoeLooks.draw(FoeLooks.look_in(id, ""), p)
 	match id:
 		"spore_crawler":
 			return MinionArt.crawler(p)
@@ -181,6 +215,12 @@ static func _draw(id: String, p: Dictionary) -> Image:
 			return BossArtDeep.eel(p)
 		"boss_bonewright":
 			return BossArtDeep.bonewright(p)
+		"boss_scorpion":
+			return BossArtLate.scorpion(p)
+		"boss_queen":
+			return BossArtLate.queen(p)
+		"boss_librarian":
+			return BossArtLate.librarian(p)
 	return BossArt.archon(p)
 
 
@@ -191,6 +231,12 @@ static func _poses(id: String, anim: String) -> Array[Dictionary]:
 			for i: int in range(8):
 				out.append({"t": float(i) / 8.0, "move": 1.0})
 		"swim":
+			for i: int in range(8):
+				out.append({"t": float(i) / 8.0, "move": 1.0, "sub": 1.0})
+		"roll":
+			for i: int in range(8):
+				out.append({"t": float(i) / 8.0, "roll": 1.0})
+		"glide":
 			for i: int in range(8):
 				out.append({"t": float(i) / 8.0, "move": 1.0, "sub": 1.0})
 		"hurt":
@@ -212,7 +258,7 @@ static func _poses(id: String, anim: String) -> Array[Dictionary]:
 					"wind": [0.45, 0.85, 1.0, 0.0, 0.0, 0.0, 0.0][i],
 					"strike": [0.0, 0.0, 0.0, 1.0, 0.8, 0.45, 0.12][i],
 				}
-				if id == "volt_leech":
+				if id.begins_with("volt_leech"):
 					# Descarga = salto: sube, planea, cae y se estampa. La altura la pone el juego
 					p["rise"] = [0.0, 0.0, 0.0, 6.0, 6.0, 6.0, 0.0][i]
 					p["arc"] = [0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0][i]
@@ -222,6 +268,13 @@ static func _poses(id: String, anim: String) -> Array[Dictionary]:
 		_:
 			for i: int in range(8):
 				out.append({"t": float(i) / 8.0, "eyes": 1 if i == 6 else 0})
+	if id.begins_with("ink_tome"):
+		# Cerrado salvo cuando ataca o se queda en blanco
+		for i: int in range(out.size()):
+			if anim in ["attack", "open"]:
+				out[i]["shut"] = 0.45 if anim == "attack" and i in [0, 6] else 0.0
+			else:
+				out[i]["shut"] = 1.0
 	return out
 
 

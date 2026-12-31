@@ -309,7 +309,7 @@ func _test_panel() -> void:
 		var odds: Label = row["odds"]
 		_check.call(not spot.intersects(Rect2(odds.global_position, odds.get_minimum_size())), "Moraga no tapa «%s»" % odds.text)
 	p.call("_process", 0.01)
-	_check.call(cat.call("mood") == "calm", "En reposo, Moraga mira al frente")
+	_check.call(cat.get("anim") == "calm", "En reposo, Moraga mira al frente")
 
 	_key(p, KEY_2)
 	_check.call(p.bet == 1 and (p.get("_marquee") as Label).text.contains("3375"), "Al cambiar de apuesta cambia la probabilidad")
@@ -326,7 +326,7 @@ func _test_panel() -> void:
 	_key(p, KEY_SPACE, true)
 	_check.call(p.bet == 0 and p.is_spinning(), "Girando no cambia la apuesta, y dejar la tecla apretada no hace nada")
 	p.call("_process", 0.01)
-	_check.call(cat.call("mood") == "watch", "Girando, mira los rodillos")
+	_check.call(cat.get("anim") == "watch", "Girando, mira los rodillos")
 	_key(p, KEY_SPACE)
 	_check.call(not p.is_spinning() and GameState.shards == after, "Pulsar otra vez para los rodillos y no cobra")
 	var reels: Array = p.get("_reels")
@@ -347,7 +347,21 @@ func _test_panel() -> void:
 	p.play_result(SlotMachine.settle(0, _stops(0, [S.TOOTH, S.TOOTH, S.TOOTH]), _rng(3)))
 	p.skip()
 	p.call("_process", 0.01)
-	_check.call(cat.call("mood") == "toast", "Con premio, alza el vaso")
+	_check.call(cat.get("anim") == "toast", "Con premio, alza el vaso")
+	for step: int in range(40):
+		cat.call("tick", 0.1)
+	_check.call(cat.get("anim") == "calm", "Tras el brindis vuelve a su sitio")
+	var seen: Dictionary = {}
+	for step: int in range(900):
+		cat.call("tick", 0.1)
+		seen[cat.get("anim")] = true
+	_check.call(seen.has("sip") and seen.has("yawn") and seen.has("wash") and seen.size() == 4, "Si nadie juega, bebe, bosteza y se lava (%s)" % [seen.keys()])
+	p.play_result(SlotMachine.settle(0, _stops(0, [S.SHARD, S.SHARD, S.SHARD]), _rng(3)))
+	p.skip()
+	_check.call(cat.get("anim") == "cheer", "Con un premio grande lo celebra, a su manera")
+	p.play_result(SlotMachine.settle(0, _stops(0, [S.MOTH, S.EYE, S.MOTH]), _rng(3)))
+	p.skip()
+	_check.call(cat.get("anim") == "shake", "Sin premio niega con la cabeza")
 
 	# Cerrar a media tirada
 	var toasts: Array[String] = []
@@ -377,6 +391,7 @@ func _test_panel() -> void:
 	GameState.shards = 10
 	p.pull()
 	_check.call(not p.is_spinning() and (p.get("_display") as Label).text == "Te faltan 39 Esquirlas", "Sin saldo dice cuánto falta")
+	_check.call(cat.get("anim") == "empty", "Sin saldo, vuelca el vaso vacío")
 	GameState.shards = 1000
 	_fill_inventory(0)
 	p.pull()

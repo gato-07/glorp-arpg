@@ -1,17 +1,19 @@
 class_name CaveFoeArt
 extends RefCounted
-## Aspecto propio de los enemigos según la caverna. Solo cambia el dibujo y los colores: el tipo de
-## enemigo (IA, daño, botín, códice) es el de siempre. Cada equipo lo deduce de su zona, así que no
-## viaja por la red. Posturas como en MinionArt.
+## Enemigos de la forja (`ember`) y acólito del hielo (`ice`). Quién los usa lo decide FoeLooks.
+## Posturas como en MinionArt.
 
 const B := preload("res://src/render/pixel_brush.gd")
 
-const ZONES: Dictionary = {"ashen_foundry_cave": "ember", "ashen_foundry_cave2": "ember", "crystal_glacier_cave": "ice"}
 ## Lienzo de cada dibujo. "_chief" es el guardián de esa especie.
 const SPRITES: Dictionary = {
 	"spore_crawler_ember": Vector2i(38, 36), "coil_drone_ember": Vector2i(38, 40), "void_acolyte_ember": Vector2i(34, 40),
 	"coil_drone_ember_chief": Vector2i(56, 46), "void_acolyte_ember_chief": Vector2i(62, 46),
 	"void_acolyte_ice": Vector2i(34, 38), "void_acolyte_ice_chief": Vector2i(62, 46),
+}
+const NAMES: Dictionary = {
+	"spore_crawler_ember": "Reptador de Lava", "coil_drone_ember": "Caldera Volante", "void_acolyte_ember": "Fogonero de Brasas",
+	"void_acolyte_ice": "Acólito Escarchado",
 }
 const SHOTS: Dictionary = {"proj_ember": Vector2i(12, 12), "proj_slag": Vector2i(14, 10), "proj_frost": Vector2i(12, 12)}
 ## tone: luz, disparo y muerte. tell: aviso en el suelo del guardián. charge: destello al cargar.
@@ -45,54 +47,6 @@ static var _wood: Array[Color] = [Color("#43342f"), Color("#735743"), Color("#a5
 ## Lava: honda, viva, caliente, blanca. La segunda, ya apagada.
 static var _lava: Array[Color] = [Color("#b8300f"), Color("#ff741a"), Color("#ffc23e"), Color("#fff4bc")]
 static var _cold: Array[Color] = [Color("#4a2620"), Color("#7a3a26"), Color("#a45a34"), Color("#c88a5a")]
-
-
-# --- Qué aspecto toca ---------------------------------------------------------------------
-
-static func has_sprite(id: String) -> bool:
-	return SPRITES.has(id) or SHOTS.has(id)
-
-
-static func style_of(zone_id: String) -> String:
-	return str(ZONES.get(zone_id, ""))
-
-
-## Dibujo de un enemigo en una zona; el suyo de siempre si ahí no tiene otro.
-static func sprite_for(enemy_type: String, zone_id: String, guardian: bool = false) -> String:
-	var id: String = "%s_%s" % [enemy_type, style_of(zone_id)]
-	if guardian and SPRITES.has(id + "_chief"):
-		return id + "_chief"
-	return id if SPRITES.has(id) else enemy_type
-
-
-## Colores de un dibujo de este archivo; vacío para los demás.
-static func palette(sprite_id: String) -> Dictionary:
-	if SPRITES.has(sprite_id):
-		return STYLES["ember" if sprite_id.contains("_ember") else "ice"]
-	return {}
-
-
-## Disparo enemigo en una zona: [dibujo, color], o vacío si es el normal. Solo cambia lo que se ve.
-static func shot_for(sprite_id: String, zone_id: String) -> Array:
-	var style: Dictionary = STYLES.get(style_of(zone_id), {})
-	if style.is_empty() or not (style["shots"] as Dictionary).has(sprite_id):
-		return []
-	return [style["shots"][sprite_id], style["tone"]]
-
-
-## Dibujos que harán falta en una zona o en las cavernas a las que da paso.
-static func needed_near(zone_id: String) -> Array[String]:
-	var out: Array[String] = []
-	for cave: String in ZONES:
-		if cave == zone_id or ZoneRegistry.parent_of(cave) == zone_id:
-			for id: String in SPRITES:
-				if palette(id) == STYLES[ZONES[cave]] and not out.has(id):
-					out.append(id)
-	return out
-
-
-static func base_of(sprite_id: String) -> String:
-	return sprite_id.trim_suffix("_chief").trim_suffix("_ember").trim_suffix("_ice")
 
 
 static func draw(id: String, p: Dictionary) -> Image:

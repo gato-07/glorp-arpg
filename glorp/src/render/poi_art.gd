@@ -19,6 +19,9 @@ const BIOMES: Dictionary = {
 	"drowned_rails": {"stone": Color("#595c57"), "trim": Color("#8a5738"), "glow": Color("#6fc2a8")},
 	"bone_clockwork": {"stone": Color("#b4a27e"), "trim": Color("#b98a3c"), "glow": Color("#ffb347")},
 	"dungeon_boss": {"stone": Color("#524a6c"), "trim": Color("#7a6cae"), "glow": Color("#b46bff")},
+	"glass_dunes": {"stone": Color("#a08a80"), "trim": Color("#3aa8a0"), "glow": Color("#7cf0e4")},
+	"amber_hive": {"stone": Color("#9a6a34"), "trim": Color("#d9a441"), "glow": Color("#ffc23e")},
+	"endless_archive": {"stone": Color("#6a5a5c"), "trim": Color("#b08848"), "glow": Color("#ffcf80")},
 	"cave": {"stone": Color("#524d58"), "trim": Color("#746b7d"), "glow": Color("#8fd8ff")},
 }
 
@@ -189,6 +192,28 @@ static func _dress(img: Image, biome: String, b: Dictionary, glow: Color, f: int
 			for s: int in [-1, 1]:
 				PixelBrush.line(img, Vector2(26 + s * 24, G), Vector2(26 + s * 17, G - 3), trim[1], 2)
 				PixelBrush.px(img, 26 + s * (18 + f), G - 2, glow)
+		"glass_dunes":
+			# Arena arrimada y esquirlas
+			for s: Vector3 in [Vector3(4, 9, 1), Vector3(47, 11, 0), Vector3(43, 5, 1)]:
+				PixelBrush.line(img, Vector2(s.x, G), Vector2(s.x + s.z, G - s.y), trim[2], 2)
+				PixelBrush.px(img, int(s.x + s.z), G - int(s.y) + f % 2, Color("#e0fff8"))
+			PixelBrush.blob(img, 9.0, G - 0.5, 7.0, 2.4, PixelBrush.ramp(Color("#b98a78")))
+			PixelBrush.blob(img, 43.0, G, 6.0, 2.0, PixelBrush.ramp(Color("#b98a78")))
+		"amber_hive":
+			# Chorreones de cera y un charquito de miel
+			PixelBrush.blob(img, 7.0, G - 1.0, 5.0, 3.0, trim)
+			PixelBrush.blob(img, 6.0, G - 4.0, 2.6, 2.4, trim)
+			PixelBrush.disc(img, 45.0, G, 5.0, 1.8, Color("#f0930c"))
+			PixelBrush.px(img, 43 + f, G - 1, Color("#ffe9a0"))
+		"endless_archive":
+			# Libros amontonados y una hoja suelta
+			for i: int in range(3):
+				var cover: Color = [Color("#8c3a44"), Color("#3c5890"), Color("#4a7258")][i]
+				PixelBrush.rect(img, 3 + i % 2, G - 2 - i * 3, 9, 3, cover)
+				PixelBrush.rect(img, 9 + i % 2, G - 1 - i * 3, 3, 1, Color("#e6d8b4"))
+			PixelBrush.rect(img, 42, G - 2, 6, 3, Color("#e6d8b4"))
+			PixelBrush.rect(img, 43, G - 1, 4, 1, Color("#3c4a8c"))
+			PixelBrush.px(img, 47, G - 3 - f % 2, glow)
 		_:
 			# Cavernas ("cave" y cualquier "<zona>_cave[2]"): estalagmitas y rastro mineral del bioma madre
 			var rock: Array[Color] = PixelBrush.ramp(Color("#46424d"))
@@ -196,7 +221,7 @@ static func _dress(img: Image, biome: String, b: Dictionary, glow: Color, f: int
 				PixelBrush.line(img, Vector2(st.x, G), Vector2(st.x, G - st.y), rock[1], 3)
 				PixelBrush.line(img, Vector2(st.x - 1, G), Vector2(st.x - 1, G - st.y + 1), rock[2], 1)
 			var parent: String = _cave_parent(biome)
-			if parent == "overworld" or parent == "volt_marsh":
+			if parent == "overworld":
 				PixelBrush.rect(img, 7, G - 5, 2, 4, Color("#dcd2b4"))
 				PixelBrush.blob(img, 8.0, G - 6.0, 3.0, 2.0, PixelBrush.ramp(glow))
 			elif parent == "bone_clockwork":

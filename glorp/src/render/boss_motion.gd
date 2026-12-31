@@ -12,6 +12,7 @@ const ALIAS: Dictionary = {
 	"boss_matriarch": ["lunge", "pustules"], "boss_colossus": ["leap", "magma_fan"],
 	"boss_seraph": ["prism", "star"], "boss_archon": ["void_fan", "rings"],
 	"boss_eel": ["tail", "flood"], "boss_bonewright": ["hands", "raise"],
+	"boss_scorpion": ["lance", "shards"], "boss_queen": ["swarm", "honey"], "boss_librarian": ["redact", "pages"],
 }
 
 const _UP := Vector2(0.0, -1.0)
@@ -69,6 +70,10 @@ static var _attacks: Dictionary = {
 		"toll": {"seg": [5, 6, 6], "r": [0, Vector2(6, 12), 4, Vector2(6, -14), 5, Vector2(4, 2), 7, Vector2(6, -12), 8, Vector2(4, 2), 10, Vector2(6, -15), 11, Vector2(6, 14), 13, Vector2(6, 13), 16, Vector2(6, 15)], "ra": [0, -1.2, 4, -2.2, 5, 0.2, 7, -2.0, 8, 0.2, 10, -2.3, 11, 0.7, 13, 0.6, 16, -1.32], "sweep": [10, 0.0, 11, 0.8, 12, 1.0, 13, 0.0], "charge": [0, 0.2, 4, 0.8, 10, 1.0, 11, 0.2, 16, 0.0], "burst": [4, 0.0, 5, 0.6, 7, 0.0, 8, 0.6, 10, 0.0, 11, 1.0, 16, 0.0], "beat": [4, -1.0, 5, 1.0, 7, -1.0, 8, 1.0, 10, -1.0, 11, 1.0, 16, 0.0], "open": [0, 0.0, 10, 1.0, 11, 1.4, 16, 0.0], "lean": [10, -3.0, 11, 4.0, 16, 0.0]},
 	},
 }
+
+
+static func _static_init() -> void:
+	_attacks.merge(BossMotionLate.ATTACKS)
 
 
 static func is_boss(id: String) -> bool:
@@ -191,6 +196,7 @@ static func _wake(id: String) -> Dictionary:
 			d.merge({"head": [2, Vector2.ZERO, 6, Vector2(-4, 6), 7, Vector2(-7, -9), 9, Vector2(-6, -9), 11, Vector2.ZERO], "tilt": [6, 0.2, 7, -0.8, 9, -0.7, 11, 0.0], "jaw": [6, 0.0, 7, 1.1, 9, 1.1, 11, 0.0]})
 		"boss_bonewright":
 			d.merge({"nod": [0, 1.0, 5, 0.0, 6, 0.8, 7, -0.8, 11, 0.0], "r": [5, Vector2(6, 15), 7, Vector2(10, -8), 9, Vector2(10, -8), 11, Vector2(6, 15)], "ra": [5, -1.32, 7, -1.0, 11, -1.32], "l": [5, Vector2(-4, 17), 7, Vector2(-12, -4), 9, Vector2(-12, -4), 11, Vector2(-4, 17)], "jaw": [6, 0.0, 7, 1.0, 9, 1.0, 11, 0.0], "open": [6, 0.0, 7, 1.0, 11, 0.0], "minute": [0, 0.0, 4, 0.0, 11, 12.56]})
+	d.merge(BossMotionLate.WAKE.get(id, {}) as Dictionary, true)
 	return d
 
 
@@ -209,4 +215,5 @@ static func _phase(id: String) -> Dictionary:
 			d.merge({"head": [0, Vector2(-4, 6), 5, Vector2(4, 20), 6, Vector2(-8, -9), 10, Vector2(-7, -9), 13, Vector2.ZERO], "tilt": [0, 0.3, 5, 0.9, 6, -0.9, 10, -0.8, 13, 0.0], "jaw": [5, 0.1, 6, 1.2, 10, 1.1, 13, 0.0]})
 		"boss_bonewright":
 			d.merge({"nod": [0, 0.6, 5, 1.4, 6, -0.8, 13, 0.0], "open": [0, 0.2, 5, 1.2, 6, 1.6, 13, 0.0], "l": [0, Vector2(8, 10), 5, Vector2(10, 9), 6, Vector2(-14, -6), 10, Vector2(-13, -5), 13, Vector2(-4, 17)], "r": [0, Vector2(4, 16), 5, Vector2(2, 17), 6, Vector2(12, -8), 10, Vector2(11, -7), 13, Vector2(6, 15)], "ra": [0, -1.4, 5, -1.7, 6, -0.9, 13, -1.32], "jaw": [5, 0.2, 6, 1.0, 10, 1.0, 13, 0.0], "minute": [0, 0.0, 5, -4.0, 13, 20.0]})
+	d.merge(BossMotionLate.PHASE.get(id, {}) as Dictionary, true)
 	return d

@@ -25,6 +25,7 @@ const DASH_SHIELD_WAIT: float = 6.0
 var heal_room: float = HEAL_CAP * HEAL_CAP_STORE
 var fight_timer: float = 0.0
 var dash_shield_cd: float = 0.0
+var tithe_cd: float = 0.0
 var clearcast: bool = false
 var frenzy_stacks: int = 0
 var frenzy_timer: float = 0.0
@@ -90,6 +91,7 @@ func tick(delta: float) -> void:
 	heal_room = minf(HEAL_CAP * HEAL_CAP_STORE, heal_room + HEAL_CAP * delta)
 	fight_timer = maxf(0.0, fight_timer - delta)
 	dash_shield_cd = maxf(0.0, dash_shield_cd - delta)
+	tithe_cd = maxf(0.0, tithe_cd - delta)
 	coil_cd = maxf(0.0, coil_cd - delta)
 	smoke_timer = maxf(0.0, smoke_timer - delta)
 	swift_timer = maxf(0.0, swift_timer - delta)
@@ -160,7 +162,8 @@ func _mastery_mult(enemy: Node2D) -> float:
 	if status != null:
 		if status.slow_time > 0.0 or status.is_frozen():
 			mult *= 1.0 + _by_rank(GameState.get_tag_rank("brittle"), [0.12, 0.20, 0.28])
-		mult *= 1.0 + float(status.dots.size()) * _by_rank(GameState.get_tag_rank("misery"), [0.02, 0.035, 0.05])
+		# Costura Abierta vale para cualquiera que pegue; suma con Miseria, con un tope común.
+		mult *= 1.0 + minf(CurseBook.MAX_OPEN, status.curse_power("seam") + float(status.ills()) * _by_rank(GameState.get_tag_rank("misery"), CurseBook.MISERY))
 	var hive: int = GameState.get_tag_rank("hive")
 	if hive > 0:
 		mult *= 1.0 + float(active_devices()) * _by_rank(hive, [0.02, 0.03, 0.04])
@@ -298,6 +301,8 @@ func after_hit(enemy: Node2D, dealt: float, dmg_type: int, is_crit: bool, source
 	_coil_arc(enemy)
 	var status: StatusEffects = enemy.get("status") as StatusEffects
 	arcane.after_hit(status)
+	_collect_tithe(status)
+	CurseBook.evil_eye(_player, enemy)
 	var vr: int = GameState.get_tag_rank("venom")
 	if vr > 0 and randf() < _by_rank(vr, [0.45, 0.65, 0.85]):
 		var dex: float = float(GameState.computed_stats.attributes.dexterity)
@@ -308,7 +313,17 @@ func after_hit(enemy: Node2D, dealt: float, dmg_type: int, is_crit: bool, source
 			VfxForge.play("smoke", enemy.global_position + Vector2(0.0, -6.0), {"ramp": "jade", "radius": 14.0, "amount": 6, "life": 0.45})
 	var br: int = GameState.get_tag_rank("bleed")
 	if br > 0 and is_crit and dmg_type == GameEnums.DamageType.PHYSICAL:
-		status.apply_dot("bleed", dealt * _by_rank(br, [0.60, 0.90, 1.20]) / 4.0, 4.0, GameEnums.DamageType.PHYSICAL)
+		status.apply_dot("bleed", dealt * _by_rank(br, [0.70, 1.05, 1.40]) / 4.0, 4.0, GameEnums.DamageType.PHYSICAL)
+
+
+## Diezmo de Sangre: cura a quien golpea al maldito, sea o no el Brujo.
+func _collect_tithe(status: StatusEffects) -> void:
+	if tithe_cd > 0.0 or not status.has_curse("tithe"):
+		return
+	tithe_cd = CurseBook.TITHE_EVERY
+	_player.apply_leech(GameState.computed_stats.max_hp * status.curse_power("tithe"))
+	if GameState.is_mastered("warlock_tithe"):
+		GameState.current_mana = minf(GameState.computed_stats.max_mana, GameState.current_mana + GameState.computed_stats.max_mana * CurseBook.TITHE_MANA)
 
 
 ## Se llama por cada golpe directo, mate o no.
@@ -352,6 +367,7 @@ func on_kill(enemy: Node2D) -> void:
 		if other == enemy or st == null or st.has_dot("agony"):
 			continue
 		st.apply_dot("agony", float(d["dps"]), WarlockSkills.AGONY_TIME, int(d["type"]), 1, int(d["spread"]))
+		CurseBook.hand_down(status, st)
 		VfxArcane.play(_player, "brand", other.global_position, {"follow": other, "to": enemy.global_position - other.global_position, "colors": VfxArcane.VOID})
 		left -= 1
 
@@ -396,6 +412,11 @@ func refund(paid: Dictionary) -> void:
 	GameState.current_hp = minf(GameState.computed_stats.max_hp, GameState.current_hp + float(paid["hp"]))
 	GameState.current_mana = minf(GameState.computed_stats.max_mana, GameState.current_mana + float(paid["mana"]))
 	GameState.spend_mana(0.0)
+
+
+## Un golpe fallado por Mal de Ojo.
+func show_miss() -> void:
+	EventBus.floating_text_requested.emit(_player.global_position + Vector2(0.0, -18.0), "¡Falla!", Color("#FFE27A"))
 
 
 # --- Daño recibido --------------------------------------------------------------

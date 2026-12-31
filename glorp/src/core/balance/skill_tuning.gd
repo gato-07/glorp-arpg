@@ -32,6 +32,8 @@ const ACTIVES: Dictionary = {
 	"warlock_debt": [9.6, 22.0, 1.80],
 	"warlock_avatar": [28.0, 38.0, 1.40],
 	"warlock_maw": [32.0, 48.0, 1.80],
+	"warlock_seam": [10.0, 20.0, 1.0],
+	"warlock_tithe": [16.0, 24.0, 1.0],
 
 	"eng_tesla": [2.2, 16.0, 1.80],
 	"eng_turret": [13.0, 32.0, 1.85],
@@ -60,16 +62,17 @@ const ACTIVES: Dictionary = {
 	"orc_boulder": [32.0, 36.0, 1.80],
 }
 
-## Ajuste entre árboles, medido con tests/tools/tree_bench.gd: los seis quedan a ±10 % en la media
-## de objetivo único (60 %) y grupo (40 %). Multiplica al peso de la tabla de arriba, que solo dice
-## cuánto debe pegar una habilidad por lo que se espera entre lanzamientos. Sin fila = 1.
+## Ajuste entre árboles, medido con tests/tools/tree_bench.gd y el mejor equipo del catálogo (`real`),
+## 60 % objetivo único y 40 % grupo, de nivel 5 a 24. Cinco árboles rondan su media; el Brujo se
+## deja por debajo a propósito, porque el resto lo ponen sus maldiciones. Multiplica al peso de la
+## tabla de arriba, que solo dice cuánto debe pegar una habilidad por lo que se espera. Sin fila = 1.
 const BALANCE: Dictionary = {
-	"cleric_aegis": 2.2, "cleric_hammer": 2.8, "cleric_judgment": 2.6, "cleric_sanctuary": 1.4, "cleric_guard": 3.0, "cleric_chains": 1.8, "cleric_bell": 1.3,
-	"mage_bolt": 2.65, "mage_nova": 2.6, "mage_meteor": 3.6, "mage_blizzard": 2.2, "mage_blink": 2.0, "mage_singularity": 4.0, "mage_prism": 1.45,
-	"warlock_lance": 1.6, "warlock_entropy": 1.9, "warlock_agony": 2.9, "warlock_tentacle": 1.0, "warlock_debt": 1.4, "warlock_avatar": 1.2, "warlock_maw": 2.0,
-	"eng_tesla": 1.08, "eng_turret": 0.53, "eng_mines": 1.35, "eng_drone": 0.52, "eng_hook": 1.6, "eng_fence": 1.25, "eng_express": 4.3,
-	"ninja_clones": 0.65, "ninja_shuriken": 0.67, "ninja_rush": 1.8, "ninja_swap": 1.5, "ninja_thousand": 3.0, "ninja_step": 1.6, "ninja_onecut": 2.5,
-	"orc_whirlwind": 0.18, "orc_warcry": 0.45, "orc_leap": 1.8, "orc_totem": 2.7, "orc_fissure": 0.95, "orc_undying": 2.0, "orc_boulder": 0.45,
+	"cleric_aegis": 2.2, "cleric_hammer": 2.8, "cleric_judgment": 2.6, "cleric_sanctuary": 2.4, "cleric_guard": 3.0, "cleric_chains": 4.3, "cleric_bell": 1.3,
+	"mage_bolt": 2.5, "mage_nova": 2.6, "mage_meteor": 2.5, "mage_blizzard": 2.2, "mage_blink": 2.0, "mage_singularity": 3.3, "mage_prism": 1.45,
+	"warlock_lance": 1.32, "warlock_entropy": 1.65, "warlock_agony": 1.85, "warlock_tentacle": 0.3, "warlock_debt": 1.4, "warlock_avatar": 0.9, "warlock_maw": 1.25,
+	"eng_tesla": 1.3, "eng_turret": 0.62, "eng_mines": 1.7, "eng_drone": 0.52, "eng_hook": 1.6, "eng_fence": 0.95, "eng_express": 4.3,
+	"ninja_clones": 0.55, "ninja_shuriken": 0.56, "ninja_rush": 1.5, "ninja_swap": 1.5, "ninja_thousand": 2.3, "ninja_step": 1.6, "ninja_onecut": 2.5,
+	"orc_whirlwind": 0.20, "orc_warcry": 0.25, "orc_leap": 1.9, "orc_totem": 4.5, "orc_fissure": 1.85, "orc_undying": 2.0, "orc_boulder": 0.7,
 }
 
 ## Por mucho que se recorte (Entropía, Eco de Maná), siempre queda esta parte de la espera.

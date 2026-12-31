@@ -70,6 +70,16 @@ const IDS: Array[String] = [
 	"codex_page",
 	"die_volt_leech",
 	"die_bone_sentinel",
+	"die_glass_scarab",
+	"die_amber_wasp",
+	"die_ink_tome",
+	"boss_burrow",
+	"boss_glass",
+	"boss_buzz",
+	"boss_honey",
+	"boss_shelf",
+	"boss_pages",
+	"boss_ink",
 	"boss_dive",
 	"boss_tick",
 	"boss_gear",
@@ -88,6 +98,8 @@ const IDS: Array[String] = [
 	"slot_win",
 	"slot_jackpot",
 	"slot_lose",
+	"curse_seam",
+	"curse_tithe",
 ]
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -132,6 +144,17 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 			return _make_sweep(0.20, 480.0, 980.0, 0.26, 0.08, "triangle")
 		"warlock_curse":
 			return _make_sweep(0.26, 260.0, 110.0, 0.30, 0.22, "saw")
+		"curse_seam":
+			return _layer([
+				[_noise(0.20, 0.42, 3200.0, 700.0, 1.6), 0.0, 0.8],
+				[_make_sweep(0.26, 420.0, 130.0, 0.28, 0.24, "saw"), 0.05, 0.9],
+			])
+		"curse_tithe":
+			return _layer([
+				[_boom(0.16, 120.0, 58.0, 0.7), 0.0, 0.8],
+				[_boom(0.20, 104.0, 46.0, 0.7), 0.17, 0.8],
+				[_ghost(0.42, 210.0, 140.0, 0.35), 0.04, 0.7],
+			])
 		"tesla_zap":
 			return _make_zap(0.15, 780.0, 1850.0, 0.32)
 		"turret_deploy":
@@ -388,6 +411,78 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 				[_clack(540.0), 0.17, 0.75],
 				[_clack(1010.0), 0.23, 0.6],
 				[_clack(720.0), 0.31, 0.45],
+			])
+		"boss_burrow":
+			# Arena que se hunde y un rugido sordo por debajo
+			return _layer([
+				[_noise(0.62, 0.8, 1500.0, 220.0, 1.2), 0.0, 1.0],
+				[_boom(0.55, 96.0, 32.0, 1.0), 0.04, 0.9],
+				[_noise(0.30, 0.5, 5200.0, 1400.0, 1.8), 0.10, 0.45],
+			])
+		"boss_glass":
+			return _layer([
+				[_metal(0.42, [1975.0, 2637.0, 3729.0, 4699.0], 0.40, 2.8), 0.0, 0.9],
+				[_metal(0.26, [2349.0, 3136.0, 4186.0], 0.34, 3.2), 0.05, 0.7],
+				[_noise(0.10, 0.6, 8000.0, 3000.0, 2.2), 0.0, 0.6],
+			])
+		"boss_buzz":
+			return _layer([
+				[_make_sweep(0.62, 176.0, 233.0, 0.42, 0.10, "saw"), 0.0, 0.8],
+				[_make_sweep(0.62, 183.0, 226.0, 0.38, 0.0, "saw"), 0.0, 0.7],
+				[_noise(0.50, 0.35, 2600.0, 1500.0, 1.2), 0.05, 0.4],
+			])
+		"boss_honey":
+			return _layer([
+				[_squelch(0.36, 170.0, 54.0, 0.8), 0.0, 1.0],
+				[_boom(0.24, 130.0, 48.0, 0.8), 0.0, 0.7],
+				[_pop(0.07, 260.0, 720.0, 0.6), 0.12, 0.7],
+				[_pop(0.05, 340.0, 940.0, 0.5), 0.21, 0.5],
+			])
+		"boss_shelf":
+			# Rueda por el raíl y golpea con todo su peso
+			return _layer([
+				[_noise(0.34, 0.5, 900.0, 300.0, 1.0), 0.0, 0.8],
+				[_clack(420.0), 0.10, 0.6],
+				[_clack(390.0), 0.19, 0.7],
+				[_boom(0.42, 118.0, 34.0, 1.0), 0.28, 1.0],
+				[_clack(300.0), 0.28, 1.0],
+				[_clack(510.0), 0.36, 0.5],
+			])
+		"boss_pages":
+			return _layer([
+				[_noise(0.12, 0.6, 6000.0, 1800.0, 1.8), 0.0, 0.9],
+				[_noise(0.12, 0.6, 5200.0, 1500.0, 1.8), 0.07, 0.8],
+				[_noise(0.12, 0.6, 6600.0, 2000.0, 1.8), 0.14, 0.7],
+				[_make_whoosh(0.34, 520.0, 1500.0, 0.5), 0.02, 0.8],
+			])
+		"boss_ink":
+			return _layer([
+				[_squelch(0.22, 120.0, 40.0, 0.7), 0.0, 0.9],
+				[_noise(0.24, 0.6, 3600.0, 500.0, 1.7), 0.0, 0.8],
+				[_boom(0.26, 105.0, 36.0, 0.9), 0.01, 0.8],
+			])
+		"die_glass_scarab":
+			return _layer([
+				[_metal(0.34, [1568.0, 2349.0, 3520.0, 4435.0], 0.45, 3.0), 0.0, 0.9],
+				[_noise(0.12, 0.6, 7600.0, 2400.0, 2.2), 0.0, 0.8],
+				[_metal(0.16, [2093.0, 3322.0], 0.35, 3.6), 0.12, 0.6],
+				[_clack(1240.0), 0.20, 0.5],
+				[_boom(0.16, 190.0, 64.0, 0.7), 0.0, 0.7],
+			])
+		"die_amber_wasp":
+			return _layer([
+				[_make_sweep(0.34, 310.0, 82.0, 0.42, 0.12, "saw"), 0.0, 0.9],
+				[_squelch(0.20, 260.0, 80.0, 0.6), 0.10, 0.8],
+				[_clack(760.0), 0.02, 0.6],
+				[_boom(0.14, 160.0, 60.0, 0.6), 0.10, 0.6],
+			])
+		"die_ink_tome":
+			return _layer([
+				[_noise(0.12, 0.6, 5600.0, 1700.0, 1.8), 0.0, 0.9],
+				[_noise(0.14, 0.5, 4600.0, 1300.0, 1.6), 0.09, 0.7],
+				[_squelch(0.24, 150.0, 50.0, 0.7), 0.06, 0.8],
+				[_boom(0.20, 140.0, 48.0, 0.8), 0.0, 0.8],
+				[_clack(330.0), 0.03, 0.6],
 			])
 		"boss_dive":
 			return _layer([

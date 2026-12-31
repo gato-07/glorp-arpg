@@ -79,6 +79,12 @@ func _draw() -> void:
 				_draw_ashfrost_emblem(scale_step)
 			9:
 				_draw_rails_emblem(scale_step)
+			11:
+				_draw_dunes_emblem(scale_step)
+			12:
+				_draw_hive_emblem(scale_step)
+			13:
+				_draw_archive_emblem(scale_step)
 			_:
 				_draw_cave_emblem(scale_step)
 
@@ -376,6 +382,83 @@ func _draw_rails_emblem(sc: float) -> void:
 	_px_circle(CENTER, 4, dark, true)
 	_px_circle(CENTER, 3, sig if blink else amber, true)
 	_cell(CENTER - Vector2.ONE, Vector2.ONE, Color("#E8FFF8"))
+
+
+# 11: Dunas de Vidrio - Un rayo clavado en la arena que se vuelve vidrio
+func _draw_dunes_emblem(sc: float) -> void:
+	var dark := Color("#2C1824")
+	var sand := Color("#D9AB90")
+	var glass := Color("#4FD8C8")
+	var white := Color("#E0FFF8")
+	var r: int = int(roundf(17.0 * sc))
+	_px_circle(CENTER, r + 3, dark, true)
+	_px_circle(CENTER, r + 2, sand, false)
+	for y: int in range(6, r + 1):
+		var half: float = sqrt(float(r * r - y * y))
+		_cell(CENTER + Vector2(-half, float(y)), Vector2(half * 2.0, 1.0), sand if y < 9 else sand.darkened(0.25))
+	var pts: Array[Vector2] = [Vector2(2, -14), Vector2(-4, -6), Vector2(3, -3), Vector2(-2, 5), Vector2(1, 11)]
+	for i: int in range(4):
+		_px_line(CENTER + pts[i] * sc, CENTER + pts[i + 1] * sc, glass, 3.0)
+		_px_line(CENTER + pts[i] * sc, CENTER + pts[i + 1] * sc, white, 1.0)
+	_px_line(CENTER + pts[2] * sc, CENTER + Vector2(9.0, 1.0) * sc, glass, 1.0)
+	_px_line(CENTER + pts[1] * sc, CENTER + Vector2(-10.0, -3.0) * sc, glass, 1.0)
+	for i: int in range(7):
+		var t: float = fposmod(anim_time * 0.8 + float(i) / 7.0, 1.0)
+		_cell(CENTER + Vector2(float(i * 5 - 15), 6.0 - t * 18.0) * sc, Vector2.ONE, white if i % 2 == 0 else glass)
+
+
+# 12: Colmena de Ámbar - Celdilla que se llena y una abeja que da vueltas sin preguntar
+func _draw_hive_emblem(sc: float) -> void:
+	var dark := Color("#241004")
+	var wax := Color("#D9A441")
+	var honey := Color("#F0930C")
+	var gold := Color("#FFD66A")
+	var r: float = roundf(17.0 * sc)
+	var level: float = sin(anim_time * 1.6) * 0.35
+	for pass_i: int in range(3):
+		var rr: float = r + 3.0 - float(pass_i) * 2.0
+		var col: Color = [dark, wax, dark][pass_i]
+		for x: int in range(-int(rr), int(rr) + 1):
+			var tall: float = roundf(rr * 1.12 - absf(float(x)) * 0.56)
+			_cell(CENTER + Vector2(float(x), -tall), Vector2(1.0, tall * 2.0 + 1.0), col)
+			if pass_i == 2:
+				var top: float = maxf(-tall, roundf(rr * level + sin(float(x) * 0.5 + anim_time * 3.0)))
+				_cell(CENTER + Vector2(float(x), top), Vector2(1.0, tall - top + 1.0), honey)
+				_cell(CENTER + Vector2(float(x), top), Vector2(1.0, 1.0), gold)
+	var a: float = anim_time * 2.6
+	var bee: Vector2 = CENTER + Vector2(cos(a) * 9.0, sin(a * 2.0) * 5.0) * sc
+	_cell(bee - Vector2(3.0, 1.0), Vector2(6.0, 4.0), gold)
+	_cell(bee - Vector2(2.0, 1.0), Vector2(1.0, 4.0), dark)
+	_cell(bee + Vector2(1.0, -1.0), Vector2(1.0, 4.0), dark)
+	_cell(bee + Vector2(-2.0, -4.0 if int(anim_time * 18.0) % 2 == 0 else -2.0), Vector2(3.0, 2.0), Color("#FFF4D0"))
+
+
+# 13: Archivo sin Fondo - Libro abierto que pasa página y nunca llega a la última
+func _draw_archive_emblem(sc: float) -> void:
+	var dark := Color("#10122A")
+	var paper := Color("#E6D8B4")
+	var shade := Color("#A89478")
+	var ink := Color("#3C4A8C")
+	var cover := Color("#8C3040")
+	var w: float = roundf(17.0 * sc)
+	var h: float = roundf(12.0 * sc)
+	_px_circle(CENTER, int(w) + 5, dark, true)
+	_px_circle(CENTER, int(w) + 4, Color("#FFCF80"), false)
+	_cell(CENTER + Vector2(-w, -h + 2.0), Vector2(w * 2.0 + 1.0, h * 2.0), cover)
+	for s: int in [-1, 1]:
+		for x: int in range(1, int(w) - 1):
+			var lift: float = roundf(sin(float(x) / w * PI) * 2.0)
+			_cell(CENTER + Vector2(float(s * x), -h - lift + 2.0), Vector2(1.0, h * 2.0 - 2.0), paper if s < 0 or x > 2 else shade)
+			if x > 2 and x < int(w) - 4:
+				for row: int in range(4):
+					if (x * 3 + row * 5) % 7 != 0:
+						_cell(CENTER + Vector2(float(s * x), -h - lift + 5.0 + float(row) * 4.0 * sc), Vector2.ONE, ink)
+	# Hoja en el aire
+	var t: float = fposmod(anim_time * 0.9, 1.0)
+	var tip := Vector2(cos(t * PI) * w * 0.9, -h - sin(t * PI) * 9.0 * sc)
+	for i: int in range(int(h * 2.0) - 3):
+		_px_line(CENTER + Vector2(0.0, -h + 2.0 + float(i)), CENTER + tip + Vector2(0.0, 2.0 + float(i)), Color("#FFF8E2") if i > 0 else shade, 1.0)
+	_cell(CENTER + Vector2(0.0, -h + 1.0), Vector2(1.0, h * 2.0 - 1.0), shade)
 
 
 # 10: Bajar a la caverna - Arco de roca y peldaños hacia la oscuridad con motas del bioma madre

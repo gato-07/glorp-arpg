@@ -242,9 +242,13 @@ func available_quests() -> Array[Dictionary]:
 				var copy: Dictionary = q.duplicate()
 				copy["repeatable"] = false
 				out.append(copy)
-		return out
+		if not out.is_empty() or not completed.has(QuestCatalog.REPEATS_FROM):
+			# Quien traía un repetible a medias (partida de cuando la cadena era más corta) lo conserva
+			if not _active_repeatable.is_empty():
+				out.insert(0, _active_repeatable.duplicate())
+			return out
 
-	# Cadena principal terminada: repetibles sin fin entre los jefes ya vencidos.
+	# Cadena terminada, o a la espera de la zona siguiente: repetibles entre los jefes ya vencidos.
 	var eligible: Array[Dictionary] = []
 	for tpl: Dictionary in QuestCatalog.REPEATABLE_TEMPLATES:
 		if GameState.defeated_bosses.has(str(tpl["zone_id"])):

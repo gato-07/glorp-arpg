@@ -4,7 +4,7 @@ extends RefCounted
 ## con algún atajo y pone al guardián en la más alejada de la entrada. Cada bioma cambia la forma de
 ## las salas, de las galerías y del suelo; el fondo (segunda planta) es más ancho y enrevesado.
 
-## size: casillas. grid: columnas y filas. shape: ver _room y _gallery. loops: atajos por galería.
+## deep: lo que cambia en la segunda planta. size: casillas. grid: columnas y filas. shape: ver _room y _gallery. loops: atajos por galería.
 const STYLES: Dictionary = {
 	"overworld": {"type": GameEnums.ZoneType.OVERWORLD, "size": Vector2i(90, 62), "grid": Vector2i(5, 3), "shape": "warren", "loops": 0.25,
 		"pool": ["spore_crawler", "spore_crawler", "void_acolyte"], "props": ["prop_cave_shroom", "prop_cave_roots", "prop_stalagmite"], "salt": 0x11C1},
@@ -18,6 +18,15 @@ const STYLES: Dictionary = {
 		"pool": ["bone_sentinel", "volt_leech", "coil_drone"], "props": ["prop_cave_bones", "prop_spine", "prop_stalagmite"], "salt": 0x55C5},
 	"dungeon_boss": {"type": GameEnums.ZoneType.DUNGEON_BOSS, "size": Vector2i(80, 68), "grid": Vector2i(4, 3), "shape": "crypt", "loops": 0.20,
 		"pool": ["void_acolyte", "bone_sentinel", "coil_drone"], "props": ["prop_pillar", "prop_cave_crystal", "prop_cave_bones"], "salt": 0x66C6},
+	"glass_dunes": {"type": GameEnums.ZoneType.GLASS_DUNES, "size": Vector2i(104, 64), "grid": Vector2i(5, 3), "shape": "fulgurite", "loops": 0.30,
+		"pool": ["glass_scarab", "glass_scarab", "spore_crawler", "coil_drone"], "props": ["prop_glass_shard", "prop_stalagmite", "prop_fulgurite"], "salt": 0x77C7,
+		"deep": {"size": Vector2i(72, 92), "grid": Vector2i(3, 5), "shape": "molten", "pool": ["glass_scarab", "bone_sentinel", "coil_drone"], "props": ["prop_dune_column", "prop_glass_shard", "prop_fulgurite"]}},
+	"amber_hive": {"type": GameEnums.ZoneType.AMBER_HIVE, "size": Vector2i(88, 78), "grid": Vector2i(4, 4), "shape": "cells", "loops": 0.40,
+		"pool": ["amber_wasp", "amber_wasp", "spore_crawler", "void_acolyte"], "props": ["prop_larva_cell", "prop_wax_pillar", "prop_larva_cell"], "salt": 0x88C8,
+		"deep": {"size": Vector2i(96, 72), "grid": Vector2i(5, 3), "shape": "vats", "pool": ["amber_wasp", "bone_sentinel", "void_acolyte"], "props": ["prop_honey_pot", "prop_wax_pillar", "prop_amber_block"]}},
+	"endless_archive": {"type": GameEnums.ZoneType.ENDLESS_ARCHIVE, "size": Vector2i(92, 78), "grid": Vector2i(4, 4), "shape": "stacks", "loops": 0.35,
+		"pool": ["ink_tome", "ink_tome", "volt_leech", "void_acolyte"], "props": ["prop_scroll_heap", "prop_book_tower", "prop_book_tower"], "salt": 0x99C9,
+		"deep": {"size": Vector2i(76, 94), "grid": Vector2i(3, 5), "shape": "inkwells", "pool": ["ink_tome", "volt_leech", "volt_leech", "coil_drone"], "props": ["prop_ink_well", "prop_scroll_heap", "prop_ink_well"]}},
 }
 
 
@@ -25,6 +34,8 @@ static func build(zone_id: String, seed_value: int) -> ZoneData:
 	var mother: String = ZoneRegistry.parent_of(zone_id)
 	var st: Dictionary = STYLES[mother]
 	var deep: bool = ZoneRegistry.above(zone_id) != mother
+	if deep and st.has("deep"):
+		st = st.merged(st["deep"] as Dictionary, true)
 	var size: Vector2i = st["size"]
 	var b: ZoneBuilder = ZoneBuilder.new({
 		"id": zone_id, "name": str(ZoneRegistry.get_zone(zone_id)["name"]), "subtitle": "Caverna · %s" % ZoneRegistry.level_text(zone_id),
@@ -207,6 +218,46 @@ static func _room(b: ZoneBuilder, shape: String, c: Vector2i, big: float, plain:
 				for d: Vector2i in ZoneBuilder.DIAGONALS:
 					b.put(c.x + d.x * 4, c.y + d.y * 3, ZoneBuilder.WALL)
 			b.runes(c, [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -2), Vector2i(0, 2)])
+		"fulgurite":
+			# Burbuja de vidrio con púas: el rayo entró por aquí y se repartió
+			b.octagon(c, roundi(5.6 * big), roundi(4.6 * big), 3, ZoneBuilder.FLOOR)
+			var turn: float = b.rng.randf() * TAU
+			for i: int in range(5):
+				var tip: Vector2 = Vector2.from_angle(turn + TAU * float(i) / 5.0) * (8.0 * big)
+				b.trail(c, c + Vector2i(tip.round()), 1 if i % 2 == 0 else 0, 0.1)
+			b.runes(c, [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -2), Vector2i(0, 2)])
+		"molten":
+			# Cámaras lisas con el vidrio todavía blando en el centro
+			b.clearing(c, 7.6 * big, 6.2 * big, ZoneBuilder.FLOOR, 0.08)
+			if not plain:
+				b.clearing(c, 3.2 * big, 2.0 * big, ZoneBuilder.GAP, 0.18)
+				b.ring(c, 4.2 * big, 4.9 * big, ZoneBuilder.ACCENT, true)
+		"cells":
+			ZoneHive._hex(b, c, 6.8 * big, ZoneBuilder.FLOOR)
+			ZoneHive._hex(b, c, 4.0 * big, ZoneBuilder.PATH)
+			if not plain and b.rng.randf() < 0.4:
+				b.rect(Rect2i(c.x - 1, c.y - 1, 2, 2), ZoneBuilder.WALL)
+		"vats":
+			# Dos celdas pegadas: en una se anda y en la otra se guarda la miel
+			var shift: int = 4 if b.rng.randf() < 0.5 else -4
+			ZoneHive._hex(b, c, 6.4 * big, ZoneBuilder.FLOOR)
+			if not plain:
+				ZoneHive._hex(b, c + Vector2i(shift * 2, 0), 5.6 * big, ZoneBuilder.FLOOR)
+				ZoneHive._hex(b, c + Vector2i(shift * 2, 0), 3.4 * big, ZoneBuilder.GAP)
+		"stacks":
+			var size := Vector2i(roundi(7.0 * big), roundi(5.4 * big))
+			b.rect(Rect2i(c - size, size * 2 + Vector2i.ONE), ZoneBuilder.FLOOR)
+			if not plain:
+				for s: int in [-1, 1]:
+					b.rect(Rect2i(c.x - size.x + 2, c.y + s * 3, size.x * 2 - 5 - b.rng.randi_range(0, 4), 1), ZoneBuilder.WALL)
+		"inkwells":
+			# Tinteros: cubas redondas unidas por pasarelas
+			b.ring(c, 0.0, 6.6 * big, ZoneBuilder.FLOOR)
+			if not plain:
+				for d: Vector2i in ZoneBuilder.DIAGONALS:
+					if b.rng.randf() < 0.7:
+						b.octagon(c + d * Vector2i(3, 3), 1, 1, 0, ZoneBuilder.GAP)
+				b.runes(c, [Vector2i.ZERO])
 		_:
 			b.clearing(c, 7.2 * big, 5.6 * big, ZoneBuilder.FLOOR, 0.22)
 			if not plain and b.rng.randf() < 0.35:
@@ -215,16 +266,22 @@ static func _room(b: ZoneBuilder, shape: String, c: Vector2i, big: float, plain:
 
 static func _gallery(b: ZoneBuilder, shape: String, from: Vector2i, to: Vector2i) -> void:
 	match shape:
-		"mine", "crypt":
+		"mine", "crypt", "stacks":
 			var corner := Vector2i(to.x, from.y) if b.rng.randf() < 0.5 else Vector2i(from.x, to.y)
-			b.corridor([from, corner, to], 1, ZoneBuilder.PATH, 1 if shape == "crypt" else 0)
+			b.corridor([from, corner, to], 1, ZoneBuilder.PATH, 0 if shape == "mine" else 1)
 			if shape == "mine":
 				b.rail(from, corner, 2)
 				b.rail(corner, to, 2)
-		"wells":
-			b.trail(from, to, 1, 0.0)
+		"wells", "cells", "vats", "inkwells":
+			b.trail(from, to, 1, 0.0, shape != "wells")
 		"sump":
 			b.trail(from, to, 1, 0.16)
+		"fulgurite":
+			# Quebrada como un rayo, con alguna rama muerta
+			var mid: Vector2i = (from + to) / 2 + Vector2i(b.rng.randi_range(-4, 4), b.rng.randi_range(-4, 4))
+			b.trail(from, mid, 1, 0.0, true)
+			b.trail(mid, to, 1, 0.0, true)
+			b.trail(mid, mid + Vector2i(b.rng.randi_range(-6, 6), b.rng.randi_range(-5, 5)), 0, 0.0)
 		"rift":
 			b.trail(from, to, 1, 0.34)
 		_:

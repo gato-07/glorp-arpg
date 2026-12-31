@@ -1,7 +1,7 @@
 class_name HazardArt
 extends RefCounted
 ## Dibujo de los peligros de HazardLayer: avisos, zonas activas e impactos, con un estilo por
-## jefe (spore, magma, ice, void, volt, bone). El contorno siempre es el del área que hiere; el
+## jefe (spore, magma, ice, void, volt, bone; los de glass, honey e ink, en HazardArtLate). El contorno siempre es el del área que hiere; el
 ## relleno crece y toca el borde justo al estallar.
 
 const DARK := Color(0.03, 0.02, 0.06, 1.0)
@@ -45,6 +45,9 @@ static func _outline(h: Dictionary, grow: float) -> PackedVector2Array:
 
 
 static func draw_warning(c: CanvasItem, h: Dictionary, time: float) -> void:
+	if HazardArtLate.owns(h):
+		HazardArtLate.warning(c, h, time)
+		return
 	var t: float = clampf(float(h["elapsed"]) / maxf(0.01, float(h["duration"])), 0.0, 1.0)
 	var col: Color = h["color"] as Color
 	var pos: Vector2 = h["pos"] as Vector2
@@ -221,6 +224,9 @@ static func _hands(c: CanvasItem, h: Dictionary, edge: Color, t: float, active: 
 
 
 static func draw_zone(c: CanvasItem, z: Dictionary, time: float) -> void:
+	if HazardArtLate.owns(z):
+		HazardArtLate.zone(c, z, time)
+		return
 	var col: Color = z["color"] as Color
 	if str(z.get("shape", "circle")) == "hands":
 		_hands(c, z, col.lerp(Color.WHITE, 0.4), 1.0, true)
@@ -243,6 +249,12 @@ static func draw_zone(c: CanvasItem, z: Dictionary, time: float) -> void:
 ## Estallido; t va de 0 a 1. Se dibuja en dos pasadas: el fogonazo y los aros, en el suelo; lo
 ## que salta (above), por encima de los personajes.
 static func draw_impact(c: CanvasItem, h: Dictionary, t: float, above: bool) -> void:
+	if HazardArtLate.owns(h):
+		if above:
+			HazardArtLate.impact(c, h, t)
+		else:
+			HazardArtLate.flash(c, h, t)
+		return
 	var pos: Vector2 = h["pos"] as Vector2
 	var col: Color = h["color"] as Color
 	var hot: Color = col.lerp(Color.WHITE, 0.6)

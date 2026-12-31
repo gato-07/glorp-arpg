@@ -386,7 +386,7 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 				var decal_entry: _AnimatedPropEntry = _AnimatedPropEntry.new()
 				decal_entry.sprite = prop_sprite
 				decal_entry.frames = frames
-				decal_entry.fps = float(BiomeArt.FPS.get(prop_id, 5.0))
+				decal_entry.fps = BiomeArt.fps_of(prop_id, 5.0)
 				_animated_props.append(decal_entry)
 			props_container.add_child(prop_sprite)
 			_spawned_props.append(prop_sprite)
@@ -436,7 +436,7 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 				"prop_orrery":
 					anim_entry.fps = 4.0
 				_:
-					anim_entry.fps = float(BiomeArt.FPS.get(prop_id, 6.5))
+					anim_entry.fps = BiomeArt.fps_of(prop_id, 6.5)
 			anim_entry.phase_frames = fposmod(phase_seed, float(frames.size()))
 			var initial_idx: int = int(floor(anim_entry.phase_frames)) % frames.size()
 			anim_entry.current_idx = initial_idx
@@ -571,6 +571,12 @@ func _attach_prop_glows(
 		"prop_dead_signal":
 			_add_glow(prop_sprite, "SignalFloor", Color(0.32, 0.72, 0.60), Color(0.94, 0.82, 0.44), 34.0, 0.22, 7.2, 0.34, phase_seed, true, Vector2.ZERO)
 			_add_glow(prop_sprite, "SignalLamp", Color(0.44, 0.86, 0.72), Color(1.0, 0.94, 0.72), 12.0, 0.24, 8.8, 0.38, phase_seed, false, Vector2(0.0, -tex_height * 0.76))
+		"prop_glass_lamp", "prop_fulgurite":
+			_add_glow(prop_sprite, "GlassFloor", Color(0.20, 0.76, 0.74), Color(0.80, 1.0, 0.96), 38.0, 0.24, 2.6, 0.16, phase_seed, true, Vector2.ZERO)
+		"prop_wax_candles", "prop_amber_block":
+			_add_glow(prop_sprite, "WaxFloor", Color(0.98, 0.60, 0.14), Color(1.0, 0.90, 0.56), 38.0, 0.26, 3.4, 0.16, phase_seed, true, Vector2.ZERO)
+		"prop_paper_lantern":
+			_add_glow(prop_sprite, "LanternFloor", Color(0.94, 0.68, 0.30), Color(1.0, 0.92, 0.70), 42.0, 0.24, 2.0, 0.10, phase_seed, true, Vector2.ZERO)
 		"prop_cave_shroom":
 			_add_glow(prop_sprite, "CaveShroomFloor", Color(0.24, 0.78, 0.56), Color(0.68, 1.0, 0.86), 34.0, 0.26, 2.8, 0.16, phase_seed, true, Vector2.ZERO)
 		"prop_cave_crystal":

@@ -7,7 +7,7 @@ const SPAWN_TIME: float = 0.42
 const HURT_TIME: float = 0.18
 ## El mordisco del reptador no tiene aviso propio: se agazapa mientras termina su recarga.
 const BITE_TELL: float = 0.30
-const BAR_Y: Dictionary = {"spore_crawler": -26.0, "void_acolyte": -28.0, "coil_drone": -29.0, "volt_leech": -26.0, "bone_sentinel": -38.0}
+const BAR_Y: Dictionary = {"spore_crawler": -26.0, "void_acolyte": -28.0, "coil_drone": -29.0, "volt_leech": -26.0, "bone_sentinel": -38.0, "glass_scarab": -26.0, "amber_wasp": -30.0, "ink_tome": -32.0}
 
 ## Sanguijuela: aviso, vuelo y cuánto se queda varada tras caer.
 const LEECH_WINDUP: float = 0.46
@@ -45,7 +45,7 @@ const GUARDIAN_MOVES: Dictionary = {
 	"mortar": {"fuse": 0.90, "shots": 0},
 }
 ## Orden de _state en las fotos de la sala.
-const NET_STATES: Array[String] = ["", "swim", "wind", "air", "flop", "guard", "strike", "open"]
+const NET_STATES: Array[String] = ["", "swim", "wind", "air", "flop", "guard", "strike", "open", "crawl", "roll", "hover", "dive", "away", "shut", "glide"]
 
 var enemy_type: String = "spore_crawler"
 var is_champion: bool = false
@@ -53,7 +53,9 @@ var enemy_level: int = 1
 var max_hp: float = 40.0
 var hp: float = 40.0
 var move_speed: float = 50.0
-var attack_damage: float = 8.0
+var attack_damage: float = 8.0:
+	get:
+		return attack_damage * (status.hit_mult() if status != null else 1.0) # maldiciones
 var attack_type: int = GameEnums.DamageType.PHYSICAL
 var xp_reward: int = 20
 
@@ -78,7 +80,7 @@ var _recoil: Vector2 = Vector2.ZERO
 var _hit_tilt: float = 0.0
 var _hit_freeze: float = 0.0
 var _dead: bool = false
-## Solo volt_leech (swim, wind, air, flop) y bone_sentinel (guard, wind, strike, open).
+## Solo volt_leech (swim, wind, air, flop), bone_sentinel (guard, wind, strike, open) y los de FoeMoves.
 var _state: String = ""
 var _state_time: float = 0.0
 var _jump_from: Vector2 = Vector2.ZERO
@@ -86,6 +88,8 @@ var _jump_to: Vector2 = Vector2.ZERO
 var _height: float = 0.0
 var _guard_dir: Vector2 = Vector2.RIGHT
 var _block_timer: float = 0.0
+## La embestida en curso ya alcanzó al jugador de este equipo.
+var _struck: bool = false
 var _layer: HazardLayer = null
 var _configured: bool = false
 var _status_drawn: bool = false
@@ -108,7 +112,7 @@ var _glow: float = 0.0
 var _doomed: float = 0.0
 ## Ficha del guardián (ver ZoneRegistry); vacía en los demás.
 var guardian: Dictionary = {}
-## Dibujo que le toca en esta zona (CaveFoeArt) y sus colores; vacíos si es el normal.
+## Dibujo que le toca en esta zona (FoeLooks) y sus colores; vacíos si es el normal.
 var look: String = ""
 var _look_colors: Dictionary = {}
 var _lit: bool = false
@@ -120,6 +124,8 @@ var _name_tag: Label = null
 var _sprite: Sprite2D = null
 var _collision: CollisionShape2D = null
 var _anims: Dictionary = {}
+## Animaciones que faltan por preparar (se recorren _anim_names desde el final).
+var _art_pending: int = 0
 
 
 func _ready() -> void:
@@ -183,6 +189,8 @@ func setup(p_type: String, p_level: int = 1, p_champion: bool = false) -> void:
 			xp_reward = 42 + enemy_level * 10
 			_aggro_range = 155.0
 			_attack_cooldown = 1.5
+		"glass_scarab", "amber_wasp", "ink_tome":
+			FoeMoves.apply_stats(self)
 		_:
 			enemy_type = "spore_crawler"
 			max_hp = 38.0 + lvl * 14.0
@@ -199,7 +207,7 @@ func setup(p_type: String, p_level: int = 1, p_champion: bool = false) -> void:
 		xp_reward = int(round(float(xp_reward) * 2.4))
 
 	guardian = {}
-	_state = {"volt_leech": "swim", "bone_sentinel": "guard"}.get(enemy_type, "")
+	_state = {"volt_leech": "swim", "bone_sentinel": "guard"}.get(enemy_type, FoeMoves.HOME.get(enemy_type, ""))
 	_state_time = 0.0
 	_height = 0.0
 	if _layer != null:
@@ -249,18 +257,19 @@ func _ensure_nodes() -> void:
 func _apply_visuals() -> void:
 	if _sprite == null:
 		return
-	look = CaveFoeArt.sprite_for(enemy_type, GameState.current_zone_id, is_guardian())
-	_look_colors = CaveFoeArt.palette(look)
+	look = FoeLooks.sprite_for(enemy_type, GameState.current_zone_id, is_guardian())
+	_look_colors = FoeLooks.palette(look)
+	# De entrada solo el reposo: lo demás lo va dejando listo _load_step, para que llegar a una zona
+	# llena no dé un tirón.
 	_anims.clear()
-	# La muerte la dibuja DeathFx; se deja lista aquí para no construirla en pleno combate.
+	_anim_names.clear()
 	for anim: String in CreatureArt.anims_of(enemy_type):
-		_anims["act" if anim == "cast" or anim == "attack" else anim] = PixelArtFactory.get_animation_frames(look, anim)
-
-	_anim_names = _anims.keys()
+		_anim_names.append("act" if anim == "cast" or anim == "attack" else anim)
+	_art_pending = _anim_names.size() - 1
 	if not _lit:
 		_lit = true
 		_shine.call_deferred()
-	_has_texture = not (_anims["idle"] as Array).is_empty()
+	_has_texture = not _frames("idle").is_empty()
 	if _has_texture:
 		_show_frame("idle", 0)
 	scale = Vector2.ONE * (GUARDIAN_SCALE if is_guardian() else (1.18 if is_champion else 1.0))
@@ -298,7 +307,7 @@ func _shine() -> void:
 
 
 func _bar_y() -> float:
-	return float(BAR_Y.get(enemy_type, -24.0)) - float(CaveFoeArt.RAISE.get(look, 0.0))
+	return float(BAR_Y.get(enemy_type, -24.0)) - FoeLooks.raise_of(look)
 
 
 func _base_tint() -> Color:
@@ -314,8 +323,32 @@ func _charge_tint(charge: float) -> Color:
 	return _base_tint().lerp(_look_colors.get("charge", hot) as Color, charge)
 
 
+## Cuánto lleva cargado su ataque, de 0 a 1: el destello que delata cuándo dispara.
+func _charge() -> float:
+	if _windup_timer > 0.0:
+		return clampf(1.15 - _windup_timer / _windup_total, 0.0, 1.0)
+	return clampf(1.0 - _state_time / _windup_total, 0.0, 1.0) if _state == "wind" and FoeMoves.has(enemy_type) else 0.0
+
+
+func _frames(anim: String) -> Array:
+	if not _anims.has(anim):
+		var asked: String = ("cast" if enemy_type == "void_acolyte" else "attack") if anim == "act" else anim
+		_anims[anim] = PixelArtFactory.get_animation_frames(look, asked)
+	return _anims[anim] as Array
+
+
+## Una animación por cuadro, en cuanto el hilo la tenga dibujada. La muerte también: la usa DeathFx.
+func _load_step() -> void:
+	if _art_pending <= 0:
+		return
+	var anim: String = _anim_names[_art_pending]
+	if _anims.has(anim) or CreatureArt.is_warm(look, ("cast" if enemy_type == "void_acolyte" else "attack") if anim == "act" else anim):
+		_frames(anim)
+		_art_pending -= 1
+
+
 func _show_frame(anim: String, idx: int) -> void:
-	var frames: Array = _anims[anim] as Array
+	var frames: Array = _frames(anim)
 	_shown_anim = anim
 	_shown_frame = idx
 	var tex: Texture2D = frames[clampi(idx, 0, frames.size() - 1)] as Texture2D
@@ -376,6 +409,10 @@ func _pose_sprite(delta: float) -> void:
 
 
 func _show_state_frame(move_ratio: float) -> void:
+	var own: Array = FoeMoves.frame_of(self, move_ratio > 0.05)
+	if not own.is_empty():
+		_show_frame(own[0], own[1])
+		return
 	match _state:
 		"wind":
 			_show_frame("act", CreatureArt.windup_frame(1.0 - _state_time / _windup_total))
@@ -447,6 +484,7 @@ func _draw() -> void:
 func _physics_process(delta: float) -> void:
 	if _dead:
 		return
+	_load_step()
 	if puppet:
 		_puppet_step(delta)
 		return
@@ -584,7 +622,7 @@ func _guardian_step(delta: float) -> void:
 		return
 	_move_rest -= delta
 	_target = Targets.pick(self, _target)
-	if _move_rest > 0.0 or _target == null or _state == "air":
+	if _move_rest > 0.0 or _target == null or _state in ["air", "roll", "dive"]:
 		return
 	var to: Vector2 = _target.global_position - global_position
 	var hidden: bool = _target.has_method("is_stealthed") and bool(_target.call("is_stealthed"))
@@ -623,12 +661,14 @@ func _guardian_shots() -> void:
 
 # --- Sanguijuela y centinela -------------------------------------------------------
 
-func _tell(at: Vector2, radius: float, fuse: float, color: Color, extra: Dictionary) -> void:
+## damage < 0: el de su golpe. 0: solo avisa.
+func _tell(at: Vector2, radius: float, fuse: float, color: Color, extra: Dictionary, damage: float = -1.0) -> void:
+	var hit: float = attack_damage if damage < 0.0 else damage
 	if _layer == null:
 		_layer = HazardLayer.new()
 		add_child(_layer)
-	_layer.add(at, radius, fuse, attack_damage, attack_type, color, extra)
-	Net.world.foe_event(self, "hazard", [at, radius, fuse, attack_damage, attack_type, color, extra])
+	_layer.add(at, radius, fuse, hit, attack_type, color, extra)
+	Net.world.foe_event(self, "hazard", [at, radius, fuse, hit, attack_type, color, extra])
 
 
 func _enter(state: String, duration: float) -> void:
@@ -651,11 +691,16 @@ func _state_step(delta: float, time_scale: float) -> void:
 	var move_dir: Vector2 = Vector2.ZERO
 	if enemy_type == "volt_leech":
 		move_dir = _leech_step(dir, dist, hunting, player_node)
+	elif FoeMoves.has(enemy_type):
+		move_dir = FoeMoves.step(self, delta, dir, dist, hunting, player_node)
+		FoeMoves.contact(self)
 	else:
 		move_dir = _sentinel_step(delta, dir, dist, hunting)
 	if _state != "air":
 		velocity = move_dir * move_speed * time_scale + _knockback
 		move_and_slide()
+	if FoeMoves.has(enemy_type) and _flash_timer <= 0.0:
+		_sprite.modulate = _charge_tint(_charge())
 	_animate(delta, move_dir.length())
 	queue_redraw()
 
@@ -665,6 +710,9 @@ func _step_hazards(delta: float) -> void:
 	if _layer == null:
 		return
 	for h: Dictionary in _layer.advance(delta, Targets.local(get_tree())):
+		if float(h["damage"]) <= 0.0 or enemy_type == "amber_wasp":
+			SoundManager.play_sfx("dash" if enemy_type == "glass_scarab" else "thrust", 0.12, -12.0)
+			continue
 		var wr: Node = get_tree().get_first_node_in_group("world_root")
 		if wr != null and wr.has_method("add_shake"):
 			wr.call("add_shake", 1.6)
@@ -753,6 +801,8 @@ func _sentinel_step(delta: float, dir: Vector2, dist: float, hunting: bool) -> V
 
 ## Con la guardia alta frena los golpes del jugador que llegan de frente; tras atacar, encaja más.
 func _guard_mult(source: int, hitter: Node2D) -> float:
+	if FoeMoves.has(enemy_type):
+		return FoeMoves.guard_mult(self, source)
 	if enemy_type != "bone_sentinel":
 		return 1.0
 	if _state == "open":
@@ -796,7 +846,6 @@ func _fire_projectile(dir: Vector2) -> void:
 func take_damage(amount: float, damage_type: int, is_crit: bool = false, source: int = PlayerPassives.SRC_DIRECT) -> float:
 	if _dead or amount <= 0.0:
 		return 0.0
-	GameState.discover_character(enemy_type)
 	var passives: PlayerPassives = PlayerPassives.of(get_tree())
 	if passives != null:
 		var hit: Dictionary = passives.modify_hit(self, amount, is_crit, source, damage_type)
@@ -909,10 +958,11 @@ func _die() -> void:
 # para quien dio el último golpe.
 func _fall(mine: bool) -> void:
 	var death_pos: Vector2 = global_position
-	SoundManager.play_sfx("die_" + enemy_type, 0.14, -4.5)
+	SoundManager.play_sfx(FoeBurst.sound_of(look), 0.14, -4.5)
 	if is_champion:
 		SoundManager.play_sfx("die_champion", 0.06, -4.0)
 	GameState.gain_foe_xp(xp_reward, enemy_level)
+	GameState.discover_character(CodexData.creature_id(look))
 	if mine:
 		EventBus.enemy_killed_by_player.emit(death_pos)
 		var passives: PlayerPassives = PlayerPassives.of(get_tree())
@@ -939,7 +989,7 @@ func net_write(buf: StreamPeerBuffer) -> void:
 	buf.put_u16(ceili(clampf(hp / maxf(1.0, max_hp), 0.0, 1.0) * 65535.0))
 	buf.put_u8(clampi(roundi(_height * 4.0), 0, 255))
 	buf.put_u8(roundi(fposmod(_guard_dir.angle(), TAU) / TAU * 255.0))
-	var charge: float = 1.15 - _windup_timer / _windup_total if _windup_timer > 0.0 else 0.0
+	var charge: float = _charge()
 	buf.put_u8((NET_STATES.find(_state) << 4) | roundi(clampf(charge, 0.0, 1.0) * 15.0))
 
 
@@ -985,6 +1035,7 @@ func _puppet_step(delta: float) -> void:
 		global_position = _glide.step(delta)
 		velocity = _glide.velocity
 	_step_hazards(delta * status.time_scale())
+	FoeMoves.contact(self)
 	_pose_sprite(delta)
 	queue_redraw()
 	# Las habilidades empujan escribiendo _knockback: aquí ese empujón viaja al anfitrión.
@@ -995,6 +1046,8 @@ func _puppet_step(delta: float) -> void:
 
 ## Aviso del anfitrión sobre este enemigo.
 func net_event(kind: String, args: Array) -> void:
+	if kind == "curse":
+		status.curse_from_host(args)
 	if kind == "hazard":
 		if _layer == null:
 			_layer = HazardLayer.new()

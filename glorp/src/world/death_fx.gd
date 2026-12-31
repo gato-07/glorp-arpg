@@ -181,8 +181,6 @@ func spawn_enemy(enemy_type: String, pos: Vector2, color: Color, push: Vector2, 
 	match enemy_type:
 		"spore_crawler_ember", "coil_drone_ember", "void_acolyte_ember", "coil_drone_ember_chief", "void_acolyte_ember_chief":
 			_ember(pos, push, m, enemy_type.begins_with("coil_drone"))
-		"void_acolyte_ice", "void_acolyte_ice_chief":
-			_ice(pos, push, m)
 		"void_acolyte":
 			_acolyte(pos, push, m)
 		"coil_drone":
@@ -191,8 +189,13 @@ func spawn_enemy(enemy_type: String, pos: Vector2, color: Color, push: Vector2, 
 			_leech(pos, push, m)
 		"bone_sentinel":
 			_sentinel(pos, push, m)
-		_:
+		"spore_crawler":
 			_spore(pos, push, m)
+		_:
+			if FoeBurst.has(enemy_type):
+				FoeBurst.play(self, enemy_type, pos, push, m)
+			else:
+				_emit(Kind.CHUNK, pos, int(14 * m), [color, color.lightened(0.4), color.darkened(0.4)], 28.0, 100.0, 1.0, 1.8, 2, 5, push * 50.0)
 	if champion:
 		_ring(pos, 58.0, Color.WHITE, 0.30, 3)
 		_ring(pos, 78.0, color, 0.50, 3)
@@ -252,6 +255,12 @@ func _boss_palette(boss_type: String, color: Color) -> Array[Color]:
 			return [Color("#ffe95a"), Color("#5cf2e0"), Color("#5a58a8"), Color("#1d4560")]
 		"boss_bonewright":
 			return [Color("#ff9a4a"), Color("#fff6dc"), Color("#dca646"), Color("#33263e")]
+		"boss_scorpion":
+			return [Color("#ff6a8e"), Color("#d6fff4"), Color("#4fdccf"), Color("#8a4a58")]
+		"boss_queen":
+			return [Color("#ff8a2a"), Color("#fff2b8"), Color("#f6a81e"), Color("#4a2620")]
+		"boss_librarian":
+			return [Color("#8a7aff"), Color("#fffdf0"), Color("#d8c69a"), Color("#141230")]
 	return [color, Color.WHITE, color.darkened(0.3), color.darkened(0.6)]
 
 
@@ -264,7 +273,7 @@ func _run_stage(d: Dictionary) -> void:
 		_emit(Kind.SPARK, pos, 14, [Color.WHITE, Color("#FFD94A"), col], 110.0, 210.0, 0.22, 0.44, 2, 2, Vector2.ZERO)
 		return
 	var pal: Array[Color] = d["pal"] as Array[Color]
-	var mechanical: bool = d["type"] in ["boss_colossus", "boss_archon", "boss_bonewright"]
+	var mechanical: bool = d["type"] in ["boss_colossus", "boss_archon", "boss_bonewright", "boss_scorpion", "boss_librarian"]
 	if d["stage"] == "pop":
 		_flash(pos, 12.0, 0.0, pal[1], 0.14)
 		_ring(pos, 28.0, pal[1], 0.24, 2)
@@ -353,17 +362,6 @@ func _ember(pos: Vector2, push: Vector2, m: float, metal: bool) -> void:
 	_emit(Kind.WISP, pos, int(7 * m), [Color("#ffc23e"), Color("#ff741a")], 5.0, 26.0, 1.0, 1.9, 1, 1, Vector2.ZERO)
 	_ring(pos, 22.0 * m, Color("#ffc23e"), 0.20, 2)
 	_stain(pos + Vector2(0.0, 6.0) + push * 5.0, Color("#7a2412"), 10.0 * m, int(11 * m))
-
-
-# Se quiebra en esquirlas y queda una nube de escarcha.
-func _ice(pos: Vector2, push: Vector2, m: float) -> void:
-	_emit(Kind.CHUNK, pos, int(18 * m), [Color("#aee4ff"), Color("#ffffff"), Color("#55a6e8")], 35.0, 120.0, 1.0, 1.8, 2, 5, push * 55.0)
-	_emit(Kind.SHRED, pos, int(9 * m), [Color("#2e6dba"), Color("#1d3f7c"), Color("#55a6e8")], 22.0, 80.0, 1.0, 1.7, 3, 5, push * 40.0)
-	_emit(Kind.SPARK, pos, int(12 * m), [Color("#ffffff"), Color("#aee4ff")], 90.0, 180.0, 0.22, 0.45, 2, 2, push * 30.0)
-	_emit(Kind.SMOKE, pos, int(4 * m), [Color("#b4d8f2"), Color("#7ba6d4")], 4.0, 16.0, 0.7, 1.3, 3, 5, Vector2.ZERO)
-	_emit(Kind.WISP, pos, int(8 * m), [Color("#e4f6ff"), Color("#aee4ff")], 6.0, 26.0, 1.0, 1.8, 1, 2, Vector2.ZERO)
-	_ring(pos, 24.0 * m, Color("#aee4ff"), 0.24, 2)
-	_stain(pos + Vector2(0.0, 6.0), Color("#7ba6d4"), 9.0 * m, int(10 * m))
 
 
 func _leech(pos: Vector2, push: Vector2, m: float) -> void:

@@ -24,7 +24,10 @@ const NEXT_THEMES: Dictionary = {
 	"volt_marsh": ["boss_eel", "cave_volt_marsh", "drowned_rails"],
 	"drowned_rails": ["bone_clockwork"],
 	"bone_clockwork": ["boss_bonewright", "cave_bone_clockwork", "dungeon_boss"],
-	"dungeon_boss": ["boss_archon", "cave_dungeon_boss", "hub"],
+	"dungeon_boss": ["boss_archon", "cave_dungeon_boss", "glass_dunes"],
+	"glass_dunes": ["boss_scorpion", "cave_glass_dunes", "amber_hive"],
+	"amber_hive": ["boss_queen", "cave_amber_hive", "endless_archive"],
+	"endless_archive": ["boss_librarian", "cave_endless_archive", "hub"],
 	"cave": ["hub"],
 	"cave_overworld": ["overworld"],
 	"cave_ashen_foundry": ["ashen_foundry"],
@@ -32,6 +35,9 @@ const NEXT_THEMES: Dictionary = {
 	"cave_volt_marsh": ["volt_marsh"],
 	"cave_bone_clockwork": ["bone_clockwork"],
 	"cave_dungeon_boss": ["dungeon_boss"],
+	"cave_glass_dunes": ["glass_dunes"],
+	"cave_amber_hive": ["amber_hive"],
+	"cave_endless_archive": ["endless_archive"],
 	"boss": [],
 }
 

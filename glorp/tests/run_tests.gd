@@ -293,7 +293,7 @@ func _test_zone_generator_bfs_5_zones() -> void:
 
 func _test_pixel_art_animations_and_icons() -> void:
 	print("-- Testing PixelArtFactory Bosses, Clone, Props & Icons --")
-	for b_id: String in ["boss_matriarch", "boss_colossus", "boss_seraph", "boss_eel", "boss_bonewright", "boss_archon"]:
+	for b_id: String in ["boss_matriarch", "boss_colossus", "boss_seraph", "boss_eel", "boss_bonewright", "boss_archon", "boss_scorpion", "boss_queen", "boss_librarian"]:
 		_assert(PixelArtFactory.get_animation_frames(b_id, "idle").size() >= 7, "%s idle is fluid" % b_id)
 		_assert(PixelArtFactory.get_animation_frames(b_id, "walk").size() >= 7, "%s walk is fluid" % b_id)
 		_assert(PixelArtFactory.get_animation_frames(b_id, "cast").size() >= 7, "%s cast is fluid" % b_id)
@@ -315,7 +315,7 @@ func _test_integration_smoke() -> void:
 	print("-- Testing SceneTree Integration Smoke Test (7 Zones + Clones + Boss HP) --")
 	var boss_packed: PackedScene = load("res://src/entities/boss.tscn") as PackedScene
 	if boss_packed != null:
-		for bt: String in ["boss_matriarch", "boss_colossus", "boss_seraph", "boss_eel", "boss_bonewright", "boss_archon"]:
+		for bt: String in ["boss_matriarch", "boss_colossus", "boss_seraph", "boss_eel", "boss_bonewright", "boss_archon", "boss_scorpion", "boss_queen", "boss_librarian"]:
 			var bnode: Node = boss_packed.instantiate()
 			_assert(bnode != null and bnode.has_method("setup"), "Boss %s instantiates cleanly" % bt)
 			if bnode != null:

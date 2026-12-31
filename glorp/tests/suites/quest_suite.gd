@@ -35,7 +35,7 @@ func _test_catalog_and_items() -> void:
 	for q: Dictionary in main:
 		bosses_seen[str(q["boss_type"])] = true
 		var shards: int = int(q["shards"])
-		_check.call(shards >= 30 and shards <= 100 and shards >= prev_shards, "Esquirlas en rango y crecientes: %s (%d)" % [q["id"], shards])
+		_check.call(shards >= 30 and shards <= 140 and shards >= prev_shards, "Esquirlas en rango y crecientes: %s (%d)" % [q["id"], shards])
 		prev_shards = shards
 		var xp_pct: float = float(q["xp_pct"])
 		_check.call(xp_pct >= 0.10 and xp_pct <= 0.15, "XP en 10-15%%: %s (%.2f)" % [q["id"], xp_pct])
@@ -55,7 +55,7 @@ func _test_catalog_and_items() -> void:
 			var inst: ItemInstance = LootGenerator.create_instance(item_id)
 			_check.call(inst != null and inst.is_quest() and MerchantStock.sell_price(inst) == 0, "%s no se puede vender" % item_id)
 
-	_check.call(bosses_seen.size() == 6, "Encargos repartidos entre los 6 jefes (%d)" % bosses_seen.size())
+	_check.call(bosses_seen.size() == 9, "Encargos repartidos entre los 9 jefes (%d)" % bosses_seen.size())
 	_check.call(total_sp <= QuestCatalog.MAX_SKILL_POINTS_IN_CHAIN, "Máximo 2 puntos de habilidad en la cadena (%d)" % total_sp)
 
 	# Ningún objeto de encargo aparece en el botín normal ni en la tienda.

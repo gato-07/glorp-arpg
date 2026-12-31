@@ -65,6 +65,12 @@ const PROPS: Dictionary = {
 	"prop_giant_gear": [66.0, Color("#ff7a30"), 0.40, 0.50, "ember", 0.12],
 	"prop_crucible": [108.0, Color("#ff7a30"), 0.76, 0.75, "forge", 0.55],
 	"prop_crystal": [40.0, Color("#8c7cff"), 0.34, 0.45, "crystal", 0.50],
+	"prop_glass_lamp": [94.0, Color("#5ce8dc"), 0.60, 0.55, "crystal", 0.76],
+	"prop_fulgurite": [64.0, Color("#4fd8c8"), 0.44, 0.45, "crystal", 0.55],
+	"prop_wax_candles": [92.0, WARM, 0.66, 0.65, "candle", 0.70],
+	"prop_amber_block": [62.0, Color("#ff9a28"), 0.44, 0.55, "crystal", 0.50],
+	"prop_paper_lantern": [100.0, Color("#ffc878"), 0.64, 0.60, "lamp", 0.60],
+	"prop_ink_well": [46.0, Color("#6a80ff"), 0.26, 0.40, "crystal", 0.55],
 	"prop_arch": [66.0, Color("#b48cff"), 0.28, 0.45, "arch", 0.80],
 }
 
@@ -192,6 +198,7 @@ static func light_skill(node: Node2D) -> void:
 ## Lumbre propia de cada enemigo: [color, pulso]. Los de carne y hueso no brillan.
 const FOES: Dictionary = {
 	"coil_drone": [TESLA, "zap"], "void_acolyte": [VIOLET, "breath"], "volt_leech": [Color("#ffe95a"), "zap"],
+	"glass_scarab": [Color("#5be2d4"), "zap"], "amber_wasp": [Color("#ffb52e"), "breath"], "ink_tome": [Color("#7fa8ff"), "breath"],
 }
 
 
@@ -215,6 +222,7 @@ const SHOTS: Dictionary = {
 	"proj_holy": [90.0, HOLY, "halo", 0.95, 100.0], "proj_spore": [64.0, Color("#7ce85a"), "breath", 0.75, 60.0],
 	"proj_bullet": [36.0, FIRE, "still", 0.55, 90.0], "proj_slug": [42.0, FIRE, "still", 0.60, 110.0], "proj_pellet": [28.0, FIRE, "still", 0.50, 60.0],
 	"proj_cannonball": [96.0, FIRE, "blaze", 0.95, 96.0], "proj_gear": [62.0, Color("#ffcf5a"), "halo", 0.62, 70.0],
+	"proj_glass": [58.0, Color("#6ff0e0"), "still", 0.62, 80.0], "proj_sting": [52.0, Color("#ffb83a"), "still", 0.55, 70.0], "proj_page": [48.0, Color("#ffe6b0"), "halo", 0.50, 40.0],
 }
 const COLD_STEEL: Array = [30.0, Color("#dfe6f2"), "still", 0.24, 40.0]
 ## Metal con magia o con color propio.
@@ -222,8 +230,17 @@ const KEEN: Array = [62.0, Color.TRANSPARENT, "halo", 0.75, 80.0]
 const BOSS_GROW: float = 1.12
 
 
+static func _foe_shot(id: String) -> Array:
+	var parts: PackedStringArray = id.split("@")
+	if parts[0] in ["proj_ember", "proj_slag", "proj_frost"]:
+		return (SHOTS[parts[0]] as Array).duplicate()
+	return [78.0, FoeLooks.pack(parts[1]).style["tone"], "halo", 0.88, 90.0]
+
+
 ## [radio, color, pulso, fuerza, estela] de un proyectil. `tone` transparente = el que le toca.
 static func shot_look(sprite_id: String, damage_type: int, tone: Color = Color.TRANSPARENT) -> Array:
+	if sprite_id.contains("@"): # disparo de un enemigo con aspecto propio
+		return _foe_shot(sprite_id)
 	var d: Array = SHOTS.get(sprite_id, COLD_STEEL)
 	if not SHOTS.has(sprite_id) and (tone.a > 0.0 or damage_type != GameEnums.DamageType.PHYSICAL):
 		d = KEEN

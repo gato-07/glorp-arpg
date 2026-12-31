@@ -3,6 +3,7 @@ extends Area2D
 
 ## Tramo máximo sin comprobar choques; menor que el radio de un enemigo o media casilla.
 const MAX_STEP: float = 6.0
+const BOSS_LIFE: float = 2.5
 
 var _dir: Vector2 = Vector2.RIGHT
 var _speed: float = 180.0
@@ -31,8 +32,10 @@ var _lit: bool = false
 var light_tone: Color = Color.TRANSPARENT
 ## Firma del arma que lo lanza (WeaponFlair.code_of); 0 = ninguna. Se pone con wear(), antes de setup().
 var flair: int = 0
-## Disparo enemigo con el aspecto de su caverna: [dibujo, color]. No cambia vuelo ni tamaño.
+## Disparo enemigo con el aspecto de su zona: [dibujo, color]. No cambia vuelo ni tamaño. Los de los
+## jefes conservan el suyo: se les reconoce porque duran más.
 var _look: Array = []
+var _of_boss: bool = false
 var world_zone: RefCounted = null
 var hit_source: int = PlayerPassives.SRC_DIRECT
 ## Número de disparo en la sala (0 = sin anunciar).
@@ -74,6 +77,7 @@ func setup(
 	_damage_type = dmg_type
 	_from_player = from_player
 	_sprite_id = sprite_id
+	_of_boss = not from_player and lifetime >= BOSS_LIFE
 	_lifetime = maxf(0.05, lifetime * _time_scale) # mismo alcance que pidió quien dispara
 	_piercing = piercing
 	_elapsed = 0.0
@@ -176,7 +180,7 @@ func _ensure_nodes() -> void:
 
 
 func _apply_setup() -> void:
-	_look = [] if _from_player else CaveFoeArt.shot_for(_sprite_id, GameState.current_zone_id)
+	_look = [] if _from_player or _of_boss else FoeLooks.shot_for(_sprite_id, GameState.current_zone_id)
 	if not _lit:
 		_lit = true
 		LightSources.light_shot(self, _light_id(), _damage_type)

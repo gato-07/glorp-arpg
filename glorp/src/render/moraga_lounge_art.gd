@@ -1,17 +1,27 @@
 class_name MoragaLoungeArt
 extends RefCounted
 ## Moraga recostado en una rodaja de limón con un vasito en la pata: adorno del panel de la
-## tragaperras. La cara es la de su retrato (MoragaArt.draw_face).
+## tragaperras. La cara es la de su retrato (MoragaArt.draw_face), y por eso nunca sonríe.
 
-const SIZE := Vector2i(112, 102)
+const SIZE := Vector2i(112, 104)
 ## Se dibuja en un lienzo más alto y se recorta el aire de arriba.
-const AIR: int = 10
-const FRAMES: int = 24
-## calm: mira al frente; watch: mira los rodillos; toast: alza el vaso.
-const MOODS: Array[String] = ["calm", "watch", "toast"]
+const AIR: int = 8
+## Cuadros, cuadros por segundo y si se repite. Las que no, acaban como empieza "calm".
+const ANIMS: Dictionary = {
+	"calm": {"frames": 24, "fps": 6.0, "loop": true},
+	"watch": {"frames": 12, "fps": 9.0, "loop": true}, # sigue los rodillos
+	"sip": {"frames": 18, "fps": 8.0, "loop": false},
+	"yawn": {"frames": 16, "fps": 8.0, "loop": false},
+	"wash": {"frames": 22, "fps": 9.0, "loop": false},
+	"toast": {"frames": 18, "fps": 9.0, "loop": false}, # premio
+	"cheer": {"frames": 16, "fps": 11.0, "loop": true}, # premio de los grandes
+	"shake": {"frames": 16, "fps": 9.0, "loop": false}, # nada
+	"empty": {"frames": 20, "fps": 9.0, "loop": false}, # no te llega para tirar
+}
 
 const HEAD := Vector2i(66, 37)
 const LEMON := Vector2(56.0, 95.0)
+const HAND := Vector2(64.0, 77.0)
 const RIND: Array[Color] = [Color("#7a6a12"), Color("#b8a21e"), Color("#e0cc3a"), Color("#f7ec84")]
 const PULP: Array[Color] = [Color("#a8981f"), Color("#cfc03a"), Color("#e6da62"), Color("#f5eea0")]
 const PITH := Color("#f8f3cf")
@@ -20,30 +30,119 @@ const DRINK: Array[Color] = [Color("#c98a1e"), Color("#f0c040"), Color("#ffe48a"
 static var _cache: Dictionary = {}
 
 
-static func frame(mood: String, f: int) -> Texture2D:
-	var key: String = "%s:%d" % [mood, posmod(f, FRAMES)]
+static func frame(anim: String, f: int) -> Texture2D:
+	var id: String = anim if ANIMS.has(anim) else "calm"
+	var key: String = "%s:%d" % [id, posmod(f, int(ANIMS[id]["frames"]))]
 	if not _cache.has(key):
-		_cache[key] = ImageTexture.create_from_image(build(mood, f))
+		_cache[key] = ImageTexture.create_from_image(build(id, f))
 	return _cache[key] as Texture2D
 
 
-static func build(mood: String, f: int) -> Image:
-	var fr: int = posmod(f, FRAMES)
-	var ph: float = TAU * float(fr) / float(FRAMES)
-	var b: int = roundi(0.5 - 0.5 * cos(ph)) # respira
-	var toast: bool = mood == "toast"
+## Sube de 0 a 1 entre los cuadros a y b, se queda y baja entre c y d.
+static func _hold(f: float, a: float, b: float, c: float, d: float) -> float:
+	return smoothstep(a, b, f) * (1.0 - smoothstep(c, d, f))
+
+
+## Postura de un cuadro. head y hand son desplazamientos; tilt, el giro del vaso en radianes.
+static func pose(anim: String, f: int) -> Dictionary:
+	var n: int = int(ANIMS[anim]["frames"])
+	var fr: int = posmod(f, n)
+	var t: float = float(fr)
+	var ph: float = TAU * t / float(n)
+	var o: Dictionary = {
+		"breath": roundi(0.5 - 0.5 * cos(ph)), "head": Vector2.ZERO, "hand": HAND, "elbow": Vector2(88, 77), "tilt": 0.0, "level": 1.0,
+		"blink": false, "look": 0, "open": 0, "ear": 0, "tail": 3.0 * sin(ph), "wash": 0.0, "rub": 0.0, "spark": -1, "fizz": fr,
+	}
+	match anim:
+		"calm":
+			o["blink"] = fr in [10, 11, 20]
+			o["look"] = 1 if fr in [4, 5, 6, 7] else 0
+			o["ear"] = -1 if fr in [16, 17] else 0
+		"watch":
+			o["breath"] = 0
+			o["head"] = Vector2(-2.0 + roundf(cos(ph)), 1.0)
+			o["look"] = -1
+			o["ear"] = -1 if fr in [5, 6] else 0
+			o["tail"] = 4.0 * sin(ph * 2.0)
+		"sip":
+			var up: float = _hold(t, 0.0, 5.0, 12.0, 17.0)
+			o["breath"] = 0
+			o["hand"] = HAND.lerp(Vector2(72, 57), up)
+			o["elbow"] = Vector2(88, 77).lerp(Vector2(91, 72), up)
+			o["tilt"] = -0.95 * _hold(t, 4.0, 7.0, 10.0, 13.0)
+			o["head"] = Vector2(0.0, -2.0 * _hold(t, 5.0, 7.0, 10.0, 12.0))
+			o["blink"] = fr >= 6 and fr <= 11
+			o["level"] = 1.0 - 0.6 * smoothstep(6.0, 10.0, t) * (1.0 - smoothstep(13.0, 17.0, t))
+			o["look"] = 0
+		"yawn":
+			var wide: float = _hold(t, 1.0, 5.0, 10.0, 14.0)
+			o["breath"] = roundi(wide)
+			o["open"] = roundi(6.0 * wide)
+			o["blink"] = wide > 0.35
+			o["head"] = Vector2(0.0, -2.0 * wide)
+			o["ear"] = -1 if wide > 0.6 else 0
+			o["tail"] = -5.0 * wide
+		"wash":
+			o["breath"] = 0
+			o["wash"] = _hold(t, 0.0, 4.0, 17.0, 21.0)
+			o["rub"] = sin(t * TAU / 5.0) * float(o["wash"])
+			o["blink"] = fr >= 5 and fr <= 17
+			o["head"] = Vector2(roundf(-1.5 * float(o["wash"])), roundf(1.0 + float(o["rub"])) if float(o["wash"]) > 0.5 else 0.0)
+		"toast":
+			var up: float = _hold(t, 0.0, 4.0, 13.0, 17.0)
+			o["breath"] = 0
+			o["hand"] = HAND.lerp(Vector2(97, 49), up) + Vector2(0.0, -2.0 if fr in [6, 7] else 0.0)
+			o["elbow"] = Vector2(88, 77).lerp(Vector2(98, 66), up)
+			o["tilt"] = 0.16 * up
+			o["look"] = 1 if up > 0.5 else 0
+			o["spark"] = fr - 5 if fr >= 5 and fr <= 11 else -1
+			o["blink"] = fr in [12, 13]
+		"cheer":
+			var hop: float = absf(sin(ph * 2.0))
+			o["breath"] = -roundi(hop)
+			o["head"] = Vector2(roundf(1.5 * sin(ph)), -roundf(hop))
+			o["hand"] = Vector2(97.0 + 2.0 * sin(ph), 48.0 - 4.0 * hop)
+			o["elbow"] = Vector2(98, 66)
+			o["tilt"] = 0.35 * sin(ph)
+			o["look"] = -1 if fr < n / 2 else 1
+			o["tail"] = 5.0 * sin(ph * 2.0)
+			o["spark"] = fr % 8
+		"shake":
+			var amount: float = _hold(t, 0.0, 3.0, 12.0, 15.0)
+			o["breath"] = 0
+			o["head"] = Vector2(roundf(3.0 * sin(t * TAU / 6.0) * amount), roundf(amount))
+			o["blink"] = fr >= 2 and fr <= 13
+			o["ear"] = -1 if amount > 0.5 else 0
+		"empty": # vuelca el vaso: no queda nada
+			var up: float = _hold(t, 0.0, 5.0, 15.0, 19.0)
+			o["breath"] = 0
+			o["hand"] = HAND.lerp(Vector2(95, 50), up)
+			o["elbow"] = Vector2(88, 77).lerp(Vector2(97, 68), up)
+			o["look"] = 1 if up > 0.5 else 0
+			o["tilt"] = -PI * _hold(t, 2.0, 7.0, 14.0, 18.0)
+			o["level"] = 1.0 - smoothstep(1.0, 4.0, t) * (1.0 - smoothstep(17.0, 19.0, t))
+			o["blink"] = fr in [11, 12]
+			o["spark"] = -1
+			o["drop"] = fr - 8 if fr >= 8 and fr <= 13 else -1
+	return o
+
+
+static func build(anim: String, f: int) -> Image:
+	var o: Dictionary = pose(anim, f)
+	var b: int = int(o["breath"])
 	var img: Image = PixelBrush.canvas(SIZE.x, SIZE.y + AIR)
 	_lemon(img)
 
 	# Cola: sale por detrás de la cadera y se enrosca a la derecha
-	var tip: float = 3.0 * sin(ph)
-	_tube(img, _curve([Vector2(70, 91), Vector2(92, 97), Vector2(104, 88), Vector2(100.0 + tip, 70.0)]), 4.6, 3.4, MoragaArt.PATCH, 3.6)
+	var sway: float = float(o["tail"])
+	_tube(img, _curve([Vector2(70, 91), Vector2(92, 97), Vector2(103, 88), Vector2(99.0 + sway, 70.0 + absf(sway) * 0.4)]), 4.6, 3.4, MoragaArt.PATCH, 3.6)
 	# Pata trasera del fondo, estirada
 	_tube(img, [Vector2(48, 88), Vector2(32, 84), Vector2(17, 92)], 6.0, 4.4, MoragaArt.FUR_SOFT)
 	_foot(img, Vector2(13, 92))
-	# Brazo en el que se apoya
-	_tube(img, [Vector2(54, 60 + b), Vector2(38, 72), Vector2(31, 88)], 5.2, 4.2, MoragaArt.FUR_SOFT)
-	_paw(img, Vector2(29, 90))
+	# Brazo en el que se apoya, salvo si lo usa para lavarse
+	var wash: float = float(o["wash"])
+	if wash <= 0.0:
+		_prop_arm(img, b, 0.0, 0.0)
 
 	_torso(img, b)
 
@@ -51,15 +150,25 @@ static func build(mood: String, f: int) -> Image:
 	_tube(img, [Vector2(62, 91), Vector2(46, 85), Vector2(33, 99)], 7.0, 4.6, MoragaArt.FUR)
 	_foot(img, Vector2(28, 101))
 
-	_head(img, fr, b, mood)
+	var hand: Vector2 = ((o["hand"] as Vector2) + Vector2(0, b)).round()
+	_head(img, o)
+	if wash > 0.0:
+		_prop_arm(img, b, wash, float(o["rub"]))
 
 	# Brazo del vaso
-	var up: int = -7 if toast else 0
-	var hand := Vector2(64, 77 + b + up)
-	_glass(img, hand + Vector2(-3, -5), fr)
-	_tube(img, [Vector2(83, 62 + b), Vector2(88, 77 + b + up / 3), hand + Vector2(5, 1)], 5.4, 4.2, MoragaArt.FUR)
+	var arm: Array[Vector2] = [Vector2(83, 62 + b), (o["elbow"] as Vector2) + Vector2(0, b), hand + Vector2(4, 1)]
+	if anim == "empty": # boca abajo cuelga de la pata, por delante del brazo
+		_tube(img, arm, 5.4, 4.2, MoragaArt.FUR)
+		_glass(img, hand + Vector2(-2, -7).lerp(Vector2(-1, 9), clampf(-float(o["tilt"]) / PI, 0.0, 1.0)).round(), float(o["tilt"]), float(o["level"]), 0)
+	else:
+		_glass(img, hand + Vector2(-2, -7), float(o["tilt"]), float(o["level"]), int(o["fizz"]))
+		_tube(img, arm, 5.4, 4.2, MoragaArt.FUR)
 	_paw(img, hand + Vector2(1, 1))
 	PixelBrush.outline(img, MoragaArt.INK)
+	_sparks(img, hand + Vector2(-2, -18), int(o["spark"]))
+	var drop: int = int(o.get("drop", -1))
+	if drop >= 0:
+		PixelBrush.rect(img, int(hand.x) - 2, mini(int(hand.y) + 18 + drop * 4, 92), 2, 3 if drop < 5 else 1, DRINK[1])
 	return img.get_region(Rect2i(Vector2i(0, AIR), SIZE))
 
 
@@ -108,6 +217,28 @@ static func _tube(img: Image, path: Array[Vector2], r0: float, r1: float, ramp: 
 			if rings > 0.0 and fposmod(along + absf(n.x + n.y), rings * 2.0) < rings * 0.72:
 				c = MoragaArt.PATCH_STRIPE
 			img.set_pixel(x, y, c)
+
+
+static func _prop_arm(img: Image, b: int, wash: float, rub: float) -> void:
+	var elbow: Vector2 = Vector2(38, 72).lerp(Vector2(39, 66), wash)
+	var paw: Vector2 = Vector2(29, 90).lerp(Vector2(50.0 + rub * 1.5, 47.0 + rub * 4.0), wash)
+	_tube(img, [Vector2(54, 60 + b), elbow, paw.lerp(elbow, 0.1)], 5.2, 4.2, MoragaArt.FUR_SOFT if wash <= 0.0 else MoragaArt.FUR)
+	_paw(img, paw.round())
+
+
+## Destello en cruz que se abre junto al vaso.
+static func _sparks(img: Image, at: Vector2, step: int) -> void:
+	if step < 0:
+		return
+	for k: int in range(3):
+		var age: int = step - k
+		if age < 0 or age > 4:
+			continue
+		var p: Vector2i = Vector2i(at + [Vector2(-9, 3), Vector2(8, -1), Vector2(-1, -5)][k])
+		var arm: int = [0, 1, 2, 1, 0][age]
+		PixelBrush.rect(img, p.x - arm, p.y, arm * 2 + 1, 1, DRINK[2])
+		PixelBrush.rect(img, p.x, p.y - arm, 1, arm * 2 + 1, DRINK[2])
+		PixelBrush.px(img, p.x, p.y, Color.WHITE)
 
 
 static func _paw(img: Image, at: Vector2) -> void:
@@ -168,34 +299,44 @@ static func _torso(img: Image, b: int) -> void:
 
 
 ## La cara va en su propia capa y se ladea fila a fila: así no se rompe ningún píxel.
-static func _head(img: Image, fr: int, b: int, mood: String) -> void:
+static func _head(img: Image, o: Dictionary) -> void:
+	var b: int = int(o["breath"])
+	var at: Vector2i = HEAD + Vector2i((o["head"] as Vector2).round()) + Vector2i(0, b)
 	# Pañuelo, antes de la barbilla
 	MoragaArt._ball(img, 68.0, float(55 + b), 13.0, 5.0, MoragaArt.NECKERCHIEF, 1.05)
 	MoragaArt._l(img, 66, 58 + b, 61, 65 + b, MoragaArt.NECKERCHIEF[1])
 	MoragaArt._l(img, 67, 58 + b, 62, 66 + b, MoragaArt.NECKERCHIEF[2])
 	MoragaArt._l(img, 69, 58 + b, 71, 66 + b, MoragaArt.NECKERCHIEF[1])
 	var layer: Image = PixelBrush.canvas(72, 72)
-	var look: int = -1 if mood == "watch" else (1 if fr in [4, 5, 6, 7] and mood == "calm" else 0)
-	MoragaArt.draw_face(layer, 36, 35, fr in [10, 11, 20], look, 0, -1 if fr in [16, 17] else 0, false)
+	MoragaArt.draw_face(layer, 36, 35, bool(o["blink"]), int(o["look"]), int(o["open"]), int(o["ear"]), false)
 	PixelBrush.outline(layer, MoragaArt.INK)
 	for y: int in range(72):
 		var lean: int = roundi(float(35 - y) * 0.16)
 		for x: int in range(72):
 			var c: Color = layer.get_pixel(x, y)
 			if c.a > 0.0:
-				PixelBrush.px(img, HEAD.x + x - 36 + lean, HEAD.y + b + y - 35, c)
+				PixelBrush.px(img, at.x + x - 36 + lean, at.y + y - 35, c)
 
 
-static func _glass(img: Image, at: Vector2, fr: int) -> void:
-	var x: int = int(at.x)
-	var y: int = int(at.y)
-	PixelBrush.rect(img, x - 5, y - 9, 12, 15, MoragaArt.INK)
-	PixelBrush.rect(img, x - 4, y - 8, 10, 13, Color("#cfe6ea"))
-	PixelBrush.rect(img, x - 3, y - 5, 8, 9, DRINK[1])
-	PixelBrush.rect(img, x + 3, y - 5, 2, 9, DRINK[0])
-	PixelBrush.rect(img, x - 3, y - 5, 8, 1, DRINK[2])
-	PixelBrush.rect(img, x - 3, y - 8, 1, 12, Color("#ffffff"))
-	PixelBrush.rect(img, x - 1 + (fr / 6) % 3, y + 1 - (fr / 3) % 5, 1, 1, DRINK[2])
+## El vaso, centrado en `at` y girado `tilt`. Lo que queda dentro sigue horizontal.
+static func _glass(img: Image, at: Vector2, tilt: float, level: float, fizz: int) -> void:
+	for y: int in range(-10, 11):
+		for x: int in range(-10, 11):
+			var q: Vector2 = Vector2(x, y).rotated(-tilt)
+			var gx: int = roundi(q.x)
+			var gy: int = roundi(q.y)
+			if absi(gx) > 6 or absi(gy) > 7:
+				continue
+			var c: Color = Color("#cfe6ea")
+			if absi(gx) == 6 or absi(gy) == 7:
+				c = MoragaArt.INK
+			elif gx == -5:
+				c = Color.WHITE
+			elif absi(gx) <= 4 and gy <= 5 and y >= roundi(5.0 - 9.0 * level) and level > 0.05:
+				c = DRINK[2] if y == roundi(5.0 - 9.0 * level) else (DRINK[0] if gx >= 3 else DRINK[1])
+				if x == (fizz / 6) % 3 - 1 and y == 3 - (fizz / 3) % 5:
+					c = DRINK[2]
+			PixelBrush.px(img, int(at.x) + x, int(at.y) + y, c)
 
 
 static func _lemon(img: Image) -> void:

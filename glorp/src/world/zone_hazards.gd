@@ -37,7 +37,7 @@ func build(zone: ZoneData, level: int) -> void:
 		var s: _Spot = _Spot.new()
 		s.frames = PixelArtFactory.get_animation_frames("hazard_" + kind, "idle")
 		s.offset = float(h["phase"]) * CYCLE
-		s.damage_type = GameEnums.DamageType.BIZARRE_TECH if kind == "volt" else GameEnums.DamageType.PHYSICAL
+		s.damage_type = GameEnums.DamageType.BIZARRE_TECH if kind == "volt" or kind == "glass" else GameEnums.DamageType.PHYSICAL
 		s.sprite = Sprite2D.new()
 		s.sprite.texture = s.frames[0]
 		s.sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

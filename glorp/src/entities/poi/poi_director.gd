@@ -227,7 +227,7 @@ func _spawn_foes(i: int, count: int, champion: bool, radius: float) -> void:
 			if not pool.has(str(t)):
 				pool.append(str(t))
 	if pool.is_empty():
-		pool.append("spore_crawler")
+		pool.assign(ZoneRegistry.cast_of(memory.zone.id))
 	var turn: float = _rng.randf() * TAU
 	for k: int in range(count):
 		var at: Vector2 = world.walkable_near(spot(i) + Vector2.from_angle(turn + TAU * float(k) / float(count)) * radius, spot(i))

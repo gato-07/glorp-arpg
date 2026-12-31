@@ -23,6 +23,7 @@ const LIFE: Dictionary = {
 	"shatter": 0.72, "meteor_land": 1.05, "implode": 0.80, "swallow": 0.34, "fizzle": 0.28,
 	"lance_hit": 0.34, "entropy": 0.78, "wisp": 0.48, "brand": 0.52, "reap": 0.56, "rift": 0.55,
 	"debt_sign": 0.40, "debt_pay": 0.76, "debt_fly": 0.32, "avatar_in": 0.78, "avatar_out": 0.50, "rip": 0.34, "hunt": 0.40,
+	"seam_open": 0.50, "eye_open": 0.50, "tithe": 0.62,
 }
 
 ## Luz y partículas de cada efecto: [colores, radio, parte del radio propio, fuerza, tipo, cuántas].
@@ -42,6 +43,7 @@ const SHINE: Dictionary = {
 	"avatar_in": [BLOOD, 50.0, 1.6, 0.8, "mote", 9], "avatar_out": [VOID, 60.0, 0.0, 0.6, "smoke", 5],
 	"rip": [BLOOD, 40.0, 0.0, 0.5, "spark", 4],
 	"chain_snap": [HOLY, 48.0, 0.0, 0.6, "spark", 4], "swallow": [VOID, 46.0, 0.0, 0.6, "mote", 3], "fizzle": [ASTRAL, 40.0, 0.0, 0.4, "mote", 2],
+	"seam_open": [BLOOD, 40.0, 0.0, 0.6, "spark", 4], "eye_open": [VOID, 34.0, 0.0, 0.4, "", 0], "tithe": [BLOOD, 44.0, 0.0, 0.6, "mote", 4],
 	"hunt": [VOID, 40.0, 0.0, 0.5, "", 0], "debt_sign": [BLOOD, 40.0, 0.0, 0.5, "", 0], "debt_fly": [BLOOD, 40.0, 0.0, 0.6, "", 0],
 }
 
@@ -692,7 +694,7 @@ func _d_rift(ci: CanvasItem, t: float) -> void:
 
 func _d_debt_sign(ci: CanvasItem, t: float) -> void:
 	# El pergamino se desenrolla y la pluma firma
-	var p := Vector2(0.0, -30.0)
+	var p := Vector2(0.0, minf(-30.0, to.y))
 	var open: float = clampf(t * 3.0, 0.15, 1.0)
 	var h: float = 12.0 * open
 	ci.draw_texture_rect_region(ArcaneInk.stamp_texture("scroll"), Rect2((p - Vector2(6.0, h * 0.5)).round(), Vector2(13.0, roundf(h))), Rect2(0.0, 0.0, 13.0, 12.0 * open))
@@ -700,6 +702,42 @@ func _d_debt_sign(ci: CanvasItem, t: float) -> void:
 		var k: float = (t - 0.33) / 0.67
 		ArcaneInk.line(ci, p + Vector2(-4.0, 3.0), p + Vector2(-4.0 + 9.0 * k, 3.0 - 2.0 * sin(k * 12.0)), BLOOD[1] as Color, 1)
 		ArcaneInk.line(ci, p + Vector2(-4.0 + 9.0 * k, 1.0), p + Vector2(1.0 + 9.0 * k, -8.0), BLOOD[0] as Color, 2)
+
+
+func _d_seam_open(ci: CanvasItem, t: float) -> void:
+	# La costura se raja de arriba abajo y los puntos saltan
+	var long: float = 20.0 * ArcaneInk.ease_out(clampf(t * 2.5, 0.0, 1.0))
+	var gap: float = 5.0 * clampf(t * 3.0 - 0.4, 0.0, 1.0)
+	var a: float = _fade(t, 0.55)
+	var top := Vector2(0.0, -18.0)
+	for s: float in [-1.0, 1.0]:
+		ArcaneInk.path(ci, PackedVector2Array([top, top + Vector2(s * gap, long * 0.5), top + Vector2(0.0, long)]), Color(BLOOD[1] as Color, a), 2)
+	ArcaneInk.line(ci, top + Vector2(0.0, 2.0), top + Vector2(0.0, long - 2.0), Color(BLOOD[0] as Color, a), 2)
+	for i: int in range(4):
+		var side: float = 1.0 if i % 2 == 0 else -1.0
+		var p: Vector2 = top + Vector2(side * (gap + 3.0 + 14.0 * t), 3.0 + 5.0 * float(i) + 16.0 * t * t)
+		ArcaneInk.line(ci, p, p + Vector2(side * 4.0, -2.0), Color(VOID[1 if mastered else 0] as Color, a), 1)
+
+
+func _d_eye_open(ci: CanvasItem, t: float) -> void:
+	# Un ojo se abre sobre el enemigo, mira y se cierra
+	var tex: Texture2D = ArcaneInk.stamp_texture("curse_eye")
+	var sz: Vector2 = tex.get_size() * 2.0
+	var open: float = clampf(minf(t * 5.0, (1.0 - t) * 5.0), 0.12, 1.0)
+	ci.draw_texture_rect(tex, Rect2(Vector2(-sz.x * 0.5, -12.0 - sz.y * open * 0.5).round(), Vector2(sz.x, roundf(sz.y * open))), false, Color(1.0, 1.0, 1.0, _fade(t, 0.7) * 0.9))
+
+
+func _d_tithe(ci: CanvasItem, t: float) -> void:
+	# Tres monedas de sangre caen de la mano al deudor y salpican
+	for i: int in range(3):
+		var k: float = clampf(t * 2.2 - float(i) * 0.18, 0.0, 1.0)
+		if k <= 0.0 or k >= 1.0:
+			continue
+		ArcaneInk.stamp(ci, "curse_tithe", (to * (1.0 - k) + Vector2(0.0, -8.0 - 60.0 * k * (1.0 - k))).round())
+	if t > 0.42:
+		var f: float = (t - 0.42) / 0.58
+		ArcaneInk.ring(ci, Vector2.ZERO, 8.0 + 14.0 * ArcaneInk.ease_out(f), Color(BLOOD[1] as Color, _fade(f, 0.4)), 2)
+		ArcaneInk.debris(ci, Vector2(0.0, -8.0), 12 if mastered else 8, 18.0, 16.0, BLOOD, 2.0, f, salt)
 
 
 func _u_debt_pay(ci: CanvasItem, t: float) -> void:

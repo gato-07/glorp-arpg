@@ -318,7 +318,7 @@ static func generate_item(
 		u_inst.affixes.append(_make_unique_affix(tpl, lvl, base_data))
 		return u_inst
 
-	var pool: Array[ItemData] = ItemDatabase.get_equippable_pool(clampi(zone_tier, 1, 6))
+	var pool: Array[ItemData] = ItemDatabase.get_equippable_pool(maxi(zone_tier, 1))
 	if pool.is_empty():
 		return null
 	var chosen: ItemData = _pick_weighted_item(pool, r, tree_points)

@@ -503,7 +503,7 @@ func _look_around() -> void:
 		w.node = who
 		w.last = who.global_position
 		w.hero = who.is_in_group("player") or who.is_in_group("remote_players")
-		w.floats = str(who.get("enemy_type")) in ["coil_drone", "void_acolyte"]
+		w.floats = str(who.get("enemy_type")) in ["coil_drone", "void_acolyte", "amber_wasp"]
 		w.size = 20.0 if who.is_in_group("boss") else 11.0
 		kept.append(w)
 	_walkers = kept
@@ -564,7 +564,7 @@ func _walk(w: Walker, lifted: bool) -> void:
 	w.stride = 0.0
 	w.left = not w.left
 	var dir: Vector2 = step.normalized()
-	if dash or str(w.node.get("enemy_type")) == "volt_leech":
+	if dash or str(w.node.get("enemy_type")) == "volt_leech" or str(w.node.get("_state")) in ["roll", "glide"]:
 		_print(at + Vector2(0.0, 1.0), _groove(dir))
 	elif w.hero:
 		_print(at + dir.orthogonal() * (3.0 if w.left else -3.0), FoliageArt.FOOT_L if w.left else FoliageArt.FOOT_R)

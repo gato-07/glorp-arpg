@@ -725,6 +725,8 @@ static func rails_pixel(tile: int, lx: int, ly: int, tx: int, ty: int, h: int, t
 
 static func _cave_palette(ztype: int) -> Dictionary:
 	match ztype:
+		GameEnums.ZoneType.GLASS_DUNES, GameEnums.ZoneType.AMBER_HIVE, GameEnums.ZoneType.ENDLESS_ARCHIVE:
+			return FarFloors.cave_palette(ztype)
 		GameEnums.ZoneType.OVERWORLD:
 			return {
 				"fl_a": Color("#252d26"), "fl_b": Color("#2c352d"), "grit": Color("#465345"),

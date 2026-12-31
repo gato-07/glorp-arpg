@@ -331,6 +331,9 @@ const QUEST_ITEMS: Array = [
 	["quest_battery", "Pila de Botón", "De tres voltios, en su blíster sin abrir. El Relojero tenía un cajón lleno."],
 	["quest_remote", "Mando Universal", "Botones de goma gastados y cinta aislante atrás. Nadie sabe qué enciende."],
 	["quest_mug", "Taza de Café Normal", "Cerámica blanca, asa cómoda y una marca de cucharilla. El Arconte la usaba de reliquia."],
+	["quest_sunglasses", "Gafas de Sol", "Cristales oscuros y una patilla algo floja. El Escorpión no se las había probado."],
+	["quest_candles", "Velas de Cumpleaños", "Media docena, de colores, sin estrenar. La Reina las tenía por decoración."],
+	["quest_bookmark", "Marcapáginas", "Cartón con una borla roja. El Bibliotecario lo usaba en un libro de una sola página."],
 ]
 
 # El arte del proyectil depende de la palabra clave en icon_id (ver Player._pick_weapon_projectile_sprite).

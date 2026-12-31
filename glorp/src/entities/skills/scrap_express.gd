@@ -112,7 +112,8 @@ func _step(delta: float) -> void:
 			continue
 		_hit[id] = true
 		var side: Vector2 = dir.orthogonal() * (1.0 if (enemy.global_position - at).dot(dir.orthogonal()) >= 0.0 else -1.0)
-		enemy.call("apply_knockback", (side + dir * 0.7).normalized() * 230.0)
+		if enemy.has_method("apply_knockback"): # a un jefe no se le empuja
+			enemy.call("apply_knockback", (side + dir * 0.7).normalized() * 230.0)
 		VfxForge.play("gears", enemy.global_position, {"radius": 22.0, "amount": 5, "life": 0.5, "gold": mastered})
 		VfxForge.play("spark", enemy.global_position + Vector2(0.0, -8.0), {"ramp": "forge", "radius": 15.0, "amount": 8})
 		SoundManager.play_sfx("slam", 0.14, -6.0)
@@ -129,7 +130,8 @@ func _blast() -> void:
 	var at: Vector2 = global_position + dir * length
 	Scenery.area(at, BLAST_RADIUS)
 	for enemy: Node2D in enemies_around(at, BLAST_RADIUS):
-		enemy.call("apply_knockback", (enemy.global_position - at).normalized() * 150.0)
+		if enemy.has_method("apply_knockback"): # a un jefe no se le empuja
+			enemy.call("apply_knockback", (enemy.global_position - at).normalized() * 150.0)
 		strike(enemy, damage * BLAST_SHARE, GameEnums.DamageType.BIZARRE_TECH)
 	VfxForge.play("scorch", at, {"ramp": "forge", "radius": BLAST_RADIUS * 0.7, "life": 1.8, "ground": true})
 	VfxForge.play("shock", at, {"ramp": "tesla", "radius": BLAST_RADIUS, "life": 0.34, "ground": true, "gold": true})
