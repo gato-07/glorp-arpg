@@ -242,7 +242,7 @@ const UNIQUES: Array = [
 
 # id, nombre, descripción, efecto, vida, maná, pila, peso, precio, parámetros
 const CONSUMABLES: Array = [
-	["potion_rejuv", "Vial Gemelo", "Mitad sangre, mitad estrella. No agitar.", "", 85.0, 60.0, 10, 1.2, 12, {}],
+	["potion_rejuv", "Vial Gemelo", "Mitad sangre, mitad estrella. No agitar.", "", 85.0, 40.0, 10, 1.2, 12, {}],
 	["elixir_fury", "Elixir de Furia", "Sabe a hierro y a malas decisiones.", "buff", 0.0, 0.0, 10, 0.6, 16,
 		{"id": "fury", "duration": 45.0, "bonuses": {"strength": 5, "flat_physical_damage": 8.0, "attack_speed_bonus": 0.12}}],
 	["elixir_stone", "Elixir de Piedra", "Se mastica más que se bebe.", "buff", 0.0, 0.0, 10, 0.6, 16,

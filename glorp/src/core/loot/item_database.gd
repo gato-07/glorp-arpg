@@ -913,7 +913,7 @@ static func _register_default_items() -> void:
 	p_mana.icon_id = "potion_mana"
 	p_mana.category = GameEnums.ItemCategory.CONSUMABLE
 	p_mana.max_stack = 20
-	p_mana.restore_mana = 45.0
+	p_mana.restore_mana = 35.0
 	p_mana.drop_weight = 5.0
 	_register(p_mana)
 

@@ -2,11 +2,16 @@ class_name HUD
 extends CanvasLayer
 
 const BELT_COUNT: int = 4
-const SKILL_COUNT: int = 8
 const MAX_TOASTS: int = 3
-## La última casilla es la del arma 2 y solo se ve si la hay (Player.OFF_WAIT_SLOT).
-const SKILL_SLOT_KEYS: Array[String] = ["Clic", "Shift", "X", "Q", "R", "F", "G", "V", "Clic"]
-const ARM_2: int = 8
+## Casillas, con los mismos índices que las esperas de Player: arma 1, Impulso, seis habilidades, las seis de la
+## barra extra y, la última, el arma 2 (solo se ve si la hay).
+const DASH: int = 1
+const FIRST_SKILL: int = Player.FIRST_SKILL
+const FIRST_EXTRA: int = FIRST_SKILL + SkillTreeState.MAIN_SLOT_COUNT
+const ARM_2: int = Player.OFF_WAIT_SLOT
+const SLOT_TOTAL: int = ARM_2 + 1
+## Bandeja de la barra extra, apoyada en la consola a la derecha del ojo.
+const EXTRA_POS: Vector2 = Vector2(329.0, 288.0)
 const SLOTS_X: float = 181.0
 const BELT_SIZE: float = 20.0
 const CONSOLE_POS: Vector2 = Vector2(75.0, 302.0)
@@ -76,8 +81,9 @@ var _skill_key_labels: Array[Label] = []
 var _skill_mana_labels: Array[Label] = []
 var _skill_cd_overlays: Array[ColorRect] = []
 var _skill_cd_labels: Array[Label] = []
-var _skill_cd_remaining: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-var _skill_cd_duration: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+var _skill_cd_remaining: Array[float] = Player.filled(SLOT_TOTAL, 0.0)
+var _skill_cd_duration: Array[float] = Player.filled(SLOT_TOTAL, 1.0)
+var _extra_bar: Control
 
 # Skill hover card
 var _skill_tip_panel: PanelContainer
@@ -322,6 +328,7 @@ func _process(delta: float) -> void:
 	_top_row.visible = not _panel_covers_top_row()
 	_buff_strip.visible = not _panels().any(func(p: Control) -> bool: return p.visible and p.position.x < 151.0 and p.position.y < 69.0)
 	party_strip.visible = not is_modal_open()
+	_extra_bar.visible = _extra_fits()
 	if quest_tracker != null:
 		quest_tracker.update_layout(is_modal_open(), minimap_overlay)
 	if minimap_overlay != null: # sin apagarlo: al cerrar el panel sigue donde estaba
@@ -428,6 +435,14 @@ func _panel_covers_top_row() -> bool:
 	return false
 
 
+# La barra extra se aparta mientras un panel llega hasta ella.
+func _extra_fits() -> bool:
+	if not SkillKeys.extra_enabled():
+		return false
+	var room := Rect2(EXTRA_POS, Vector2(SkillBarArt.SIZE))
+	return not _panels().any(func(p: Control) -> bool: return p.visible and p.get_rect().intersects(room))
+
+
 func is_modal_open() -> bool:
 	for p: Control in _panels():
 		if p != null and p.visible:
@@ -447,6 +462,8 @@ func busy_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = [Rect2(CONSOLE_POS, Vector2(UiArt.CONSOLE_SIZE)), party_strip.used_rect(), chat_box.used_rect()]
 	if _top_row.visible:
 		out.append_array([Rect2(4.0, 2.0, 100.0, 34.0), Rect2(488.0, 2.0, 150.0, 30.0)] as Array[Rect2])
+	if _extra_bar.visible:
+		out.append(Rect2(EXTRA_POS, Vector2(SkillBarArt.SIZE)))
 	if _buff_strip.visible and not _buff_strip.entries.is_empty():
 		out.append(Rect2(7.0, 38.0, 24.0 * float(mini(_buff_strip.entries.size(), _BuffStrip.MAX_SHOWN)), 31.0))
 	if _boss_container.visible:
@@ -722,9 +739,28 @@ func _build_bottom_bar() -> void:
 	for i: int in range(BELT_COUNT):
 		_build_belt_slot(console, i, Vector2(x, 22.0))
 		x += BELT_SIZE + 2.0
-	for i: int in range(SKILL_SLOT_KEYS.size()):
-		_build_skill_slot(console, i)
+	_extra_bar = Control.new()
+	_extra_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_extra_bar.visible = false
+	_place(_extra_bar, _root, Rect2(EXTRA_POS, Vector2(SkillBarArt.SIZE)))
+	_art(SkillBarArt.tray(), _extra_bar, Vector2.ZERO)
+	for i: int in range(SLOT_TOTAL):
+		_build_skill_slot(_extra_bar if _is_extra(i) else console, i)
 	_place_skill_slots(false)
+	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT - SkillTreeState.MAIN_SLOT_COUNT):
+		var r: Rect2 = SkillBarArt.slot_rect(i)
+		_lay_skill_slot(FIRST_EXTRA + i, r.position, r.size.x, 18.0)
+		_skill_panels[FIRST_EXTRA + i].visible = false
+
+
+static func _is_extra(i: int) -> bool:
+	return i >= FIRST_EXTRA and i < ARM_2
+
+
+static func _slot_key(i: int) -> String:
+	if i == 0 or i == ARM_2:
+		return "Clic"
+	return "Shift" if i == DASH else SkillKeys.label(i - FIRST_SKILL)
 
 
 func _make_slot(parent: Control, r: Rect2, inset: float) -> Array:
@@ -774,7 +810,7 @@ func _build_skill_slot(parent: Control, i: int) -> void:
 	cd_overlay.visible = false
 	spanel.add_child(cd_overlay)
 
-	var key_lbl: Label = _outlined(7, UiTheme.BRASS_BRIGHT, SKILL_SLOT_KEYS[i])
+	var key_lbl: Label = _outlined(7, UiTheme.BRASS_BRIGHT, _slot_key(i))
 	key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_place(key_lbl, spanel, Rect2(2.0, -1.0, 24.0, 10.0))
 	# En las armas, en vez del maná va el resto del botón: «Clic» arriba, «izq.» abajo
@@ -807,16 +843,21 @@ func _place_skill_slots(two_weapons: bool) -> void:
 	_skill_panels[ARM_2].visible = two_weapons
 	for n: int in range(order.size()):
 		var i: int = order[n]
-		var icon: float = 16.0 if i == 0 or i == ARM_2 else 20.0
-		_skill_panels[i].position = Vector2(SLOTS_X + float(n) * (side + (1.0 if two_weapons else 2.0)), 19.0)
-		_skill_panels[i].size = Vector2(side, side)
-		_skill_icons[i].position = Vector2.ONE * (side - icon) * 0.5
-		_skill_icons[i].size = Vector2(icon, icon)
-		_skill_mana_labels[i].position = Vector2(side - 20.0, side - 9.0)
-		_skill_mana_labels[i].size = Vector2(19.0, 10.0)
-		_skill_cd_labels[i].position = Vector2(0.0, 1.0)
-		_skill_cd_labels[i].size = Vector2(side, side)
-		_refresh_skill_cooldown_visual(i)
+		_lay_skill_slot(i, Vector2(SLOTS_X + float(n) * (side + (1.0 if two_weapons else 2.0)), 19.0), side, 16.0 if i == 0 or i == ARM_2 else 20.0)
+
+
+func _lay_skill_slot(i: int, at: Vector2, side: float, icon: float) -> void:
+	_skill_panels[i].position = at
+	_skill_panels[i].size = Vector2(side, side)
+	_skill_panels[i].set_deferred("size", Vector2(side, side))
+	_skill_icons[i].position = Vector2.ONE * (side - icon) * 0.5
+	_skill_icons[i].size = Vector2(icon, icon)
+	_skill_icons[i].set_deferred("size", Vector2(icon, icon))
+	_skill_mana_labels[i].position = Vector2(side - 20.0, side - 9.0)
+	_skill_mana_labels[i].size = Vector2(19.0, 10.0)
+	_skill_cd_labels[i].position = Vector2(0.0, 1.0)
+	_skill_cd_labels[i].size = Vector2(side, side)
+	_refresh_skill_cooldown_visual(i)
 
 
 func _build_skill_tooltip() -> void:
@@ -985,6 +1026,8 @@ func _connect_signals() -> void:
 		EventBus.skill_tree_changed.connect(_on_skill_tree_changed)
 	if not EventBus.skill_slots_changed.is_connected(_refresh_skills):
 		EventBus.skill_slots_changed.connect(_refresh_skills)
+	if not EventBus.skill_keys_changed.is_connected(_refresh_skills):
+		EventBus.skill_keys_changed.connect(_refresh_skills)
 	if not EventBus.zone_changed.is_connected(_on_zone_changed):
 		EventBus.zone_changed.connect(_on_zone_changed)
 	if not EventBus.waypoint_modal_requested.is_connected(_on_waypoint_requested):
@@ -1035,6 +1078,8 @@ func _disconnect_signals() -> void:
 		EventBus.skill_tree_changed.disconnect(_on_skill_tree_changed)
 	if EventBus.skill_slots_changed.is_connected(_refresh_skills):
 		EventBus.skill_slots_changed.disconnect(_refresh_skills)
+	if EventBus.skill_keys_changed.is_connected(_refresh_skills):
+		EventBus.skill_keys_changed.disconnect(_refresh_skills)
 	if EventBus.zone_changed.is_connected(_on_zone_changed):
 		EventBus.zone_changed.disconnect(_on_zone_changed)
 	if EventBus.waypoint_modal_requested.is_connected(_on_waypoint_requested):
@@ -1334,13 +1379,17 @@ func _refresh_skills() -> void:
 		_skill_mana_labels[i].text = "der." if i == ARM_2 else "izq."
 		# Un arma sola en la otra mano ataca con los dos botones
 		_skill_mana_labels[i].visible = two_weapons or not _both_buttons()
-	_set_skill_slot(1, UiTheme.BRASS_BRIGHT, "skill_dash", 0.0)
+	_extra_bar.visible = _extra_fits()
+	trade_notice.position.y = 252.0 if SkillKeys.extra_enabled() else 262.0
+	_set_skill_slot(DASH, UiTheme.BRASS_BRIGHT, "skill_dash", 0.0)
 	var st: SkillTreeState = GameState.skill_tree
-	for i: int in range(2, SKILL_COUNT):
-		var node_id: String = st.get_equipped_skill_id(i - 2) if st != null else ""
+	for i: int in range(FIRST_SKILL, ARM_2):
+		_skill_key_labels[i].text = _slot_key(i)
+		_skill_panels[i].visible = not _is_extra(i) or SkillKeys.extra_enabled()
+		var node_id: String = st.get_equipped_skill_id(i - FIRST_SKILL) if st != null else ""
 		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(node_id) if node_id != "" else null
 		if node != null:
-			_set_skill_slot(i, GameEnums.damage_type_color(node.damage_type), node.icon_id, node.mana_cost)
+			_set_skill_slot(i, GameEnums.damage_type_color(node.damage_type), node.icon_id, SkillTuning.paid_cost(node.mana_cost, GameState.get_tag_rank("mana_efficiency")))
 		else:
 			_set_skill_slot(i, Color.BLACK, "", 0.0)
 
@@ -1374,13 +1423,13 @@ func _on_belt_input(event: InputEvent, idx: int) -> void:
 
 
 func _on_skill_slot_input(event: InputEvent, idx: int) -> void:
-	if idx < 2 or idx == ARM_2:
+	if idx < FIRST_SKILL or idx == ARM_2:
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			var st: SkillTreeState = GameState.skill_tree
-			var nid: String = st.get_equipped_skill_id(idx - 2) if st != null else ""
+			var nid: String = st.get_equipped_skill_id(idx - FIRST_SKILL) if st != null else ""
 			if nid == "":
 				toggle_skill_tree()
 				if idx >= 0 and idx < _skill_panels.size():
@@ -1413,24 +1462,27 @@ func _on_skill_hover(idx: int) -> void:
 			"%s · %s\nAtaca con %s. Mantén pulsado para no parar." % [GameEnums.damage_type_name(kind), GameEnums.attack_style_name(style), button],
 			idx
 		)
-	elif idx == 1:
+	elif idx == DASH:
 		_show_skill_tip("Impulso", UiTheme.TESLA_CYAN, "Esquiva veloz con breve invulnerabilidad.", idx)
 	else:
 		var st: SkillTreeState = GameState.skill_tree
-		var nid: String = st.get_equipped_skill_id(idx - 2) if st != null else ""
+		var nid: String = st.get_equipped_skill_id(idx - FIRST_SKILL) if st != null else ""
 		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(nid) if nid != "" else null
-		var free_button: bool = idx == 2 and GameState.equipment != null and GameState.equipment.attack_slot(GameEnums.EquipSlot.OFF_HAND) == -1
+		var free_button: bool = idx == FIRST_SKILL and GameState.equipment != null and GameState.equipment.attack_slot(GameEnums.EquipSlot.OFF_HAND) == -1
+		# La casilla solo enseña la abreviatura
+		var key: String = SkillKeys.long_label(idx - FIRST_SKILL)
+		var key_line: String = "" if key == SkillKeys.label(idx - FIRST_SKILL) else "\nTecla: %s" % key
 		if node == null:
-			_show_skill_tip("Ranura vacía", UiTheme.TEXT_MUTED, "Asigna una habilidad desde Habilidades [T].", idx)
+			_show_skill_tip("Ranura vacía", UiTheme.TEXT_MUTED, "Asigna una habilidad desde Habilidades [T]." + key_line, idx)
 		else:
 			var rank: int = st.get_rank(node.id)
 			var dt_col: Color = GameEnums.damage_type_color(node.damage_type)
 			var dt_name: String = GameEnums.damage_type_name(node.damage_type)
-			var cost_txt: String = "Sin coste" if node.mana_cost <= 0.0 else "%d maná" % int(round(node.mana_cost))
+			var cost_txt: String = "Sin coste" if node.mana_cost <= 0.0 else "%d maná" % roundi(SkillTuning.paid_cost(node.mana_cost, GameState.get_tag_rank("mana_efficiency")))
 			_show_skill_tip(
 				"%s  %d/%d" % [node.display_name, rank, node.max_rank],
 				dt_col,
-				"%s · %.1f s · %s\n%s" % [dt_name, node.cooldown, cost_txt, node.description + ("\nTambién con clic derecho." if free_button else "")],
+				"%s · %.1f s · %s\n%s" % [dt_name, node.cooldown, cost_txt, node.description + ("\nTambién con clic derecho." if free_button else "") + key_line],
 				idx
 			)
 
@@ -1444,7 +1496,7 @@ func _show_skill_tip(title_text: String, title_color: Color, body_text: String, 
 	var sp: Vector2 = _skill_panels[idx].global_position
 	var min_sz: Vector2 = _skill_tip_panel.get_combined_minimum_size()
 	var tx: float = clampf(sp.x - min_sz.x * 0.5 + 14.0, 4.0, 636.0 - min_sz.x)
-	var ty: float = clampf(CONSOLE_POS.y - min_sz.y - 2.0, 4.0, 356.0 - min_sz.y)
+	var ty: float = clampf((EXTRA_POS.y if _is_extra(idx) else CONSOLE_POS.y) - min_sz.y - 2.0, 4.0, 356.0 - min_sz.y)
 	_skill_tip_panel.position = Vector2(roundf(tx), roundf(ty))
 
 

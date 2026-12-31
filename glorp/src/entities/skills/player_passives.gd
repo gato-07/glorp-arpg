@@ -20,9 +20,19 @@ const HEAL_CAP_STORE: float = 1.5
 ## Segundos sin dar ni recibir golpes para que vuelva la regeneración completa, y la que queda en pelea.
 const FIGHT_TIME: float = 5.0
 const FIGHT_REGEN: float = 0.05
+## Maná que se recupera pegando o matando (Cosecha, Diezmo): parte de la barra por segundo y segundos
+## que se guardan sin usar. Nunca paga la rotación.
+const MANA_CAP: float = 0.01
+const MANA_CAP_STORE: float = 8.0
+## Segundos entre dos Lucideces.
+const CLEARCAST_WAIT: float = 15.0
+## Contrato de Sangre: parte de la Vida máxima por cada parte de la barra que falta.
+const BLOOD_PRICE: Array[float] = [1.2, 1.0, 0.8]
 const DASH_SHIELD_WAIT: float = 6.0
 
 var heal_room: float = HEAL_CAP * HEAL_CAP_STORE
+var mana_room: float = MANA_CAP * MANA_CAP_STORE
+var clearcast_cd: float = 0.0
 var fight_timer: float = 0.0
 var dash_shield_cd: float = 0.0
 var tithe_cd: float = 0.0
@@ -89,6 +99,8 @@ func tick(delta: float) -> void:
 	arcane.tick(delta)
 	clock += delta
 	heal_room = minf(HEAL_CAP * HEAL_CAP_STORE, heal_room + HEAL_CAP * delta)
+	mana_room = minf(MANA_CAP * MANA_CAP_STORE, mana_room + MANA_CAP * delta)
+	clearcast_cd = maxf(0.0, clearcast_cd - delta)
 	fight_timer = maxf(0.0, fight_timer - delta)
 	dash_shield_cd = maxf(0.0, dash_shield_cd - delta)
 	tithe_cd = maxf(0.0, tithe_cd - delta)
@@ -323,7 +335,7 @@ func _collect_tithe(status: StatusEffects) -> void:
 	tithe_cd = CurseBook.TITHE_EVERY
 	_player.apply_leech(GameState.computed_stats.max_hp * status.curse_power("tithe"))
 	if GameState.is_mastered("warlock_tithe"):
-		GameState.current_mana = minf(GameState.computed_stats.max_mana, GameState.current_mana + GameState.computed_stats.max_mana * CurseBook.TITHE_MANA)
+		gain_mana(GameState.computed_stats.max_mana * CurseBook.TITHE_MANA)
 
 
 ## Se llama por cada golpe directo, mate o no.
@@ -331,13 +343,14 @@ func on_hit_landed(is_crit: bool, source: int) -> void:
 	if source == SRC_DIRECT:
 		for choir: Node in _player.get_tree().get_nodes_in_group(DawnChoir.GROUP):
 			(choir as DawnChoir).note_hit()
-	if source != SRC_DIRECT or not is_crit or (clearcast and not arcane.can_bank_clearcast()):
+	if source != SRC_DIRECT or not is_crit or clearcast_cd > 0.0 or (clearcast and not arcane.can_bank_clearcast()):
 		return
 	var cr: int = GameState.get_tag_rank("clearcast")
 	if cr > 0 and randf() < _by_rank(cr, [0.25, 0.40, 0.55]):
 		if clearcast:
 			arcane.clearcast_bank += 1
 		clearcast = true
+		clearcast_cd = CLEARCAST_WAIT
 		var text: String = "¡Lucidez!" if arcane.clearcast_bank == 0 else "¡Lucidez ×%d!" % (arcane.clearcast_bank + 1)
 		EventBus.floating_text_requested.emit(_player.global_position + Vector2(0.0, -26.0), text, Color("#74C7FF"))
 
@@ -381,6 +394,15 @@ func move_speed_mult() -> float:
 
 
 # --- Coste de maná --------------------------------------------------------------
+## Maná ganado al pegar o matar, con su tope. Devuelve lo que entró.
+func gain_mana(amount: float) -> float:
+	var top: float = GameState.computed_stats.max_mana
+	var got: float = clampf(minf(amount, mana_room * top), 0.0, maxf(0.0, top - GameState.current_mana))
+	mana_room = maxf(0.0, mana_room - got / top)
+	GameState.current_mana += got
+	return got
+
+
 ## Paga el coste. Devuelve {ok, power, mana, hp, clearcast}; con refund() se deshace.
 func pay_cost(cost: float) -> Dictionary:
 	var paid: Dictionary = {"ok": true, "power": 1.0, "mana": 0.0, "hp": 0.0, "clearcast": false}
@@ -395,7 +417,8 @@ func pay_cost(cost: float) -> Dictionary:
 		paid["mana"] = cost
 		return paid
 	var rank: int = GameState.get_tag_rank("blood_pact")
-	var hp_cost: float = (cost - GameState.current_mana) * _by_rank(rank, [1.5, 1.2, 0.9])
+	var stats: ComputedStats = GameState.computed_stats
+	var hp_cost: float = (cost - GameState.current_mana) / stats.max_mana * stats.max_hp * _by_rank(rank, BLOOD_PRICE)
 	if rank <= 0 or GameState.current_hp <= hp_cost + 1.0:
 		paid["ok"] = false
 		return paid

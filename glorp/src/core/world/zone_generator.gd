@@ -3,10 +3,12 @@ extends RefCounted
 ## Entrada única para crear zonas. El lobby se traza aquí; las de combate, en src/core/world/zones/.
 
 
-static func generate_zone(zone_id: String, seed_value: int = 1337) -> ZoneData:
+## `seed_value` decide el trazado; `roll`, lo que cambia en cada expedición (0 = tal como se trazó).
+static func generate_zone(zone_id: String, seed_value: int = 1337, roll: int = 0) -> ZoneData:
 	var zone: ZoneData = _trace(zone_id, seed_value)
 	ZoneLinks.apply(zone)
-	PoiPlacer.place(zone)
+	ZoneRestock.apply(zone, roll)
+	PoiPlacer.place(zone, roll)
 	return zone
 
 

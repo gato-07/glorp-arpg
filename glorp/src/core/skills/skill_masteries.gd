@@ -23,9 +23,9 @@ const CLERIC: Dictionary = {
 # --- Mago ---
 const MAGE: Dictionary = {
 	"mage_bolt": "Al impactar se parte en 2 esquirlas que buscan a otros enemigos con el 40% del daño.",
-	"mage_mind": "Con menos del 30% de maná, lo regeneras tres veces más rápido.",
+	"mage_mind": "Con menos del 30% de maná, lo regeneras un 25% más rápido.",
 	"mage_nova": "A los 0.9s la onda se contrae: atrae a los enemigos y les hace la mitad de daño.",
-	"mage_echo": "Cada 100 de maná gastado, tu siguiente habilidad se recarga en la mitad de tiempo.",
+	"mage_echo": "Cada 200 de maná gastado, tu siguiente habilidad se recarga en la mitad de tiempo.",
 	"mage_orbs": "Al lanzar una habilidad, los orbes abren su órbita 1.5s: llegan más lejos y golpean el doble.",
 	"mage_blizzard": "Quien pasa 2.5s seguidos dentro queda congelado 1s.",
 	"mage_clearcast": "Guardas hasta 3 lucideces y las gastas de una en una.",
@@ -43,7 +43,7 @@ const WARLOCK: Dictionary = {
 	"warlock_pact": "Con menos del 35% de Vida, tu robo de vida y tus curaciones rinden un 50% más.",
 	"warlock_entropy": "Cada enemigo alcanzado resta 0.8s a su espera, hasta 3.2s.",
 	"warlock_harvest": "Cada caído suelta un alma que persigue y daña a otro enemigo cercano.",
-	"warlock_blood_magic": "Si derrotas a un enemigo antes de 4s, recuperas toda la Vida que pagaste.",
+	"warlock_blood_magic": "Si derrotas a un enemigo antes de 4s, recuperas esa Vida, hasta tu tope de curación.",
 	"warlock_agony": "Lanzarlo sobre un enemigo ya maldito le cobra al instante un tercio del daño pendiente.",
 	"warlock_execute": "Cada ejecución recarga tu Impulso y te da hasta un 15% de velocidad durante 3s.",
 	"warlock_tentacle": "Uno de cada tres azotes barre en círculo y golpea a todos los que alcanza.",
@@ -52,7 +52,7 @@ const WARLOCK: Dictionary = {
 	"warlock_avatar": "Transformado, tu Impulso desgarra a quienes atraviesas y te cura un 2% de Vida por cada uno.",
 	"warlock_eye": "El mal de ojo mira también a otro enemigo a menos de 60 px.",
 	"warlock_seam": "Dura 1.5s más por cada otra maldición que ya lleve encima, hasta 6s más.",
-	"warlock_tithe": "Cuando golpeas tú, recuperas además un 1% de tu maná.",
+	"warlock_tithe": "Cuando golpeas tú, recuperas además maná: hasta un 1% de tu barra por segundo.",
 	"warlock_maw": "Cada enemigo devorado le da un mordisco más, hasta 3.",
 }
 

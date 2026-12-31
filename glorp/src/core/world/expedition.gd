@@ -1,7 +1,8 @@
 class_name Expedition
 extends RefCounted
 ## Memoria de la expedición en curso: las zonas pisadas y el portal al Bastión. Vive solo en la
-## partida abierta; al cambiar de expedición (o de mundo, en una sala) se suelta entera.
+## partida abierta; al cambiar de expedición (o de mundo, en una sala) se suelta entera. El trazado es
+## fijo en cada mundo y lo explorado lo recuerda GameState.atlas; cofres, grupos y lugares se sortean.
 
 const PORTAL_TAG: String = "town_portal"
 
@@ -17,13 +18,18 @@ var _number: int = -1
 ## Empieza de cero si el mundo o el número de expedición son otros.
 func sync(world_seed: int, number: int) -> void:
 	if world_seed != _seed or number != _number:
-		zones.clear()
+		_drop()
 		_seed = world_seed
 		_number = number
 
 
-func forget() -> void:
+func _drop() -> void:
+	GameState.atlas.settle()
 	zones.clear()
+
+
+func forget() -> void:
+	_drop()
 	portal = {}
 	_number = -1
 
@@ -32,11 +38,12 @@ func memory(zone_id: String) -> ZoneMemory:
 	return zones.get(zone_id) as ZoneMemory
 
 
-## El Bastión es siempre el mismo; las demás zonas estrenan mapa en cada expedición.
+## Cada mundo conserva sus mapas; en cada expedición cambia lo que hay dentro.
 func open_zone(zone_id: String, level: int) -> ZoneMemory:
 	if not zones.has(zone_id):
-		var shift: int = 0 if zone_id == "hub" else _number
-		zones[zone_id] = ZoneMemory.new(ZoneGenerator.generate_zone(zone_id, _seed + shift + absi(zone_id.hash()) % 9973), level)
+		var zone: ZoneData = ZoneGenerator.generate_zone(zone_id, _seed + absi(zone_id.hash()) % 9973, 0 if zone_id == "hub" else maxi(0, _number) + 1)
+		GameState.atlas.open(zone, _seed, GameState.run_seed)
+		zones[zone_id] = ZoneMemory.new(zone, level)
 	var m: ZoneMemory = zones[zone_id] as ZoneMemory
 	if not ZoneRegistry.is_cave(zone_id) and not ZoneRegistry.caves_of(zone_id).is_empty() and m.cave != ZoneMemory.Cave.EXPLORED:
 		m.cave = ZoneMemory.Cave.EXPLORED if cave_explored(zone_id) else ZoneMemory.Cave.UNSEEN

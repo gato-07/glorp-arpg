@@ -51,7 +51,10 @@ var guardian_tile: Vector2i = Vector2i(-1, -1)
 var boss_room_rect: Rect2i = Rect2i()
 ## Peligros de suelo: {"tile": Vector2i, "kind": String, "phase": float}
 var hazards: Array[Dictionary] = []
+## Lo que se recuerda del mapa: lo visto ahora y en expediciones anteriores (MapAtlas)
 var explored: PackedByteArray = PackedByteArray()
+## Lo visto en esta expedición: cofres y demás cosas que cambian de una a otra
+var seen: PackedByteArray = PackedByteArray()
 ## Sube con cada casilla nueva explorada, para redibujar el minimapa solo cuando cambia
 var explored_version: int = 0
 
@@ -64,6 +67,8 @@ func init_buffers(w: int, h: int, fill_tile: int = TileType.WALL) -> void:
 	tiles.fill(fill_tile)
 	explored.resize(total)
 	explored.fill(0)
+	seen.resize(total)
+	seen.fill(0)
 
 
 func is_in_bounds(x: int, y: int) -> bool:
@@ -133,9 +138,24 @@ func reveal_around(tile: Vector2i, radius: int = 7) -> void:
 		var row_offset: int = y * width
 		for x: int in range(min_x, max_x + 1):
 			var dx: int = x - tile.x
-			if dx * dx + dy * dy <= r_sq and explored[row_offset + x] == 0:
+			if dx * dx + dy * dy <= r_sq and seen[row_offset + x] == 0:
+				seen[row_offset + x] = 1
 				explored[row_offset + x] = 1
 				explored_version += 1
+
+
+## Lo explorado en otras expediciones. Se ignora si no cuadra con el tamaño del mapa.
+func recall(cells: PackedByteArray) -> void:
+	if cells.size() != explored.size():
+		return
+	for i: int in range(cells.size()):
+		explored[i] |= cells[i]
+	explored_version += 1
+
+
+## ¿Se ha visto en esta misma expedición?
+func is_seen(x: int, y: int) -> bool:
+	return is_in_bounds(x, y) and seen.size() == width * height and seen[y * width + x] != 0
 
 
 func is_explored(x: int, y: int) -> bool:

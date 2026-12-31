@@ -76,6 +76,7 @@ func _click(tree: SceneTree, control: Control) -> void:
 
 
 func _test_title(tree: SceneTree) -> void:
+	TitleScreen.intro_seen = true # el menú sale directo; la presentación la prueba title_suite
 	var title: Control = (load("res://src/ui/title_screen.tscn") as PackedScene).instantiate() as Control
 	tree.root.add_child(title)
 	await tree.process_frame

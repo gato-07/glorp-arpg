@@ -14,6 +14,7 @@ var appearance: Dictionary = {}
 var weapon_id: String = ""
 var origin_story: String = ""
 var _story_btn: Button
+var _movers: Array[Array] = []
 
 var _name_edit: LineEdit
 var _name_error: Label
@@ -119,20 +120,24 @@ class _OptionRow:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(TitleScreen.make_heading("Nuevo personaje"))
+	var heading: Control = TitleScreen.make_heading("Nuevo personaje")
+	add_child(heading)
+	_movers.append([heading, Vector2(0.0, -70.0)])
 	_build_preview()
 	_build_form()
 
 	var bottom := HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.position = Vector2(120.0, 322.0)
-	bottom.custom_minimum_size = Vector2(400.0, 26.0)
+	bottom.position = Vector2(100.0, 320.0)
+	bottom.custom_minimum_size = Vector2(440.0, 26.0)
 	bottom.add_theme_constant_override("separation", 12)
 	add_child(bottom)
-	bottom.add_child(TitleScreen.make_button("Volver", false, back_requested.emit, 92.0))
-	_story_btn = TitleScreen.make_button(STORY_LABEL, false, _open_story, 164.0, 8)
+	_movers.append([bottom, Vector2(0.0, 60.0)])
+	bottom.add_child(TitleScreen.make_button("Volver", false, back_requested.emit, 100.0, 0, "ui_back"))
+	_story_btn = TitleScreen.make_button(STORY_LABEL, false, _open_story, 176.0, 0, "ui_open")
+	_story_btn.add_theme_font_size_override("font_size", 9)
 	bottom.add_child(_story_btn)
-	bottom.add_child(TitleScreen.make_button("Comenzar", true, _submit, 128.0))
+	bottom.add_child(TitleScreen.make_button("Comenzar", true, _submit, 140.0, 0, "none"))
 	var story_editor := OriginStoryPanel.new()
 	story_editor.name = "OriginStoryPanel"
 	add_child(story_editor)
@@ -143,12 +148,18 @@ func _ready() -> void:
 	story_editor.cancelled.connect(_story_btn.grab_focus)
 
 
+## Piezas que la portada hace entrar, con su dirección.
+func movers() -> Array[Array]:
+	return _movers
+
+
 func _panel(r: Rect2) -> Panel:
 	var p := Panel.new()
 	p.add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, Color(0.047, 0.040, 0.078, 0.92)))
 	p.position = r.position
 	p.size = r.size
 	add_child(p)
+	_movers.append([p, Vector2(-120.0 if r.position.x < 100.0 else 120.0, 0.0)])
 	UiTheme.attach_corner_rivets(p)
 	return p
 
@@ -275,6 +286,16 @@ func _build_form() -> void:
 	_weapon_text.size = Vector2(174.0, 48.0)
 
 
+## Botón de volver del mando con la historia abierta: cierra el editor, no la pantalla.
+func handle_back() -> bool:
+	var story: OriginStoryPanel = get_node("OriginStoryPanel") as OriginStoryPanel
+	if not story.visible:
+		return false
+	story.close()
+	_story_btn.grab_focus()
+	return true
+
+
 func open() -> void:
 	appearance = HeroArt.default_appearance()
 	_randomize_look()
@@ -344,13 +365,14 @@ func _submit() -> void:
 	var problem: String = SaveManager.name_problem(_name_edit.text)
 	if problem != "":
 		_show_error(problem)
-		SoundManager.play_sfx("ui_click", 0.0, -4.0)
+		SoundManager.play_sfx("shop_deny", 0.0, -8.0)
 		_name_edit.grab_focus()
 		return
 	var id: String = SaveManager.create_character(_name_edit.text, appearance, weapon_id, origin_story)
 	if id == "":
 		_show_error("No se pudo guardar en el disco")
 		return
+	SoundManager.play_sfx("ui_play", 0.02, -5.0)
 	created.emit(id)
 
 

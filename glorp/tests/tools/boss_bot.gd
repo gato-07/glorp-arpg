@@ -138,7 +138,7 @@ func _fight(cast: Array) -> void:
 	if float(_player.get("_windup")) < 0.0:
 		for i: int in range(cast.size()):
 			var node: SkillNodeDefinition = SkillTreeDatabase.get_node(cast[i])
-			if float((_player.get("_cooldowns") as Array)[2 + i]) <= 0.0 and float(_gs.get("current_mana")) >= node.mana_cost and _player.global_position.distance_to(_boss.global_position) <= maxf(node.range_px, 60.0):
+			if float((_player.get("_cooldowns") as Array)[2 + i]) <= 0.0 and float(_gs.get("current_mana")) >= float(_player.call("_effective_mana_cost", node.mana_cost)) and _player.global_position.distance_to(_boss.global_position) <= maxf(node.range_px, 60.0):
 				_player.call("_try_cast_active_slot", i)
 	_player.call("_try_cast_primary")
 

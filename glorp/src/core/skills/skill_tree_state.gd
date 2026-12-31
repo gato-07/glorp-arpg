@@ -1,12 +1,14 @@
 class_name SkillTreeState
 extends RefCounted
 
-const ACTIVE_SLOT_COUNT: int = 6
-const SLOT_LABELS: Array[String] = ["X", "Q", "R", "F", "G", "V"]
+## Barra principal y total con la barra extra (SkillKeys.extra_enabled). Los huecos extra se guardan siempre,
+## pero con la barra apagada no cuentan: ni se lanzan, ni se consultan, ni reciben habilidades nuevas.
+const MAIN_SLOT_COUNT: int = 6
+const ACTIVE_SLOT_COUNT: int = 12
 
 var ranks: Dictionary = {}
 var unspent_skill_points: int = 2
-var equipped_active_slots: Array[String] = ["", "", "", "", "", ""]
+var equipped_active_slots: Array[String] = ["", "", "", "", "", "", "", "", "", "", "", ""]
 
 
 func get_rank(node_id: String) -> int:
@@ -90,7 +92,7 @@ func invest_point(node_id: String) -> Dictionary:
 
 	var bound_slot: int = -1
 	if node.is_active and prev_rank == 0 and get_equipped_slot_for(node_id) == -1:
-		for i: int in range(ACTIVE_SLOT_COUNT):
+		for i: int in range(SkillKeys.slot_count()):
 			if equipped_active_slots[i] == "":
 				equipped_active_slots[i] = node_id
 				bound_slot = i
@@ -100,7 +102,7 @@ func invest_point(node_id: String) -> Dictionary:
 
 
 func equip_active_skill(node_id: String, slot_idx: int) -> bool:
-	if slot_idx < 0 or slot_idx >= ACTIVE_SLOT_COUNT:
+	if slot_idx < 0 or slot_idx >= SkillKeys.slot_count():
 		return false
 	if node_id == "":
 		equipped_active_slots[slot_idx] = ""
@@ -110,15 +112,29 @@ func equip_active_skill(node_id: String, slot_idx: int) -> bool:
 		return false
 	if get_rank(node_id) <= 0:
 		return false
-	for i: int in range(ACTIVE_SLOT_COUNT):
+	for i: int in range(ACTIVE_SLOT_COUNT): # también los de la barra apagada: nunca queda repetida
 		if i != slot_idx and equipped_active_slots[i] == node_id:
 			equipped_active_slots[i] = equipped_active_slots[slot_idx]
 	equipped_active_slots[slot_idx] = node_id
 	return true
 
 
+## Coloca los huecos de una partida guardada, con la barra extra encendida o no. Lo que no vale se queda vacío.
+func restore_slots(saved: Array) -> void:
+	for i: int in range(mini(saved.size(), ACTIVE_SLOT_COUNT)):
+		var id: String = str(saved[i])
+		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(id) if id != "" else null
+		if node != null and node.is_active and get_rank(id) > 0 and not equipped_active_slots.has(id):
+			equipped_active_slots[i] = id
+
+
+## Habilidades de los huecos que se pueden usar ahora.
+func usable_slots() -> Array[String]:
+	return equipped_active_slots.slice(0, SkillKeys.slot_count())
+
+
 func get_equipped_skill_id(slot_idx: int) -> String:
-	if slot_idx < 0 or slot_idx >= ACTIVE_SLOT_COUNT:
+	if slot_idx < 0 or slot_idx >= SkillKeys.slot_count():
 		return ""
 	return equipped_active_slots[slot_idx]
 
@@ -126,7 +142,7 @@ func get_equipped_skill_id(slot_idx: int) -> String:
 func get_equipped_slot_for(node_id: String) -> int:
 	if node_id == "":
 		return -1
-	for i: int in range(ACTIVE_SLOT_COUNT):
+	for i: int in range(SkillKeys.slot_count()):
 		if equipped_active_slots[i] == node_id:
 			return i
 	return -1

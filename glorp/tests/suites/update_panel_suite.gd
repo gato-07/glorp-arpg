@@ -354,6 +354,7 @@ func _test_panel_states(tree: SceneTree) -> void:
 func _test_title_integration(tree: SceneTree) -> void:
 	var fake := _FakeUpdater.new()
 	fake.updated_ver = "0.2.0"
+	TitleScreen.intro_seen = true # sin presentación
 	tree.root.add_child(fake)
 
 	var title: TitleScreen = (load("res://src/ui/title_screen.tscn") as PackedScene).instantiate() as TitleScreen

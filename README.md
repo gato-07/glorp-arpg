@@ -30,7 +30,7 @@ Es un prototipo en desarrollo: puede haber errores y cambios de equilibrio entre
 
 - **Sin clases fijas:** reparte tus atributos y combina 6 árboles de habilidades (Clérigo, Mago, Brujo, Ingeniero, Ninja y Orco) con 79 habilidades. Puedes reiniciar ambos a cambio de Esquirlas.
 - **11 zonas de combate, 15 cavernas y 9 jefes**, cada jefe con sus ataques y su propia música. Cada zona tiene sus propias criaturas. En las cavernas y las zonas de paso manda un guardián.
-- **Expediciones:** cada salida del Bastión estrena mapas, jefes, cofres y lugares de interés. Abre un portal para volver a casa y seguir donde lo dejaste.
+- **Expediciones:** cada salida del Bastión trae de vuelta a los jefes y cambia de sitio cofres y lugares de interés; tu personaje recuerda lo que ya exploró, también entre sesiones. Abre un portal para volver a casa y seguir donde lo dejaste.
 - **Botín:** más de 100 objetos base, afijos aleatorios, legendarios, armas de fuego y 13 tipos de ataque con animación propia. Cada arma tiene su estela, sus partículas y su impacto. Cada ficha dice si la pieza te sirve.
 - **El Bastión:** el lobby, con tienda (compra, venta, mercado bizarro y una tragaperras), los encargos de Juan, maestra de atributos, códice, sala cooperativa, cocina y una sala con muñecos para probar armas y medir el daño por segundo.
 - **Un mundo que responde:** hierba, nieve y barro que reaccionan al pasar y golpear, objetos que se rompen y proyectiles que iluminan el camino.
@@ -50,7 +50,8 @@ Es un prototipo en desarrollo: puede haber errores y cambios de equilibrio entre
 | Moverse | WASD o flechas |
 | Arma 1 | Clic izquierdo o J |
 | Arma 2 (o habilidad 1 si no llevas) | Clic derecho o K |
-| Habilidades | X, Q, R, F, G, V |
+| Habilidades | X, Q, R, F, G, V (se cambian en Ajustes) |
+| Barra extra de habilidades (se activa en Ajustes) | Z, H, N, Y, U, 5 (se cambian en Ajustes) |
 | Impulso | Mayús o Espacio |
 | Interactuar | E |
 | Objetos del cinturón | 1 a 4 |

@@ -142,7 +142,7 @@ func close_modal() -> void:
 
 func refresh() -> void:
 	var current_id: String = GameState.current_zone_id
-	_hint_label.text = "Salir empieza una expedición: mapas nuevos y jefes en pie" if current_id == "hub" else "Lo que dejes a medias te espera hasta que salgas del Bastión"
+	_hint_label.text = "Salir empieza una expedición: jefes en pie y cofres por encontrar" if current_id == "hub" else "Lo que dejes a medias te espera hasta que salgas del Bastión"
 	for entry_var in ZoneRegistry.route():
 		var entry: Dictionary = entry_var
 		var zid: String = String(entry["id"])

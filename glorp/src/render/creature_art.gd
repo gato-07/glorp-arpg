@@ -30,6 +30,7 @@ static var _warmed: Dictionary = {}
 const IDLE_JOBS: int = 6
 static var _idles_warmed: bool = false
 static var _tasks: Array[int] = []
+static var _stop: bool = false
 static var _lock: Mutex = Mutex.new()
 
 
@@ -97,6 +98,18 @@ static func warm_idles(ids: Array[String]) -> void:
 		_start_job(jobs, "Reposo del códice")
 
 
+## Corta los dibujos a medias y espera a sus hilos: cerrar el juego con ellos en marcha lo hacía caer.
+static func finish() -> void:
+	_stop = true
+	for task: int in _tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_tasks.clear()
+	_stop = false
+	# Lo que quedó sin dibujar se vuelve a pedir; lo ya hecho no se repite
+	_warmed.clear()
+	_idles_warmed = false
+
+
 static func _start_job(jobs: Array[PackedStringArray], title: String) -> void:
 	for i: int in range(_tasks.size() - 1, -1, -1):
 		if WorkerThreadPool.is_task_completed(_tasks[i]):
@@ -107,6 +120,8 @@ static func _start_job(jobs: Array[PackedStringArray], title: String) -> void:
 
 static func _warm_job(jobs: Array[PackedStringArray]) -> void:
 	for job: PackedStringArray in jobs:
+		if _stop:
+			return
 		var key: String = job[0] + ":" + job[1]
 		_lock.lock()
 		var done: bool = _ready_images.has(key)

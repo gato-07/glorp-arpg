@@ -348,6 +348,7 @@ func _screens(tree: SceneTree) -> void:
 	select.free()
 
 	_sm.create_character("Última", {})
+	TitleScreen.intro_seen = true # sin presentación
 	var title: Control = (load("res://src/ui/title_screen.tscn") as PackedScene).instantiate() as Control
 	tree.root.add_child(title)
 	_check.call(_sm.current_id == "", "Título: suelta el personaje activo")

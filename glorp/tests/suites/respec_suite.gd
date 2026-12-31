@@ -244,7 +244,11 @@ func _test_world_cleanup_and_combat_lock() -> void:
 
 	player.start_warcry(6.0)
 	player.enter_stealth(4.0)
-	player.set("_cooldowns", [0.0, 0.0, 5.0, 4.0, 3.0, 0.0, 0.0, 0.0] as Array[float])
+	var waits: Array[float] = Player.filled(Player.OFF_WAIT_SLOT, 0.0)
+	waits[2] = 5.0
+	waits[3] = 4.0
+	waits[4] = 3.0
+	player.set("_cooldowns", waits)
 	(player.get("_parked_cooldowns") as Dictionary)["eng_turret"] = 6.0
 	player.passives.frenzy_stacks = 4
 	player.passives.frenzy_timer = 4.0

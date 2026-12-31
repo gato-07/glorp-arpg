@@ -11,7 +11,7 @@ const ATTR_ROWS: Array[Dictionary] = [
 	{"key": "strength", "label": "Fuerza", "color": Color("#E0D8C8"), "gain": "+4.9 daño de arma · +1.8 habilidad física · +1.2 armadura"},
 	{"key": "dexterity", "label": "Destreza", "color": Color("#9CE8B4"), "gain": "+0.6% crítico · algo de vel. de ataque y movimiento"},
 	{"key": "vitality", "label": "Vitalidad", "color": Color("#FF7A85"), "gain": "+14 vida · +0.5 regen. fuera de combate"},
-	{"key": "intelligence", "label": "Inteligencia", "color": Color("#74C7FF"), "gain": "+8 maná · +0.35 regen. · +0.5% res. tech"},
+	{"key": "intelligence", "label": "Inteligencia", "color": Color("#74C7FF"), "gain": "+maná y +regen. de maná, cada vez menos · +0.5% res. tech"},
 	{"key": "white_magic", "label": "Magia Blanca", "color": Color("#FFF3A8"), "gain": "+2.2 daño blanco · +0.3 regen. · +0.8% res. oscura"},
 	{"key": "dark_magic", "label": "Magia Oscura", "color": Color("#B46BFF"), "gain": "+2.2 daño oscuro · +1% daño crít. · +0.05% robo"},
 	{"key": "bizarre_tech", "label": "Tech Bizarra", "color": Color("#42F5E6"), "gain": "+2.2 daño tech · +1.5% proc · +0.6% CDR"},

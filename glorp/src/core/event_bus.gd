@@ -8,6 +8,8 @@ signal inventory_changed()
 signal equipment_changed()
 signal skill_tree_changed()
 signal skill_slots_changed()
+## El jugador cambió las teclas de las habilidades (SkillKeys)
+signal skill_keys_changed()
 signal enemy_killed_by_player(world_pos: Vector2)
 signal player_died()
 signal zone_changed(zone_id: String, zone_name: String)
@@ -55,12 +57,6 @@ func _setup_input_map() -> void:
 	_ensure_mouse_action("attack_secondary", MOUSE_BUTTON_RIGHT)
 
 	_ensure_key_action("dash", [KEY_SHIFT, KEY_SPACE])
-	_ensure_key_action("skill_slot_1", [KEY_X])
-	_ensure_key_action("skill_special", [KEY_Q])
-	_ensure_key_action("skill_slot_3", [KEY_R])
-	_ensure_key_action("skill_slot_4", [KEY_F])
-	_ensure_key_action("skill_slot_5", [KEY_G])
-	_ensure_key_action("skill_slot_6", [KEY_V])
 	_ensure_key_action("interact", [KEY_E])
 	_ensure_key_action("toggle_inventory", [KEY_I])
 	_ensure_key_action("toggle_character", [KEY_C])
@@ -76,6 +72,8 @@ func _setup_input_map() -> void:
 	_ensure_key_action("toggle_mute", [KEY_M])
 	_ensure_key_action("pause", [KEY_ESCAPE])
 	_ensure_key_action("chat", [KEY_ENTER, KEY_KP_ENTER])
+	# Las de habilidad (skill_slot_1..12 y skill_special) las elige el jugador. Al final: miran que no choquen.
+	SkillKeys.apply()
 
 
 func _ensure_key_action(action_name: String, keys: Array) -> void:

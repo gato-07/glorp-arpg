@@ -32,7 +32,7 @@ static func register_all() -> void:
 		"Tormenta helada de 5s en el cursor: daña cada 0.5s y ralentiza 35/45/55%.",
 		2, "mage_nova", WHITE, 190.0)
 	_passive("mage_clearcast", "mage", "Lucidez Prismática",
-		"Tus críticos tienen 25/40/55% de probabilidad de que la próxima habilidad no cueste maná.",
+		"Tus críticos tienen 25/40/55% de probabilidad de que la próxima habilidad no cueste maná. Una vez cada 15s.",
 		3, 3, "mage_orbs", WHITE, "clearcast")
 	_active("mage_meteor", "mage", "Meteoro del Astrolabio",
 		"Un meteoro cae en 0.75s: 100/125/150% de daño. Los supervivientes arden: un 40% extra en 3s.",
@@ -40,7 +40,7 @@ static func register_all() -> void:
 
 	# BRUJO
 	_passive("warlock_blood_magic", "warlock", "Contrato de Hemorragia",
-		"Sin maná, pagas lo que falte con Vida (1.5/1.2/0.9 por punto) y esa habilidad pega 15/25/35% más. Nunca te mata.",
+		"Sin maná, pagas con Vida: cada 1% de la barra, un 1.2/1/0.8% de tu Vida. Esa habilidad pega 15/25/35% más. Nunca te mata.",
 		2, 3, "warlock_pact", DARK, "blood_pact")
 	_active("warlock_agony", "warlock", "Estigma Voraz",
 		"Consume 10s al enemigo junto al cursor. Si muere maldito, el estigma salta a 2/3/4 enemigos y arrastra sus otras maldiciones.",

@@ -14,6 +14,16 @@ static var _glow: Texture2D = null
 static var _shine: Texture2D = null
 static var _tips: Array[Vector2] = []
 
+## Tamaño de la celda: 2 en el menú, 3 en la presentación.
+var cell: float = CELL:
+	set(v):
+		if cell == v:
+			return
+		cell = v
+		custom_minimum_size = Vector2(float(GW), float(GH)) * cell
+		size = custom_minimum_size
+		_place_eye()
+
 var _t: float = 0.0
 var _eye: EyeWidget
 
@@ -21,7 +31,7 @@ var _eye: EyeWidget
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	custom_minimum_size = Vector2(float(GW), float(GH)) * CELL
+	custom_minimum_size = Vector2(float(GW), float(GH)) * cell
 	size = custom_minimum_size
 
 
@@ -29,11 +39,17 @@ func _ready() -> void:
 	if _tex == null:
 		_build()
 	_eye = EyeWidget.new()
-	_eye.radius = 12.0
 	_eye.openness = 0.8
-	_eye.size = Vector2(24.0, 24.0)
-	_eye.position = Vector2(86.0, 33.5) * CELL - Vector2(12.0, 12.0)
+	_place_eye()
 	add_child(_eye)
+
+
+func _place_eye() -> void:
+	if _eye == null:
+		return
+	_eye.radius = roundf(6.0 * cell)
+	_eye.size = Vector2(_eye.radius, _eye.radius) * 2.0
+	_eye.position = (Vector2(86.0, 33.5) * cell - _eye.size * 0.5).round()
 
 
 func _process(delta: float) -> void:
@@ -42,21 +58,21 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var full := Rect2(Vector2.ZERO, Vector2(float(GW), float(GH)) * CELL)
+	var full := Rect2(Vector2.ZERO, Vector2(float(GW), float(GH)) * cell)
 	var pulse: float = 0.55 + 0.25 * sin(_t * 1.7)
-	draw_texture_rect(_glow, full.grow(float(GLOW_PAD) * CELL), false, Color(1.0, 1.0, 1.0, pulse))
+	draw_texture_rect(_glow, full.grow(float(GLOW_PAD) * cell), false, Color(1.0, 1.0, 1.0, pulse))
 	draw_texture_rect(_tex, full, false)
 	_draw_shine()
 	# Gotas que se desprenden de las puntas
 	for i: int in range(_tips.size()):
 		var ph: float = fposmod(_t * 0.42 + float(i) * 0.37, 1.0)
-		var tip: Vector2 = _tips[i] * CELL
+		var tip: Vector2 = _tips[i] * cell
 		if ph < 0.55:
-			var g: float = roundf(ph / 0.55 * 2.0) * CELL
-			draw_rect(Rect2(tip.x - 1.0, tip.y, 2.0 + CELL, g), Color("#3fd68a"))
+			var g: float = roundf(ph / 0.55 * 2.0) * cell
+			draw_rect(Rect2(tip.x - 1.0, tip.y, 2.0 + cell, g), Color("#3fd68a"))
 		else:
 			var f: float = (ph - 0.55) / 0.45
-			var y: float = floorf((tip.y + f * f * 46.0) / CELL) * CELL
+			var y: float = floorf((tip.y + f * f * 46.0) / cell) * cell
 			draw_rect(Rect2(tip.x - 1.0, y, CELL * 2.0, CELL * 2.0), Color(0.36, 0.95, 0.62, 1.0 - f))
 
 
@@ -71,7 +87,7 @@ func _draw_shine() -> void:
 			var a: float = maxf(0.0, left + band.x)
 			var b: float = minf(float(GW), left + band.x + band.y)
 			if b > a:
-				draw_texture_rect_region(_shine, Rect2(a * CELL, float(y) * CELL, (b - a) * CELL, CELL), Rect2(a, float(y), b - a, 1.0), Color(1.0, 1.0, 1.0, 0.62))
+				draw_texture_rect_region(_shine, Rect2(a * cell, float(y) * cell, (b - a) * cell, cell), Rect2(a, float(y), b - a, 1.0), Color(1.0, 1.0, 1.0, 0.62))
 
 
 static func _nib(mask: Dictionary, pts: Array, length: float = 8.5) -> void:

@@ -100,6 +100,15 @@ const IDS: Array[String] = [
 	"slot_lose",
 	"curse_seam",
 	"curse_tithe",
+	# Portada: los pide ella al abrirse (SoundManager.warm), sin retrasar los de combate
+	"ui_start",
+	"ui_hover",
+	"ui_press",
+	"ui_back",
+	"ui_open",
+	"ui_play",
+	"ui_goo",
+	"ui_gate",
 ]
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -214,6 +223,72 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 			return _make_chord(0.32, [220.0, 330.0, 440.0, 660.0], 0.22, "triangle")
 		"ui_click":
 			return _make_sweep(0.04, 720.0, 480.0, 0.16, 0.0, "sine")
+		"ui_hover":
+			# Roce de latón, casi nada
+			return _layer([[_metal(0.045, [1318.5, 2790.0], 0.30, 3.4), 0.0, 0.7], [_pop(0.03, 700.0, 980.0, 0.25), 0.0, 0.6]])
+		"ui_press":
+			# Palanca de hierro que cae y pisa un charco de glorp
+			return _layer([
+				[_boom(0.13, 150.0, 54.0, 0.85), 0.0, 0.9],
+				[_metal(0.17, [311.0, 742.0, 1189.0, 1970.0], 0.42, 2.8), 0.0, 0.8],
+				[_noise(0.03, 0.55, 5200.0, 1600.0, 2.0), 0.0, 0.6],
+				[_squelch(0.15, 250.0, 96.0, 0.62), 0.035, 0.8],
+				[_pop(0.05, 340.0, 900.0, 0.5), 0.13, 0.5],
+			])
+		"ui_back":
+			# Lo mismo al revés: succión corta y pestillo
+			return _layer([
+				[_swell(0.10, 420.0, 170.0, 0.40), 0.0, 0.8],
+				[_metal(0.12, [466.0, 1108.0, 1730.0], 0.36, 3.0), 0.095, 0.8],
+				[_boom(0.10, 118.0, 62.0, 0.65), 0.095, 0.8],
+			])
+		"ui_open":
+			# Cadenas que corren y compuerta que encaja (la hoja llega a los 0,18 s)
+			return _layer([
+				[_metal(0.05, [1480.0, 2310.0], 0.30, 3.0), 0.0, 0.6],
+				[_metal(0.05, [1330.0, 2090.0], 0.30, 3.0), 0.05, 0.6],
+				[_metal(0.05, [1210.0, 1900.0], 0.30, 3.0), 0.10, 0.6],
+				[_boom(0.22, 128.0, 42.0, 0.95), 0.17, 0.9],
+				[_metal(0.26, [233.0, 587.0, 932.0, 1510.0], 0.40, 2.4), 0.17, 0.8],
+				[_noise(0.16, 0.35, 2600.0, 500.0, 1.8), 0.20, 0.5],
+			])
+		"ui_play":
+			# Golpe de forja y quinta de bronce que se abre
+			return _layer([
+				[_boom(0.42, 140.0, 38.0, 1.0), 0.0, 0.9],
+				[_noise(0.05, 0.6, 6000.0, 1800.0, 2.0), 0.0, 0.6],
+				[_metal(0.75, [293.66, 440.0, 880.0, 1318.5], 0.40, 1.9), 0.0, 0.8],
+				[_squelch(0.18, 200.0, 82.0, 0.5), 0.05, 0.6],
+				[_make_chord(0.80, [146.83, 220.0, 293.66, 440.0], 0.42, "saw"), 0.07, 0.5],
+				[_make_chord(0.70, [587.33, 880.0, 1174.66], 0.26, "triangle"), 0.18, 0.7],
+			])
+		"ui_start":
+			# Despertar de la máquina: succión, cadenas rotas, golpe hondo y campana con coro de metal
+			return _layer([
+				[_swell(0.13, 110.0, 620.0, 0.55), 0.0, 0.7],
+				[_boom(0.75, 116.0, 27.0, 1.0), 0.12, 1.0],
+				[_noise(0.40, 0.6, 5200.0, 260.0, 1.8), 0.12, 0.6],
+				[_metal(1.30, [146.83, 369.99, 587.33, 880.0, 1396.9], 0.42, 1.8), 0.12, 0.9],
+				[_make_zap(0.16, 500.0, 2400.0, 0.30), 0.14, 0.5],
+				[_squelch(0.32, 180.0, 60.0, 0.6), 0.18, 0.7],
+				[_make_chord(1.10, [146.83, 220.0, 293.66, 369.99], 0.45, "triangle"), 0.22, 0.8],
+				[_pop(0.06, 300.0, 900.0, 0.5), 0.46, 0.5],
+				[_pop(0.05, 420.0, 1200.0, 0.4), 0.56, 0.4],
+			])
+		"ui_goo":
+			return _layer([
+				[_squelch(0.46, 170.0, 70.0, 0.55), 0.0, 0.9],
+				[_noise(0.42, 0.4, 900.0, 260.0, 1.1), 0.0, 0.8],
+				[_pop(0.05, 300.0, 820.0, 0.4), 0.20, 0.6],
+				[_pop(0.04, 420.0, 1100.0, 0.4), 0.33, 0.5],
+			])
+		"ui_gate":
+			return _layer([
+				[_noise(0.24, 0.35, 700.0, 1500.0, 0.6), 0.0, 0.7],
+				[_boom(0.30, 104.0, 34.0, 1.0), 0.22, 0.9],
+				[_metal(0.30, [196.0, 493.0, 811.0, 1290.0], 0.42, 2.4), 0.22, 0.8],
+				[_noise(0.26, 0.3, 1500.0, 600.0, 1.0), 0.30, 0.5],
+			])
 		"enemy_die":
 			return _layer([[_make_sweep(0.18, 280.0, 78.0, 0.30, 0.28, "saw"), 0.0, 1.0], [_noise(0.14, 0.4, 2600.0, 300.0, 2.0), 0.0, 0.7]])
 		"boss_die":

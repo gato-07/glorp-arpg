@@ -26,7 +26,10 @@ const HURT_TIME: float = 0.22
 const MAIN: int = GameEnums.EquipSlot.MAIN_HAND
 const OFF: int = GameEnums.EquipSlot.OFF_HAND
 ## Casilla del HUD que lleva la espera del arma 2 (la 0 es la del arma 1; las demás, de _cooldowns).
-const OFF_WAIT_SLOT: int = 8
+const OFF_WAIT_SLOT: int = FIRST_SKILL + SkillTreeState.ACTIVE_SLOT_COUNT
+const FIRST_SKILL: int = 2
+## Con alguna habilidad en Mayús+tecla, el Impulso de Mayús espera esto por si llega la combinación.
+const SHIFT_WAIT: float = 0.15
 
 var _sprite: Sprite2D = null
 var _main_hand_sprite: Sprite2D = null
@@ -35,10 +38,12 @@ var _collision: CollisionShape2D = null
 var _has_texture: bool = false
 var _anim_frames: Dictionary = {}
 
-var _cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-var _durations: Array[float] = [0.7, BASE_DASH_CD, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+## 0 arma 1, 1 Impulso y, desde FIRST_SKILL, los doce huecos de habilidad.
+var _cooldowns: Array[float] = filled(OFF_WAIT_SLOT, 0.0)
+var _durations: Array[float] = filled(OFF_WAIT_SLOT, 1.0)
+var _dash_hold: float = 0.0
 ## La espera sigue a la habilidad al reordenar ranuras: id por ranura y esperas de las desequipadas.
-var _slot_skill_ids: Array[String] = ["", "", "", "", "", ""]
+var _slot_skill_ids: Array[String] = ["", "", "", "", "", "", "", "", "", "", "", ""]
 var _parked_cooldowns: Dictionary = {}
 var _invuln_timer: float = 0.0
 var _dash_timer: float = 0.0
@@ -101,6 +106,8 @@ var _off_spins: bool = false
 var _swing_slot: int = MAIN
 var _swing_flies: bool = false
 
+const NO_MANA_WAIT: float = 1.0
+var _no_mana_wait: float = 0.0
 var _vitals_emit_timer: float = 0.0
 var _lmb_held: bool = false
 var _rmb_held: bool = false
@@ -155,6 +162,13 @@ func _ready() -> void:
 		EventBus.skill_slots_changed.connect(_on_skill_slots_changed)
 	EventBus.zone_changed.connect(_on_zone_changed)
 	add_child(ArcaneOrbs.new())
+
+
+static func filled(count: int, value: float) -> Array[float]:
+	var out: Array[float] = []
+	out.resize(count)
+	out.fill(value)
+	return out
 
 
 func _exit_tree() -> void:
@@ -254,12 +268,12 @@ func _on_skill_slots_changed() -> void:
 
 func _move_cooldowns_with_skills() -> void:
 	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
-		if _slot_skill_ids[i] != "" and _cooldowns[2 + i] > 0.0:
-			_parked_cooldowns[_slot_skill_ids[i]] = _cooldowns[2 + i]
+		if _slot_skill_ids[i] != "" and _cooldowns[FIRST_SKILL + i] > 0.0:
+			_parked_cooldowns[_slot_skill_ids[i]] = _cooldowns[FIRST_SKILL + i]
 	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
 		var id: String = GameState.skill_tree.get_equipped_skill_id(i)
 		_slot_skill_ids[i] = id
-		_cooldowns[2 + i] = float(_parked_cooldowns.get(id, 0.0))
+		_cooldowns[FIRST_SKILL + i] = float(_parked_cooldowns.get(id, 0.0))
 		_parked_cooldowns.erase(id)
 
 
@@ -343,7 +357,7 @@ func _sync_skill_durations() -> void:
 	_off_total = attack_interval(OFF)
 	_durations[1] = _effective_cooldown(BASE_DASH_CD)
 	for active_idx: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
-		var slot_idx: int = 2 + active_idx
+		var slot_idx: int = FIRST_SKILL + active_idx
 		var skill_id: String = GameState.skill_tree.get_equipped_skill_id(active_idx)
 		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(skill_id) if skill_id != "" else null
 		if node != null:
@@ -398,11 +412,7 @@ func get_phys_damage_mult() -> float:
 
 
 func _effective_mana_cost(base_cost: float) -> float:
-	if base_cost <= 0.0:
-		return 0.0
-	var eff_rank: int = GameState.get_tag_rank("mana_efficiency")
-	var mult: float = maxf(0.28, 1.0 - 0.18 * float(eff_rank))
-	return base_cost * mult
+	return SkillTuning.paid_cost(base_cost, GameState.get_tag_rank("mana_efficiency"))
 
 
 func _trigger_action_anim(anim_name: String, duration: float, squash: Vector2) -> void:
@@ -465,6 +475,7 @@ func _release_attack() -> void:
 	_lmb_held = false
 	_rmb_held = false
 	_buffer_left = 0.0
+	_dash_hold = 0.0
 
 
 func _input(event: InputEvent) -> void:
@@ -500,26 +511,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			_rmb_held = mb.pressed
 			if mb.pressed:
 				_press_secondary()
+		else:
+			_press_skill(mb)
+		return
+
+	if _press_skill(event):
 		return
 
 	if event.is_action_pressed("attack_primary"):
 		_press_primary()
 	elif event.is_action_pressed("dash"):
+		if SkillKeys.shift_may_combine(event):
+			_dash_hold = SHIFT_WAIT
+		else:
+			_try_cast_dash()
+	elif event.is_action_released("dash") and _dash_hold > 0.0:
+		_dash_hold = 0.0
 		_try_cast_dash()
 	elif event.is_action_pressed("attack_secondary"):
 		_press_secondary()
-	elif event.is_action_pressed("skill_slot_1"):
-		_try_cast_active_slot(0)
-	elif event.is_action_pressed("skill_special"):
-		_try_cast_active_slot(1)
-	elif event.is_action_pressed("skill_slot_3"):
-		_try_cast_active_slot(2)
-	elif event.is_action_pressed("skill_slot_4"):
-		_try_cast_active_slot(3)
-	elif event.is_action_pressed("skill_slot_5"):
-		_try_cast_active_slot(4)
-	elif event.is_action_pressed("skill_slot_6"):
-		_try_cast_active_slot(5)
 	elif event.is_action_pressed("interact"):
 		_try_interact()
 	elif event.is_action_pressed("belt_1"):
@@ -530,6 +540,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		_use_belt(2)
 	elif event.is_action_pressed("belt_4"):
 		_use_belt(3)
+
+
+# Lanza la habilidad de esa tecla o botón, si es de alguna.
+func _press_skill(event: InputEvent) -> bool:
+	var slot: int = SkillKeys.slot_of(event)
+	if slot < 0:
+		return false
+	_dash_hold = 0.0 # era Mayús+tecla, no el Impulso
+	if not _seated:
+		_try_cast_active_slot(slot)
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -583,6 +604,10 @@ func _physics_process(delta: float) -> void:
 	_tick_attack(delta)
 	if not ui_blocked:
 		_tick_held()
+		if _dash_hold > 0.0:
+			_dash_hold -= delta
+			if _dash_hold <= 0.0:
+				_try_cast_dash()
 
 	var riding: bool = is_riding()
 	if not riding and _lift > 0.0:
@@ -868,7 +893,16 @@ func _tick_cooldowns(delta: float) -> void:
 		_parked_cooldowns[id] = maxf(0.0, float(_parked_cooldowns[id]) - delta)
 
 
+## Como mucho un aviso cada NO_MANA_WAIT segundos, aunque se mantenga o se machaque la tecla.
+func _warn_no_mana() -> void:
+	if _no_mana_wait > 0.0:
+		return
+	_no_mana_wait = NO_MANA_WAIT
+	EventBus.toast_message.emit("Maná insuficiente", Color("#63B3FF"))
+
+
 func _tick_passive_regen(delta: float) -> void:
+	_no_mana_wait = maxf(0.0, _no_mana_wait - delta)
 	var stats: ComputedStats = GameState.computed_stats
 	if stats == null:
 		return
@@ -1476,10 +1510,10 @@ func _try_cast_dash() -> void:
 		NinjaSkills.ambush_cut(self, ambush_r, ambush_dmg)
 
 
-# Slots 2..7: habilidades equipadas 0..5 (X, Q, R, F, G, V)
+# Desde FIRST_SKILL: habilidades equipadas 0..11 (teclas en SkillKeys)
 func _try_cast_active_slot(active_idx: int) -> void:
-	var slot_idx: int = 2 + active_idx
-	if active_idx < 0 or active_idx >= SkillTreeState.ACTIVE_SLOT_COUNT:
+	var slot_idx: int = FIRST_SKILL + active_idx
+	if active_idx < 0 or active_idx >= SkillKeys.slot_count():
 		return
 
 	var skill_id: String = GameState.skill_tree.get_equipped_skill_id(active_idx)
@@ -1504,7 +1538,7 @@ func _try_cast_active_slot(active_idx: int) -> void:
 		return
 	var paid: Dictionary = passives.pay_cost(_effective_mana_cost(node.mana_cost))
 	if not bool(paid["ok"]):
-		EventBus.toast_message.emit("Maná insuficiente", Color("#63B3FF"))
+		_warn_no_mana()
 		return
 
 	var ctx := SkillContext.new()
@@ -1783,8 +1817,8 @@ func _march(from: Vector2, target: Vector2, margin: float) -> Vector2:
 func set_skill_cooldown(skill_id: String, seconds: float) -> void:
 	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
 		if GameState.skill_tree.get_equipped_skill_id(i) == skill_id:
-			_cooldowns[2 + i] = maxf(0.0, seconds)
-			EventBus.skill_cooldown_updated.emit(2 + i, _cooldowns[2 + i], _durations[2 + i])
+			_cooldowns[FIRST_SKILL + i] = maxf(0.0, seconds)
+			EventBus.skill_cooldown_updated.emit(FIRST_SKILL + i, _cooldowns[FIRST_SKILL + i], _durations[FIRST_SKILL + i])
 			return
 	_parked_cooldowns[skill_id] = maxf(0.0, seconds)
 
@@ -1797,9 +1831,9 @@ func full_skill_cooldown(skill_id: String) -> float:
 ## Resta segundos a la espera de todas las habilidades.
 func cut_skill_cooldowns(seconds: float) -> void:
 	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
-		if _cooldowns[2 + i] > 0.0:
-			_cooldowns[2 + i] = maxf(0.0, _cooldowns[2 + i] - seconds)
-			EventBus.skill_cooldown_updated.emit(2 + i, _cooldowns[2 + i], _durations[2 + i])
+		if _cooldowns[FIRST_SKILL + i] > 0.0:
+			_cooldowns[FIRST_SKILL + i] = maxf(0.0, _cooldowns[FIRST_SKILL + i] - seconds)
+			EventBus.skill_cooldown_updated.emit(FIRST_SKILL + i, _cooldowns[FIRST_SKILL + i], _durations[FIRST_SKILL + i])
 	for id: String in _parked_cooldowns:
 		_parked_cooldowns[id] = maxf(0.0, float(_parked_cooldowns[id]) - seconds)
 

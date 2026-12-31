@@ -21,10 +21,15 @@ func _go() -> void:
 			levels.append(int(a))
 		elif a.begins_with("seeds="):
 			seeds = maxi(1, int(a.trim_prefix("seeds=")))
+		elif a.begins_with("secs="):
+			bench.set("seconds", float(a.trim_prefix("secs=")))
 	# Con nombres de árbol mide solo esos: así se reparte entre procesos.
 	var only: Array = Array(args).filter(func(a: String) -> bool: return a in script.get("BUILDS"))
 	if args.has("skills"):
 		await bench.call("skills_table", only)
+	elif args.has("mana"):
+		for level: int in (levels if not levels.is_empty() else script.get("LEVELS")):
+			await bench.call("mana_table", level, only)
 	elif args.has("team") or args.has("tank") or args.has("parts"):
 		for level: int in (levels if not levels.is_empty() else script.get("LEVELS")):
 			if args.has("team"):

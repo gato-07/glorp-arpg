@@ -196,6 +196,7 @@ func _on_level_changed(level: int, _xp: int, _next: int, _points: int) -> void:
 
 
 func _exit_tree() -> void:
+	CreatureArt.finish()
 	if EventBus.zone_transition_requested.is_connected(_on_zone_transition_requested):
 		EventBus.zone_transition_requested.disconnect(_on_zone_transition_requested)
 	if EventBus.floating_text_requested.is_connected(_on_floating_text_requested):

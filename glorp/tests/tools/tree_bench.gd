@@ -2,9 +2,10 @@ extends RefCounted
 ## Banco de los seis árboles: un jugador real, con sus habilidades reales, pega durante 20 s a un
 ## objetivo que cuenta como jefe y a un grupo de 5. Mide la vida que pierden.
 ## Ejecutar (sin --fixed-fps va a tiempo real):
-##   godot --headless --fixed-fps 60 --path . --script res://tests/tools/run_tree_bench.gd -- [5 10 15] [seeds=2] [real] [skills] [weapon] [mix]
+##   godot --headless --fixed-fps 60 --path . --script res://tests/tools/run_tree_bench.gd -- [5 10 15] [seeds=2] [real] [skills] [weapon] [mix] [mana] [secs=45]
 
-const SECONDS: float = 20.0
+## Con `secs=45` se mide también lo que rinde con la barra ya vacía.
+var seconds: float = 20.0
 const SOLO_SHARE: float = 0.6
 const LEVELS: Array[int] = [5, 10, 15, 20, 24]
 ## Vida de los blancos por nivel: lo que un personaje medio quita en unos 20 s (y una cuarta parte
@@ -17,6 +18,8 @@ const WEAPON_DPS: float = 38.0
 const GEAR_GROWTH: float = 1.12
 const GEAR_ATTR: float = 6.0
 const GEAR_FLAT: float = 14.0
+## Segundos entre dos habilidades: nadie pulsa seis teclas en el mismo fotograma.
+const PACE: float = 0.35
 const STAND: float = 34.0
 const GROUP_AT: Array[Vector2] = [Vector2.ZERO, Vector2(16.0, 12.0), Vector2(16.0, -12.0), Vector2(-6.0, 20.0), Vector2(-6.0, -20.0)]
 
@@ -97,6 +100,10 @@ var _soften: float = 0.0
 var _tank: bool = false
 var _mended: float = 0.0
 var _warded: float = 0.0
+## Maná pagado en este paso y si alguna habilidad lista se quedó sin lanzar por falta de él.
+var _spent: float = 0.0
+var _starved: bool = false
+var _rest: float = 0.0
 
 
 func setup(tree: SceneTree) -> void:
@@ -161,12 +168,13 @@ func _dress(tree_id: String, level: int, ranks: Dictionary) -> void:
 	GameState.recompute_stats(false)
 	GameState.full_heal()
 	_player.passives = PlayerPassives.new(_player)
-	for i: int in range(8):
+	for i: int in range(_player._cooldowns.size()):
 		_player._cooldowns[i] = 0.0
 	for key: String in ["_warcry_timer", "_whirlwind_timer", "_stealth_timer", "_dash_timer"]:
 		_player.set(key, 0.0)
 	_player._cancel_force_move()
 	_player.cancel_attack()
+	_rest = 0.0
 
 
 ## Equipo idéntico salvo la escuela: sirve para comparar versiones aunque cambie el botín.
@@ -237,13 +245,11 @@ func _spawn(i: int, solo: bool) -> Node2D:
 	return e
 
 
-## Daño por segundo medio de los `SECONDS` segundos.
+## Daño por segundo medio de los `seconds` segundos.
 func fight(tree_id: String, level: int, ranks: Dictionary, casts: Array, solo: bool, rng_seed: int = 7) -> float:
 	await _dress(tree_id, level, ranks)
 	seed(rng_seed)
-	_cast = casts.filter(func(id: String) -> bool: return int(ranks.get(id, 0)) > 0)
-	for i: int in range(6):
-		GameState.skill_tree.equipped_active_slots[i] = _cast[i] if i < _cast.size() else ""
+	_equip(casts, ranks)
 	_foe_hp = float(TARGET_HP[level]) * (1.0 if solo else GROUP_HP)
 	_foes = []
 	_hp = []
@@ -254,7 +260,7 @@ func fight(tree_id: String, level: int, ranks: Dictionary, casts: Array, solo: b
 	_soften = 0.0
 	_mended = 0.0
 	_warded = 0.0
-	for step: int in range(int(SECONDS * 60.0)):
+	for step: int in range(int(seconds * 60.0)):
 		_step = step
 		_act()
 		if not _hexes.is_empty():
@@ -268,7 +274,7 @@ func fight(tree_id: String, level: int, ranks: Dictionary, casts: Array, solo: b
 			GameState.current_shield = minf(GameState.current_shield, GameState.computed_stats.max_hp * 0.2)
 		Engine.time_scale = 1.0 # las micro-pausas de los golpes no cuentan
 		_tally(solo)
-	return _dealt / SECONDS
+	return _dealt / seconds
 
 
 func _tally(solo: bool) -> void:
@@ -296,15 +302,24 @@ func _act() -> void:
 	if _player._forced_time > 0.0 or _player._dash_timer > 0.0:
 		return
 	_player.global_position = _base + Vector2(-STAND, 0.0)
-	if _player._windup < 0.0:
+	_rest = maxf(0.0, _rest - 1.0 / 60.0)
+	if _player._windup < 0.0 and _rest <= 0.0:
 		for i: int in range(_cast.size()):
 			if _player._cooldowns[2 + i] > 0.0 or not _worth(_cast[i]):
 				continue
 			var node: SkillNodeDefinition = SkillTreeDatabase.get_node(_cast[i])
 			if GameState.current_mana >= _player._effective_mana_cost(node.mana_cost) or _player.passives.clearcast:
+				var before: float = GameState.current_mana
 				_player._try_cast_active_slot(i)
+				_spent += maxf(0.0, before - GameState.current_mana)
+				if before - GameState.current_mana > 0.0 or _player._cooldowns[2 + i] > 0.0:
+					_rest = PACE
 				if _player._forced_time > 0.0:
 					return
+				if _rest > 0.0:
+					break
+			else:
+				_starved = true
 		if (GameState.get_tag_rank("shadow_ambush") > 0 or _tree.get_node_count_in_group(EndlessStep.GROUP) > 0) and _player._cooldowns[1] <= 0.0:
 			_player._try_cast_dash()
 			return
@@ -324,7 +339,7 @@ func _hex() -> void:
 			CurseBook.spread(id, h[0], h[1], foes, _base, h[3])
 	for foe: Node2D in _foes:
 		if SkillContext.is_alive(foe):
-			_soften += (1.0 - foe.status.hit_mult()) / float(_foes.size()) / (SECONDS * 60.0)
+			_soften += (1.0 - foe.status.hit_mult()) / float(_foes.size()) / (seconds * 60.0)
 
 
 static func hexes_at(level: int) -> Dictionary:
@@ -373,8 +388,8 @@ func tank_table(level: int, only: Array = []) -> void:
 		var ehp: float = 0.0
 		for solo: bool in [true, false]:
 			await fight(id, level, ranks_at(id, level), BUILDS[id]["cast"], solo)
-			out.append(_mended / SECONDS * 100.0)
-			out.append(_warded / SECONDS * 100.0)
+			out.append(_mended / seconds * 100.0)
+			out.append(_warded / seconds * 100.0)
 			var c: ComputedStats = GameState.computed_stats
 			var took: float = (4.0 - c.res_physical - c.res_white - c.res_dark - c.res_tech) / 4.0 * _player.passives.incoming_mult()
 			ehp = c.max_hp / took
@@ -404,6 +419,76 @@ func _both(id: String, level: int, ranks: Dictionary, seeds: int) -> Array[float
 		out[0] += await fight(id, level, ranks, BUILDS[id]["cast"], true, 7 + s) / float(seeds)
 		out[1] += await fight(id, level, ranks, BUILDS[id]["cast"], false, 7 + s) / float(seeds)
 	return out
+
+
+## Lanza todo lo que esté listo durante `time` segundos y cuenta el maná. Devuelve
+## {demand: maná/s que pide la rotación, dry: segundos hasta no poder pagar una habilidad lista,
+## held: parte de la rotación que se paga ya en seco, regen, pool, basic: segundos entre básicas}.
+func mana_run(tree_id: String, level: int, ranks: Dictionary, casts: Array, time: float = 45.0) -> Dictionary:
+	var out: Dictionary = {"dry": time, "demand": 0.0, "held": 0.0}
+	var late: Array[float] = [0.0, 0.0]
+	for free: bool in [true, false]:
+		await _dress(tree_id, level, ranks)
+		seed(7)
+		_equip(casts, ranks)
+		_foe_hp = 1.0e9
+		_foes = [_spawn(0, true)]
+		_hp = [_foe_hp]
+		var spent: float = 0.0
+		var dry: float = time
+		for step: int in range(int(time * 60.0)):
+			if free:
+				GameState.current_mana = GameState.computed_stats.max_mana
+			_spent = 0.0
+			_starved = false
+			_act()
+			spent += _spent
+			if step >= int(time * 20.0):
+				late[0 if free else 1] += _spent
+			if _starved and dry == time:
+				dry = float(step) / 60.0
+			await _tree.physics_frame
+			Engine.time_scale = 1.0
+			_tally(true)
+		if free:
+			out["demand"] = spent / time
+		else:
+			out["dry"] = dry
+	out["held"] = late[1] / maxf(1.0, late[0])
+	out["regen"] = GameState.computed_stats.mana_regen
+	out["pool"] = GameState.computed_stats.max_mana
+	return out
+
+
+## Doce habilidades a la vez: las del árbol y, si faltan, las primeras de los demás.
+static func wide_casts(tree_id: String) -> Array:
+	var out: Array = (BUILDS[tree_id]["cast"] as Array).duplicate()
+	for id: String in [tree_id] + BUILDS.keys():
+		for node: SkillNodeDefinition in SkillTreeDatabase.get_tree(id).nodes:
+			if node.is_active and not out.has(node.id) and out.size() < 12 and (id == tree_id or node.tier <= 1):
+				out.append(node.id)
+	return out
+
+
+func mana_table(level: int, only: Array = []) -> void:
+	print("\nNivel %d     barra  regen/s  pide/s  seco a los   sostenido en seco" % level)
+	for id: String in (BUILDS.keys() if only.is_empty() else only):
+		for wide: bool in [false, true]: # con la barra extra encendida, doce habilidades
+			SkillKeys._extra = wide # sin set_extra_enabled(): no toca los ajustes guardados
+			var ranks: Dictionary = ranks_at(id, level)
+			var casts: Array = wide_casts(id) if wide else BUILDS[id]["cast"]
+			if wide:
+				for c: String in casts:
+					ranks[c] = int(ranks.get(c, 1))
+			var r: Dictionary = await mana_run(id, level, ranks, casts)
+			SkillKeys._extra = false
+			print("MANA %-10s %2d %5.0f %7.1f %7.1f  %7.1f s  %6.0f%%" % [id, _cast.size(), r["pool"], r["regen"], r["demand"], r["dry"], float(r["held"]) * 100.0])
+
+
+func _equip(casts: Array, ranks: Dictionary) -> void:
+	_cast = casts.filter(func(id: String) -> bool: return int(ranks.get(id, 0)) > 0).slice(0, SkillTreeState.ACTIVE_SLOT_COUNT)
+	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
+		GameState.skill_tree.equipped_active_slots[i] = _cast[i] if i < _cast.size() else ""
 
 
 static func ranks_at(tree_id: String, level: int) -> Dictionary:

@@ -110,7 +110,7 @@ static func _register_default_trees() -> void:
 	m_echo_b.crit_chance_bonus = 0.06
 	var m_echo := _make_passive_node(
 		"mage_echo", "mage", "Eco de Maná",
-		"Las habilidades cuestan un 18/36% menos de maná.",
+		"Las habilidades cuestan un 10/20% menos de maná.",
 		"skill_mage_echo", 2, 1, 2, ["mage_mind"], 3,
 		GameEnums.DamageType.WHITE_MAGIC, m_echo_b, "mana_efficiency"
 	)
@@ -158,7 +158,7 @@ static func _register_default_trees() -> void:
 	w_harv_b.flat_dark_damage = 12.0
 	var w_harvest := _make_passive_node(
 		"warlock_harvest", "warlock", "Cosecha Abisal",
-		"Al derrotar a un enemigo recuperas 3/6 de Vida y 6/12 de Maná.",
+		"Al derrotar a un enemigo recuperas 3/6 de Vida y 4/8 de Maná, hasta un 1% de tu barra por segundo.",
 		"skill_warlock_harvest", 2, 1, 2, ["warlock_pact"], 3,
 		GameEnums.DamageType.DARK_MAGIC, w_harv_b, "kill_harvest"
 	)

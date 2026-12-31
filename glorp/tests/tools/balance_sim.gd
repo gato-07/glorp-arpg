@@ -43,6 +43,12 @@ const BOSSES: Dictionary = {
 }
 
 
+## Maná: segundos que dura la barra lanzando sin parar y parte de las habilidades que se sostiene luego
+## (medias de `run_tree_bench.gd -- real mana`).
+const BAR_TIME: float = 13.0
+const HELD: float = 0.37
+
+
 class Hero:
 	extends RefCounted
 	var level: int = 1
@@ -52,6 +58,7 @@ class Hero:
 	var eq := Equipment.new()
 	var stats: ComputedStats = null
 	var dps: float = 0.0
+	var lean_dps: float = 0.0 # con la barra de maná ya vacía
 	var blow: float = 0.0 # daño de un golpe de arma, sin críticos
 	var ehp: float = 0.0
 	var points: Dictionary = {}
@@ -74,11 +81,18 @@ class Hero:
 		# Una habilidad típica: escuela dominante + parte física, con la espera de SkillTuning.
 		var skill: float = (maxf(stats.white_damage, maxf(stats.dark_damage, stats.tech_damage)) * 1.2 + stats.physical_damage * 0.6) * 1.85
 		blow = hit
-		dps = hit * stats.attack_speed * gun_crit + skill / (1.95 * (1.0 - stats.cooldown_reduction)) * crit
+		var arm: float = hit * stats.attack_speed * gun_crit
+		var casts: float = skill / (1.95 * (1.0 - stats.cooldown_reduction)) * crit
+		dps = arm + casts
+		lean_dps = arm + casts * HELD
 		var taken: float = 0.0
 		for t: int in range(4):
 			taken += StatCalculator.calculate_incoming_damage(100.0, t, stats) / 400.0
 		ehp = stats.max_hp / taken
+
+	## Segundos en quitar `life`: primero con la barra llena y luego a lo que da la regeneración.
+	func time_to_kill(life: float) -> float:
+		return life / dps if life <= dps * BAR_TIME else BAR_TIME + (life - dps * BAR_TIME) / lean_dps
 
 	## Nivel con decimales: lo que falta para el siguiente también es avance.
 	func progress(gs: Node) -> float:
@@ -238,14 +252,14 @@ func _zone(id: String, h: Hero, rng: RandomNumberGenerator, uniques: String, out
 	var boss: String = str(ZoneRegistry.get_zone(id)["boss"])
 	if boss != "":
 		var b: Array = BOSSES[boss]
-		row["boss_ttk"] = (float(b[0]) + float(b[1]) * maxi(2, zl)) * ZoneDifficulty.hp_mult(step, true) * ZoneDifficulty.late_hp(zl) / h.dps
+		row["boss_ttk"] = h.time_to_kill((float(b[0]) + float(b[1]) * maxi(2, zl)) * ZoneDifficulty.hp_mult(step, true) * ZoneDifficulty.late_hp(zl))
 		row["boss_hits"] = h.ehp / ZoneDifficulty.boss_hit(BOSS_BLOW, zl)
 		h.gain(int(float(b[2]) * ZoneDifficulty.catch_up(zl, h.level)), gs)
 		_loot_in(h, "boss", zl, tier, rng, row, uniques)
 		h.gain(int(QUEST_XP * float(gs.call("_xp_threshold_for_level", zl))), gs)
 	else:
 		var type: String = str(ZoneRegistry.guardian_of(id)["type"])
-		row["boss_ttk"] = (Enemy.GUARDIAN_HP[0] + Enemy.GUARDIAN_HP[1] * zl) * ZoneDifficulty.hp_mult(step, false) * ZoneDifficulty.late_hp(zl) / h.dps
+		row["boss_ttk"] = h.time_to_kill((Enemy.GUARDIAN_HP[0] + Enemy.GUARDIAN_HP[1] * zl) * ZoneDifficulty.hp_mult(step, false) * ZoneDifficulty.late_hp(zl))
 		row["boss_hits"] = h.ehp / ((Enemy.GUARDIAN_DAMAGE[0] + Enemy.GUARDIAN_DAMAGE[1] * zl) * ZoneDifficulty.damage_mult(step))
 		h.gain(_xp(type, zl, h.level, CHAMPION_XP * Enemy.GUARDIAN_XP), gs)
 		_loot_in(h, "guardian", zl, tier, rng, row, uniques)

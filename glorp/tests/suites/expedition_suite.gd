@@ -180,11 +180,16 @@ func _test_scroll() -> void:
 
 
 func _test_next_expedition() -> void:
-	var old: int = hash(_wr.expedition.memory("overworld").zone.tiles)
+	var before: ZoneData = _wr.expedition.memory("overworld").zone
+	var old: int = hash(before.tiles)
+	var walked: int = before.explored.count(1)
 	_wr.expedition.memory("overworld").boss_dead = true
 	GameState.defeated_bosses["overworld"] = true
 	await _go("overworld")
-	_check.call(hash(_wr.current_zone.tiles) != old, "Otra expedición, otro mapa")
+	var now: ZoneData = _wr.current_zone
+	_check.call(now != before and hash(now.tiles) == old, "Otra expedición, el mismo mapa")
+	_check.call(now.explored.count(1) >= walked and now.seen.count(1) < walked, "Se recuerda lo explorado (%d de %d), aún sin volver a ver" % [now.explored.count(1), walked])
+	_check.call(now.chests != before.chests and now.pois != before.pois, "Cofres y lugares cambian de sitio")
 	_check.call(_tree.get_nodes_in_group("boss").filter(func(n: Node) -> bool: return not n.is_queued_for_deletion()).size() == 1, "El jefe ha vuelto aunque cayera alguna vez")
 	_check.call(GameState.opened_chests.is_empty() and _wr.expedition.portal.is_empty(), "Cofres cerrados y portal viejo fuera")
 	_check.call(_wr.expedition.zones.keys() == ["overworld"], "Las zonas de la anterior se sueltan")

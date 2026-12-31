@@ -13,19 +13,16 @@ const TRIES: int = 260
 const NOOK_POOL: int = 24
 
 
-static func place(zone: ZoneData) -> void:
+static func place(zone: ZoneData, roll: int = 0) -> void:
 	zone.pois.clear()
 	var zone_kind: String = ZoneRegistry.kind_of(zone.id)
 	if zone_kind != "main" and zone_kind != "mid":
 		return
 	var rng := RandomNumberGenerator.new()
-	rng.seed = zone.zone_seed ^ SALT ^ zone.id.hash()
+	rng.seed = zone.zone_seed ^ SALT ^ zone.id.hash() ^ (roll * 0x9E3779B1)
 	var arrival: Vector2i = zone.spawns.get("default", Vector2i.ZERO) as Vector2i
 	var seen: PackedByteArray = ZoneGenerator.flood(zone, arrival)
-	var props: Dictionary = {}
-	for p: Dictionary in zone.props:
-		if not str(p["prop_id"]).begins_with("decal_"):
-			props[p["tile"]] = true
+	var props: Dictionary = solid_props(zone)
 	for kind: String in _draw_kinds(rng, rng.randi_range(MID_MIN, MID_MAX) if zone_kind == "mid" else rng.randi_range(MIN_COUNT, MAX_COUNT)):
 		var tile: Vector2i = _find_tile(zone, rng, seen, props, kind)
 		if tile.x < 0:
@@ -34,6 +31,14 @@ static func place(zone: ZoneData) -> void:
 		if kind == "shrine":
 			poi["variant"] = PoiCatalog.SHRINE_ORDER[rng.randi_range(0, PoiCatalog.SHRINE_ORDER.size() - 1)]
 		zone.pois.append(poi)
+
+
+static func solid_props(zone: ZoneData) -> Dictionary:
+	var props: Dictionary = {}
+	for p: Dictionary in zone.props:
+		if not str(p["prop_id"]).begins_with("decal_"):
+			props[p["tile"]] = true
+	return props
 
 
 ## Tipos distintos entre sí, al azar según su peso.
@@ -66,7 +71,7 @@ static func _find_tile(zone: ZoneData, rng: RandomNumberGenerator, seen: PackedB
 		var options: int = 0
 		for i: int in range(TRIES):
 			var t := Vector2i(rng.randi_range(4, zone.width - 5), rng.randi_range(5, zone.height - 5))
-			if seen[t.y * zone.width + t.x] == 0 or not _fits(zone, t, props, slack):
+			if seen[t.y * zone.width + t.x] == 0 or not fits(zone, t, props, slack):
 				continue
 			var open: int = _open_around(zone, t, 4)
 			if open < int(room * slack):
@@ -85,7 +90,7 @@ static func _find_tile(zone: ZoneData, rng: RandomNumberGenerator, seen: PackedB
 	return Vector2i(-1, -1)
 
 
-static func _fits(zone: ZoneData, t: Vector2i, props: Dictionary, slack: float) -> bool:
+static func fits(zone: ZoneData, t: Vector2i, props: Dictionary, slack: float) -> bool:
 	# Fuera de las calzadas al principio; pisable todo alrededor siempre
 	if slack > 0.6 and zone.get_tile(t.x, t.y) != ZoneData.TileType.FLOOR:
 		return false

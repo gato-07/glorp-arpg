@@ -33,6 +33,12 @@ const MIN_MOVE: float = 80.0
 const MAX_MOVE: float = 145.0
 const MOVE_PER_DEX: float = 0.30
 
+## Curvas del maná: cuánto suman los atributos y a partir de dónde se frenan.
+const MANA_GAIN: float = 55.0
+const MANA_EASE: float = 60.0
+const REGEN_GAIN: float = 1.6
+const REGEN_EASE: float = 2.5
+
 const MAX_COOLDOWN_REDUCTION: float = 0.40
 const MAX_LIFE_LEECH: float = 0.04
 
@@ -76,6 +82,23 @@ static func move_rate(extra: float, temporary: float = 1.0) -> float:
 	return maxf(MIN_MOVE, BASE_MOVE + soft_cap(raw, MAX_MOVE - BASE_MOVE))
 
 
+## Barra de maná: el nivel pone la base; Inteligencia, magias y equipo suman cada vez menos, sin tope.
+static func max_mana_for(level: int, total: StatBlock) -> float:
+	var raw: float = float(total.intelligence) * 8.0 + float(total.white_magic + total.dark_magic) * 2.0 + total.flat_mana
+	return maxf(10.0, 92.0 + float(level) * 3.2 + _taper(raw, MANA_GAIN, MANA_EASE))
+
+
+## Maná por segundo. Paga alrededor de un tercio de la rotación completa: el resto sale de la barra.
+static func mana_regen_for(level: int, total: StatBlock) -> float:
+	var raw: float = float(total.intelligence) * 0.35 + float(total.white_magic + total.dark_magic) * 0.10
+	return 3.5 + float(level) * 0.10 + _taper(raw, REGEN_GAIN, REGEN_EASE)
+
+
+## Rendimiento decreciente sin techo: cada vez que `raw` se dobla suma parecido. Lo negativo resta entero.
+static func _taper(raw: float, gain: float, ease_at: float) -> float:
+	return raw if raw <= 0.0 else gain * log(1.0 + raw / ease_at)
+
+
 static func compute(
 	level: int,
 	allocated: StatBlock,
@@ -103,9 +126,9 @@ static func compute(
 	var w_avg: float = (w_min + w_max) * 0.5
 
 	result.max_hp = maxf(20.0, 80.0 + float(level) * 12.0 + float(total.vitality) * 14.0 + total.flat_hp)
-	result.max_mana = maxf(10.0, 45.0 + float(level) * 5.0 + float(total.intelligence) * 8.0 + float(total.white_magic + total.dark_magic) * 2.0 + total.flat_mana)
+	result.max_mana = max_mana_for(level, total)
 	result.hp_regen = 4.0 + float(total.vitality) * 0.5 + float(total.white_magic) * 0.3
-	result.mana_regen = 2.0 + float(total.intelligence) * 0.35 + float(total.white_magic + total.dark_magic) * 0.10
+	result.mana_regen = mana_regen_for(level, total)
 
 	result.physical_damage = maxf(1.0, w_avg / ATTACK_WEIGHT + float(total.strength) * 1.8 + total.flat_physical_damage)
 	result.white_damage = maxf(0.0, float(total.white_magic) * 2.2 + total.flat_white_damage)

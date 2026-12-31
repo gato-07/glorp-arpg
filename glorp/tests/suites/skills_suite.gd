@@ -298,6 +298,7 @@ func _test_mage() -> void:
 	var procs: int = 0
 	for i: int in range(400):
 		_player.passives.clearcast = false
+		_player.passives.clearcast_cd = 0.0
 		e.take_damage(1.0, PHYS, true)
 		procs += 1 if _player.passives.clearcast else 0
 	_ok(absf(float(procs) / 400.0 - 0.55) < 0.09, "Lucidez salta un 55%% (%d/400)" % procs)
@@ -342,7 +343,8 @@ func _test_warlock() -> void:
 	_ok(_cast("warlock_entropy"), "Contrato lanza sin maná")
 	await _secs(0.2)
 	_ok(absf(_lost(e) / plain - 1.15) < 0.01, "Contrato: +15%% de daño (%.3f)" % (_lost(e) / plain))
-	_ok(_gs.current_hp < 100.0 and _gs.current_hp >= 59.4, "Contrato cobra 1.5 de Vida por punto")
+	var price: float = _db.get_node("warlock_entropy").mana_cost / _gs.computed_stats.max_mana * _gs.computed_stats.max_hp * PlayerPassives.BLOOD_PRICE[0]
+	_ok(absf(100.0 - _gs.current_hp - price) < 0.5, "Contrato cobra Vida según la parte de la barra que falta (%.1f)" % price)
 	_gs.current_mana = 0.0
 	_gs.current_hp = 5.0
 	_ok(not _cast("warlock_entropy") and _gs.current_hp >= 5.0, "Contrato nunca mata")

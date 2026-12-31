@@ -54,8 +54,10 @@ var quests: QuestLog = QuestLog.new()
 var trades: TradeJournal = TradeJournal.new()
 ## Unidades ofrecidas ahora mismo en un trato, por uid de objeto. No se guarda.
 var reserved: Dictionary = {}
-## Número de salida desde el Bastión. Cada expedición estrena mapas, jefes, cofres y género de Bibb.
+## Número de salida desde el Bastión. Cada expedición trae jefes, cofres, lugares y género de Bibb nuevos.
 var expedition: int = 0
+## Mapas recordados de todas las expediciones
+var atlas: MapAtlas = MapAtlas.new()
 var play_time: float = 0.0
 var deaths: int = 0
 var created_at: int = 0
@@ -144,6 +146,7 @@ func start_new_run(seed_override: int = -1, start_weapon_id: String = "") -> voi
 	trades = TradeJournal.new()
 	reserved = {}
 	expedition = 0
+	atlas = MapAtlas.new()
 	LegendaryOdds.pity = 0.0
 	merchant = MerchantStock.new()
 	merchant.reset(run_seed)
@@ -194,7 +197,7 @@ func to_dict() -> Dictionary:
 		"codex": codex.keys(), "legend_pity": LegendaryOdds.pity,
 		"merchant": merchant.to_dict(), "bizarre_market": bizarre_market.to_dict(), "quests": quests.to_dict(), "trades": trades.to_dict(), "expedition": expedition, "appearance": appearance.duplicate(),
 		"origin_story": origin_story,
-		"play_time": play_time, "deaths": deaths,
+		"play_time": play_time, "deaths": deaths, "atlas": atlas.to_list(),
 	}
 
 
@@ -258,6 +261,8 @@ func load_dict(d: Dictionary) -> void:
 	trades.load_dict(_dict_of(d, "trades"))
 	reserved = {}
 	expedition = maxi(0, _int_of(d, "expedition", 0))
+	atlas = MapAtlas.new()
+	atlas.load_list(d.get("atlas"))
 	merchant = MerchantStock.new()
 	if d.get("merchant") is Dictionary:
 		merchant.load_dict(d["merchant"] as Dictionary)
@@ -296,10 +301,7 @@ func _load_skills(d: Dictionary) -> SkillTreeState:
 			st.ranks[id] = kept
 		st.unspent_skill_points += rank - kept
 	var slots: Array = d.get("skill_slots") as Array if d.get("skill_slots") is Array else []
-	for i: int in range(mini(slots.size(), SkillTreeState.ACTIVE_SLOT_COUNT)):
-		var id: String = str(slots[i])
-		if id != "" and st.get_equipped_slot_for(id) == -1:
-			st.equip_active_skill(id, i)
+	st.restore_slots(slots)
 	return st
 
 
@@ -765,11 +767,10 @@ func _on_enemy_killed_by_player(world_pos: Vector2) -> void:
 	var rank: int = get_tag_rank("kill_harvest")
 	if rank <= 0 or computed_stats == null:
 		return
-	var mana_gain: float = 6.0 * float(rank)
 	# La Vida comparte tope con el resto de la curación: Player.apply_leech
 	var player: Player = get_tree().get_first_node_in_group("player") as Player if is_inside_tree() else null
 	var hp_gain: float = player.apply_leech(3.0 * float(rank)) if player != null else 0.0
-	current_mana = minf(computed_stats.max_mana, current_mana + mana_gain)
+	var mana_gain: float = player.passives.gain_mana(4.0 * float(rank)) if player != null else 0.0
 	if is_inside_tree():
 		EventBus.player_vitals_changed.emit(
 			current_hp,

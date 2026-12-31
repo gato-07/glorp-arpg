@@ -15,6 +15,8 @@ const WALL_COL: Color = Color(0.68, 0.64, 0.56, 0.80)
 const PATH_COL: Color = Color(0.46, 0.39, 0.30, 0.70)
 const ACCENT_COL: Color = Color(0.26, 0.96, 0.90, 0.72)
 const FLOOR_COL: Color = Color(0.22, 0.25, 0.34, 0.60)
+## Lo recordado de otras expediciones y aún no visto en esta se dibuja más apagado.
+const RECALLED: float = 0.55
 const GAP_COL: Color = Color(0.10, 0.20, 0.32, 0.55)
 
 var zone_ref: ZoneData = null
@@ -162,7 +164,7 @@ func _draw() -> void:
 
 	# Cofres vistos y sin abrir (dorado)
 	for ch: Vector2i in zone_ref.chests:
-		if zone_ref.is_explored(ch.x, ch.y) and not Net.world.opened_chests().has(zone_ref.chest_key(ch)):
+		if zone_ref.is_seen(ch.x, ch.y) and not Net.world.opened_chests().has(zone_ref.chest_key(ch)):
 			var cp := _tile_center(origin_x, origin_y, ch, cell)
 			if inner.has_point(cp):
 				draw_rect(Rect2(cp.x - 1.5, cp.y - 1.5, 3.0, 3.0), Color("#FFD94A"), true)
@@ -269,7 +271,10 @@ func _refresh_map(player_tile: Vector2i) -> void:
 	for ty: int in range(area.position.y, area.end.y):
 		for tx: int in range(area.position.x, area.end.x):
 			if zone_ref.is_explored(tx, ty):
-				_map_img.set_pixel(tx, ty, _tile_color(zone_ref.get_tile(tx, ty)))
+				var c: Color = _tile_color(zone_ref.get_tile(tx, ty))
+				if not zone_ref.is_seen(tx, ty):
+					c.a *= RECALLED
+				_map_img.set_pixel(tx, ty, c)
 	if full:
 		_map_tex = ImageTexture.create_from_image(_map_img)
 	else:

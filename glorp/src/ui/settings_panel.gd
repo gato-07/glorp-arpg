@@ -14,6 +14,10 @@ var sliders: Dictionary = {}
 var light_buttons: Dictionary = {}
 ## «Movimiento de cámara» (CameraDirector)
 var camera_button: Button
+## «Barra extra de habilidades» y el panel que asigna las teclas (SkillKeys)
+var extra_button: Button
+var keys_button: Button
+var keybind_panel: KeybindPanel
 var _value_labels: Dictionary = {}
 var _mute_btn: Button
 
@@ -60,6 +64,7 @@ func _ready() -> void:
 		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		UiTheme.style_slider(sl)
+		sl.focus_mode = Control.FOCUS_ALL
 		sl.value_changed.connect(_on_slider_changed.bind(bus))
 		sl.drag_ended.connect(_on_drag_ended.bind(bus))
 		row.add_child(sl)
@@ -112,6 +117,32 @@ func _ready() -> void:
 		refresh())
 	cam_row.add_child(camera_button)
 
+	var extra_row := HBoxContainer.new()
+	box.add_child(extra_row)
+	var extra_lbl := Label.new()
+	extra_lbl.text = "Barra extra de habilidades"
+	extra_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	extra_lbl.add_theme_font_size_override("font_size", 10)
+	extra_lbl.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
+	extra_row.add_child(extra_lbl)
+	extra_button = Button.new()
+	extra_button.custom_minimum_size = Vector2(50.0, 20.0)
+	extra_button.add_theme_font_size_override("font_size", 9)
+	extra_button.pressed.connect(func() -> void:
+		SkillKeys.set_extra_enabled(not SkillKeys.extra_enabled())
+		SoundManager.play_sfx("ui_click")
+		refresh())
+	extra_row.add_child(extra_button)
+
+	keys_button = Button.new()
+	keys_button.text = "Teclas de habilidades"
+	keys_button.custom_minimum_size = Vector2(0.0, 22.0)
+	keys_button.add_theme_font_size_override("font_size", 10)
+	keys_button.pressed.connect(func() -> void:
+		SoundManager.play_sfx("ui_click")
+		keybind_panel.open_panel())
+	box.add_child(keys_button)
+
 	_mute_btn = Button.new()
 	_mute_btn.custom_minimum_size = Vector2(0.0, 22.0)
 	_mute_btn.add_theme_font_size_override("font_size", 10)
@@ -123,16 +154,25 @@ func _ready() -> void:
 	)
 	box.add_child(_mute_btn)
 
+	keybind_panel = KeybindPanel.new()
+	add_child(keybind_panel)
+	keybind_panel.closed.connect(func() -> void:
+		refresh()
+		keys_button.grab_focus(true))
+
 
 func open_panel() -> void:
 	refresh()
 	visible = true
+	# El teclado empieza aquí; el marco del foco no sale hasta que se usa.
+	(sliders["Master"] as HSlider).grab_focus(true)
 
 
 func close_panel() -> void:
 	if not visible:
 		return
 	_save()
+	keybind_panel.visible = false
 	visible = false
 	closed.emit()
 
@@ -145,13 +185,17 @@ func refresh() -> void:
 		(_value_labels[bus] as Label).text = "%d%%" % int(v)
 	for q: int in light_buttons:
 		var on: bool = q == LightField.quality()
-		UiTheme.style_button(light_buttons[q] as Button, UiTheme.BRASS_BRIGHT if on else UiTheme.BRASS_BORDER, on, 4, 2)
+		KeybindPanel.style(light_buttons[q] as Button, UiTheme.BRASS_BRIGHT if on else UiTheme.BRASS_BORDER, on, 4, 2)
 	var moves: bool = CameraDirector.is_enabled()
 	camera_button.text = "Sí" if moves else "No"
-	UiTheme.style_button(camera_button, UiTheme.BRASS_BRIGHT if moves else UiTheme.BRASS_BORDER, moves, 4, 2)
+	KeybindPanel.style(camera_button, UiTheme.BRASS_BRIGHT if moves else UiTheme.BRASS_BORDER, moves, 4, 2)
+	var extra: bool = SkillKeys.extra_enabled()
+	extra_button.text = "Sí" if extra else "No"
+	KeybindPanel.style(extra_button, UiTheme.BRASS_BRIGHT if extra else UiTheme.BRASS_BORDER, extra, 4, 2)
+	KeybindPanel.style(keys_button, UiTheme.BRASS_BORDER, false, 6, 2)
 	var muted: bool = SoundManager.muted
 	_mute_btn.text = "Activar sonido" if muted else "Silenciar todo"
-	UiTheme.style_button(_mute_btn, UiTheme.CRIMSON_BLOOD if muted else UiTheme.BRASS_BORDER, false, 6, 2)
+	KeybindPanel.style(_mute_btn, UiTheme.CRIMSON_BLOOD if muted else UiTheme.BRASS_BORDER, false, 6, 2)
 	modulate_sliders(muted)
 
 

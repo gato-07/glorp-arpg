@@ -16,6 +16,9 @@ var _row: HBoxContainer
 var _scroll: ScrollContainer
 var _play_btn: Button
 var _delete_btn: Button
+var _heading: Control
+var _bottom: HBoxContainer
+var _pressed_id: String = "" # tarjeta que recibió el último clic suelto
 var _confirm: Control
 var _confirm_text: Label
 var _confirm_info: Label
@@ -26,7 +29,8 @@ var _confirm_no: Button
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(TitleScreen.make_heading("Personajes"))
+	_heading = TitleScreen.make_heading("Personajes")
+	add_child(_heading)
 
 	_scroll = ScrollContainer.new()
 	_scroll.position = Vector2(20.0, 60.0)
@@ -59,17 +63,24 @@ func _ready() -> void:
 	bottom.custom_minimum_size = Vector2(400.0, 28.0)
 	bottom.add_theme_constant_override("separation", 12)
 	add_child(bottom)
-	bottom.add_child(TitleScreen.make_button("Volver", false, back_requested.emit, 92.0))
-	_play_btn = TitleScreen.make_button("Jugar", true, _play_selected, 128.0)
+	_bottom = bottom
+	bottom.add_child(TitleScreen.make_button("Volver", false, back_requested.emit, 100.0, 0, "ui_back"))
+	_play_btn = TitleScreen.make_button("Jugar", true, _play_selected, 140.0, 0, "none")
 	bottom.add_child(_play_btn)
-	_delete_btn = TitleScreen.make_button("Borrar", false, _ask_delete, 92.0)
+	_delete_btn = TitleScreen.make_button("Borrar", false, _ask_delete, 100.0, 0, "ui_open")
 	_delete_btn.add_theme_color_override("font_color", Color("#e89aa4"))
 	bottom.add_child(_delete_btn)
 	_build_confirm()
 
 
+## Piezas que la portada hace entrar, con su dirección.
+func movers() -> Array[Array]:
+	return [[_heading, Vector2(0.0, -70.0)], [_scroll, Vector2(200.0, 0.0)], [_bottom, Vector2(0.0, 70.0)]]
+
+
 func open() -> void:
 	_close_confirm()
+	_pressed_id = ""
 	characters = SaveManager.list_characters()
 	var keep: String = selected_id
 	selected_id = ""
@@ -181,10 +192,15 @@ func _make_card(info: Dictionary) -> Button:
 	var corrupt: bool = bool(info["corrupt"])
 	b.set_meta("id", id)
 	b.focus_entered.connect(_select.bind(id))
-	b.pressed.connect(func() -> void: SoundManager.play_sfx("ui_click"))
+	b.focus_entered.connect(TitleButton.tick)
+	b.pressed.connect(func() -> void: SoundManager.play_sfx("ui_press"))
 	b.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and (e as InputEventMouseButton).double_click and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-			_play_selected()
+		var mb: InputEventMouseButton = e as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			# El doble clic vale si los dos fueron aquí: uno dado en el menú no lanza la partida
+			if mb.double_click and _pressed_id == id:
+				_play_selected()
+			_pressed_id = id
 		elif e.is_action_pressed("ui_accept"):
 			b.accept_event()
 			_play_selected()
@@ -229,10 +245,13 @@ func _make_new_card() -> Button:
 	b.name = "NewCard"
 	b.set_meta("id", "")
 	b.pressed.connect(func() -> void:
-		SoundManager.play_sfx("ui_click")
+		SoundManager.play_sfx("ui_press")
 		create_requested.emit()
 	)
-	b.focus_entered.connect(func() -> void: _style_card(b, true))
+	b.focus_entered.connect(func() -> void:
+		_style_card(b, true)
+		TitleButton.tick()
+	)
 	b.focus_exited.connect(func() -> void: _style_card(b, false))
 	var sign := Control.new()
 	sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -280,7 +299,7 @@ func _build_confirm() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
-	_confirm_no = TitleScreen.make_button("Conservar", true, _close_confirm, 104.0)
+	_confirm_no = TitleScreen.make_button("Conservar", true, _close_confirm, 104.0, 0, "ui_back")
 	row.add_child(_confirm_no)
 	_confirm_yes = TitleScreen.make_button("Borrar", false, _delete_selected, 104.0)
 	_confirm_yes.add_theme_color_override("font_color", Color("#ff94a0"))

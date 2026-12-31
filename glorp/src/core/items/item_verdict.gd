@@ -96,7 +96,7 @@ static func of(item: ItemInstance, synced: bool = false) -> ItemVerdict:
 
 ## Olvida lo calculado si el personaje ya no es el mismo.
 static func sync() -> void:
-	var now: Array = [GameState.level, GameState.allocated_attrs.to_dict(), GameState.skill_tree.ranks, GameState.skill_tree.equipped_active_slots]
+	var now: Array = [GameState.level, GameState.allocated_attrs.to_dict(), GameState.skill_tree.ranks, GameState.skill_tree.usable_slots()]
 	for s: int in GameState.equipment.slots:
 		var it: ItemInstance = GameState.equipment.get_item(s)
 		now.append([it.uid, it.item_level, it.affixes] if it != null else s)
@@ -179,7 +179,7 @@ static func _best_hand(eq: Equipment) -> int:
 # Daño por segundo de las habilidades equipadas.
 static func _skill_dps(s: ComputedStats) -> float:
 	var total: float = 0.0
-	for id: String in GameState.skill_tree.equipped_active_slots:
+	for id: String in GameState.skill_tree.usable_slots():
 		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(id) if id != "" else null
 		if node == null or not TREE_DAMAGE.has(node.tree_id):
 			continue
@@ -216,7 +216,7 @@ static func toughness(s: ComputedStats) -> float:
 
 
 static func _has_actives() -> bool:
-	for id: String in GameState.skill_tree.equipped_active_slots:
+	for id: String in GameState.skill_tree.usable_slots():
 		if id != "":
 			return true
 	return false
@@ -438,7 +438,7 @@ static func _learn_useful() -> void:
 
 
 static func _feeds_skills(attr: String) -> bool:
-	for id: String in GameState.skill_tree.equipped_active_slots:
+	for id: String in GameState.skill_tree.usable_slots():
 		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(id) if id != "" else null
 		if node != null and float((TREE_DAMAGE.get(node.tree_id, {}) as Dictionary).get("physical" if attr == "strength" else attr, 0.0)) >= 0.5:
 			return true

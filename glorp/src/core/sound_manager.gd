@@ -18,7 +18,7 @@ var _volumes: Dictionary = DEFAULT_VOLUMES.duplicate()
 var _streams: Dictionary = {}
 var _streams_mutex: Mutex = Mutex.new()
 var _synth: RefCounted = SfxSynth.new()
-var _warm_task: int = -1
+var _warm_tasks: Array[int] = []
 var _quitting: bool = false
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_cursor: int = 0
@@ -35,14 +35,14 @@ func _ready() -> void:
 	_load_settings()
 	for _i: int in range(POOL_SIZE):
 		_add_voice()
-	_warm_task = WorkerThreadPool.add_task(_warm_up, false, "SFX synth")
+	warm(SfxSynth.IDS)
 
 
 func _exit_tree() -> void:
 	_quitting = true
-	if _warm_task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_warm_task)
-		_warm_task = -1
+	for task: int in _warm_tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_warm_tasks.clear()
 	if _save_timer >= 0.0:
 		save_settings()
 	for p: AudioStreamPlayer in _pool:
@@ -175,15 +175,26 @@ func get_stream(sfx_id: String) -> AudioStreamWAV:
 	return stream
 
 
-func _warm_up() -> void:
+## Sintetiza esos efectos en otro hilo; los que ya están no se repiten.
+func warm(ids: Array[String]) -> void:
+	if ids.all(func(id: String) -> bool: return _has_stream(id)):
+		return
+	_warm_tasks.append(WorkerThreadPool.add_task(_warm_up.bind(ids), false, "SFX synth"))
+
+
+func _has_stream(id: String) -> bool:
+	_streams_mutex.lock()
+	var has: bool = _streams.has(id)
+	_streams_mutex.unlock()
+	return has
+
+
+func _warm_up(ids: Array[String]) -> void:
 	var synth: RefCounted = SfxSynth.new()
-	for id: String in SfxSynth.IDS:
+	for id: String in ids:
 		if _quitting:
 			return
-		_streams_mutex.lock()
-		var ready_already: bool = _streams.has(id)
-		_streams_mutex.unlock()
-		if ready_already:
+		if _has_stream(id):
 			continue
 		var stream: AudioStreamWAV = synth.call("build", id) as AudioStreamWAV
 		_streams_mutex.lock()

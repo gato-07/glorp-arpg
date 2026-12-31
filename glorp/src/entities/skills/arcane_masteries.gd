@@ -5,7 +5,9 @@ extends RefCounted
 
 const VOW_REGEN: float = 0.005
 const MIND_LOW: float = 0.30
-const ECHO_MANA: float = 100.0
+## Lo que suma Mente Cristalina a la regeneración por debajo de MIND_LOW.
+const MIND_BOOST: float = 0.25
+const ECHO_MANA: float = 200.0
 const ORB_FLARE: float = 1.5
 const CLEARCAST_BANK: int = 2     ## Cargas guardadas además de la activa
 const LOW_LIFE: float = 0.35
@@ -63,9 +65,9 @@ func tick(delta: float) -> void:
 	# Voto de Luz: el escudo en pie cura.
 	if GameState.current_shield > 0.0 and GameState.current_hp < stats.max_hp and GameState.is_mastered("cleric_vow"):
 		_player.apply_leech(stats.max_hp * VOW_REGEN * delta)
-	# Mente Cristalina: sin apenas maná, la regeneración se triplica.
+	# Mente Cristalina: sin apenas maná, la regeneración sube un poco.
 	if GameState.current_mana < stats.max_mana * MIND_LOW and GameState.is_mastered("mage_mind"):
-		GameState.current_mana = minf(stats.max_mana, GameState.current_mana + stats.mana_regen * 2.0 * delta)
+		GameState.current_mana = minf(stats.max_mana, GameState.current_mana + stats.mana_regen * MIND_BOOST * delta)
 
 
 # --- Lanzamientos ---------------------------------------------------------------
@@ -134,10 +136,10 @@ func on_kill(enemy: Node2D) -> void:
 	if GameState.is_mastered("cleric_martyr"):
 		_player.passives.last_stand_cd = maxf(0.0, _player.passives.last_stand_cd - 2.0)
 	if blood_paid > 0.0:
-		GameState.current_hp = minf(stats.max_hp, GameState.current_hp + blood_paid)
-		GameState.spend_mana(0.0)
+		# Con el tope común de curación: si no, matar pagaría una rotación sin fin
+		var back: float = _player.apply_leech(blood_paid)
 		VfxArcane.play(_player, "wisp", here + Vector2(0.0, -8.0), {"to": _player.global_position - here})
-		EventBus.floating_text_requested.emit(_player.global_position + Vector2(0.0, -20.0), "+%d" % int(round(blood_paid)), Color("#FF63A5"))
+		EventBus.floating_text_requested.emit(_player.global_position + Vector2(0.0, -20.0), "+%d" % int(round(back)), Color("#FF63A5"))
 		blood_paid = 0.0
 	# Ejecutado = el golpe solo no lo mataba y aun así cayó en ese mismo instante.
 	var reaped: bool = _hit_id == enemy.get_instance_id() and _hit_frame == Engine.get_physics_frames() and not _hit_lethal

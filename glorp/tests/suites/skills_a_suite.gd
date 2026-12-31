@@ -331,7 +331,7 @@ func _test_mage_passives() -> void:
 		_gs.computed_stats.mana_regen = 2.0
 		_gs.current_mana = 0.0
 		await _secs(1.0)
-		_ok(absf(_gs.current_mana - (6.0 if m else 2.0)) < 0.3, "%s: con poco maná recupera %.1f" % [_tag("Mente", m), _gs.current_mana])
+		_ok(absf(_gs.current_mana - (2.0 * (1.0 + ArcaneMasteries.MIND_BOOST) if m else 2.0)) < 0.2, "%s: con poco maná recupera %.1f" % [_tag("Mente", m), _gs.current_mana])
 		var high: float = _gs.computed_stats.max_mana * 0.6
 		_gs.current_mana = high
 		await _secs(1.0)
@@ -347,10 +347,10 @@ func _test_mage_passives() -> void:
 			_cast("mage_nova")
 			cds.append(_player._cooldowns[2])
 		var halves: int = cds.filter(func(v: float) -> bool: return absf(v - cds[0] * 0.5) < 0.05).size()
-		# 30 de maná con un 36% menos son 19.2: el sexto lanzamiento pasa de 100.
+		# 46 de maná con un 20% menos son 36,8: el sexto lanzamiento pasa de 200.
 		_ok(halves == (1 if m else 0), "%s: esperas a la mitad %d" % [_tag("Eco", m), halves])
 		if m:
-			_ok(absf(cds[6] - cds[0] * 0.5) < 0.05, "Eco: la siguiente a los 100 de maná")
+			_ok(absf(cds[6] - cds[0] * 0.5) < 0.05, "Eco: la siguiente a los 200 de maná")
 
 	for c: Array in _pair("mage_orbs"):
 		var m: bool = c[1]
@@ -374,9 +374,11 @@ func _test_mage_passives() -> void:
 		await _reset({"mage_clearcast": c[0], "mage_nova": 1})
 		var e: Node2D = _dummy(Vector2(140.0, 0.0))
 		for i: int in range(200):
+			_player.passives.clearcast_cd = 0.0
 			e.take_damage(1.0, PHYS, true)
 		var free: int = 0
 		for i: int in range(5):
+			_gs.current_mana = _gs.computed_stats.max_mana
 			var mana: float = _gs.current_mana
 			_cast("mage_nova")
 			free += 1 if is_equal_approx(_gs.current_mana, mana) else 0
@@ -535,7 +537,8 @@ func _test_warlock_passives() -> void:
 			await _secs(wait)
 			_dummy(Vector2(140.0, 0.0), 1.0).take_damage(10.0, PHYS)
 			var back: float = paid - (_gs.computed_stats.max_hp - _gs.current_hp)
-			_ok(paid > 5.0 and absf(back - (paid if m and wait < 4.0 else 0.0)) < 0.1, "%s, a los %.1fs: vuelven %.1f de %.1f" % [_tag("Contrato", m), wait, back, paid])
+			var most: float = minf(paid, _gs.computed_stats.max_hp * PlayerPassives.HEAL_CAP * PlayerPassives.HEAL_CAP_STORE)
+			_ok(paid > 5.0 and absf(back - (most if m and wait < 4.0 else 0.0)) < 0.1, "%s, a los %.1fs: vuelven %.1f de %.1f" % [_tag("Contrato", m), wait, back, paid])
 
 	for c: Array in _pair("warlock_execute"):
 		var m: bool = c[1]

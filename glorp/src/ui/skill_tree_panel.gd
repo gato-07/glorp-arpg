@@ -15,8 +15,9 @@ const COLS: int = 3
 const GRAPH_PAD := Vector2(18.0, 10.0)
 ## La ficha tiene sitio fijo para cada parte; solo se adapta el texto de dentro.
 const DETAIL_TEXT_WIDTH: float = 214.0
-const SLOT_LABELS: Array[String] = SkillTreeState.SLOT_LABELS
 const EQUIP_SLOT_SIZE: float = 28.0
+## Con la barra extra encendida caben los doce huecos, algo más pequeños, en el sitio de la ayuda.
+const EQUIP_SLOT_SMALL: float = 26.0
 
 var _trees: Array[SkillTreeDefinition] = []
 var _selected_tree_id: String = ""
@@ -48,6 +49,8 @@ var _hover_node_id: String = ""
 # Barra de equipamiento: siempre visible, un hueco por tecla
 var _slot_cells: Array[Panel] = []
 var _slot_icons: Array[TextureRect] = []
+var _slot_keys: Array[Label] = []
+var _extra_gap: Control
 var _slot_hint: Label
 var _drop_hover: int = -1
 
@@ -191,6 +194,8 @@ func _exit_tree() -> void:
 		EventBus.skill_tree_changed.disconnect(refresh)
 	if EventBus.skill_slots_changed.is_connected(refresh):
 		EventBus.skill_slots_changed.disconnect(refresh)
+	if EventBus.skill_keys_changed.is_connected(refresh):
+		EventBus.skill_keys_changed.disconnect(refresh)
 	if EventBus.shards_changed.is_connected(_on_shards_changed):
 		EventBus.shards_changed.disconnect(_on_shards_changed)
 	if EventBus.player_level_changed.is_connected(_on_level_changed):
@@ -222,6 +227,8 @@ func _connect_signals() -> void:
 		EventBus.skill_tree_changed.connect(refresh)
 	if not EventBus.skill_slots_changed.is_connected(refresh):
 		EventBus.skill_slots_changed.connect(refresh)
+	if not EventBus.skill_keys_changed.is_connected(refresh):
+		EventBus.skill_keys_changed.connect(refresh)
 	if not EventBus.shards_changed.is_connected(_on_shards_changed):
 		EventBus.shards_changed.connect(_on_shards_changed)
 	if not EventBus.player_level_changed.is_connected(_on_level_changed):
@@ -446,7 +453,12 @@ func _build_equip_bar(root: VBoxContainer) -> void:
 	bar.add_child(gap)
 
 	for i: int in range(SkillTreeState.ACTIVE_SLOT_COUNT):
+		if i == SkillTreeState.MAIN_SLOT_COUNT:
+			_extra_gap = Control.new()
+			_extra_gap.custom_minimum_size = Vector2(2.0, 0.0)
+			bar.add_child(_extra_gap)
 		var cell := Panel.new()
+		cell.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		cell.custom_minimum_size = Vector2(EQUIP_SLOT_SIZE, EQUIP_SLOT_SIZE)
 		cell.mouse_filter = Control.MOUSE_FILTER_STOP
 		cell.set_drag_forwarding(_drag_from_slot.bind(i, cell), _can_drop_on_slot.bind(i), _drop_on_slot.bind(i))
@@ -468,7 +480,6 @@ func _build_equip_bar(root: VBoxContainer) -> void:
 
 		var key := Label.new()
 		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		key.text = SLOT_LABELS[i]
 		key.position = Vector2(2.0, -2.0)
 		key.add_theme_font_size_override("font_size", 7)
 		key.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT)
@@ -476,6 +487,7 @@ func _build_equip_bar(root: VBoxContainer) -> void:
 		key.add_theme_constant_override("outline_size", 3)
 		cell.add_child(key)
 		_slot_cells.append(cell)
+		_slot_keys.append(key)
 		_slot_icons.append(ico)
 
 	_slot_hint = Label.new()
@@ -682,7 +694,14 @@ func _equip(id: String, slot_idx: int) -> void:
 func _refresh_slots() -> void:
 	var st: SkillTreeState = GameState.skill_tree
 	var can_place: bool = _is_equippable(_selected_node_id)
+	var wide: bool = SkillKeys.extra_enabled()
+	var hint: String = "Clic en un hueco para colocarla\nClic derecho para quitar" if can_place else "Arrastra aquí tus habilidades\nClic derecho para quitar"
+	_extra_gap.visible = wide
 	for i: int in range(_slot_cells.size()):
+		_slot_cells[i].visible = i < SkillKeys.slot_count()
+		_slot_cells[i].custom_minimum_size = Vector2.ONE * (EQUIP_SLOT_SMALL if wide else EQUIP_SLOT_SIZE)
+		_slot_cells[i].tooltip_text = hint if wide else ""
+		_slot_keys[i].text = SkillKeys.label(i)
 		var id: String = st.get_equipped_skill_id(i)
 		var node: SkillNodeDefinition = SkillTreeDatabase.get_node(id) if id != "" else null
 		var border: Color = Color(0.40, 0.44, 0.55, 0.9)
@@ -695,7 +714,7 @@ func _refresh_slots() -> void:
 		var bright: bool = _drop_hover == i or (node != null and id == _selected_node_id)
 		_slot_cells[i].add_theme_stylebox_override("panel", _flat_box(border, Color(0.05, 0.058, 0.09, 0.98), 2 if bright else 1, 2))
 		_slot_icons[i].texture = PixelArtFactory.get_skill_icon(node.icon_id) if node != null else null
-	_slot_hint.text = "Clic en un hueco para colocarla\nClic derecho para quitar" if can_place else "Arrastra aquí tus habilidades\nClic derecho para quitar"
+	_slot_hint.text = "" if wide else hint
 
 
 func _set_hover(id: String) -> void:
@@ -950,7 +969,7 @@ func _rebuild_graph() -> void:
 		cell.add_child(ico)
 
 		# Equipped hotkey badge top-left
-		if node.is_active and eq_slot >= 0 and eq_slot < SLOT_LABELS.size():
+		if node.is_active and eq_slot >= 0:
 			var eq_bg := PanelContainer.new()
 			eq_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			eq_bg.position = Vector2(-6.0, -6.0)
@@ -960,7 +979,7 @@ func _rebuild_graph() -> void:
 			)
 			var eq_lbl := Label.new()
 			eq_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			eq_lbl.text = SLOT_LABELS[eq_slot]
+			eq_lbl.text = SkillKeys.label(eq_slot)
 			eq_lbl.add_theme_font_size_override("font_size", 7)
 			eq_lbl.add_theme_color_override("font_color", UiTheme.TESLA_CYAN)
 			eq_bg.add_child(eq_lbl)
@@ -1097,7 +1116,7 @@ func _refresh_detail_card() -> void:
 
 	if node.is_active:
 		var mana_lbl := Label.new()
-		mana_lbl.text = "%d maná  ·  %.1fs de espera" % [int(round(node.mana_cost)), node.cooldown]
+		mana_lbl.text = "%d maná  ·  %.1fs de espera" % [roundi(SkillTuning.paid_cost(node.mana_cost, GameState.get_tag_rank("mana_efficiency"))), node.cooldown]
 		mana_lbl.add_theme_font_size_override("font_size", 8)
 		mana_lbl.add_theme_color_override("font_color", UiTheme.ARCANE_BLUE)
 		_detail_stats_box.add_child(mana_lbl)
@@ -1139,9 +1158,9 @@ func _on_invest_pressed() -> void:
 		var bound_slot: int = int(res.get("auto_bound_slot", -1))
 		var new_rank: int = GameState.get_skill_rank(_selected_node_id)
 		var nname: String = node.display_name if node != null else _selected_node_id
-		if bound_slot >= 0 and bound_slot < SLOT_LABELS.size():
+		if bound_slot >= 0:
 			EventBus.toast_message.emit(
-				"¡%s aprendida! Asignada a [%s]" % [nname, SLOT_LABELS[bound_slot]],
+				"¡%s aprendida! Asignada a %s" % [nname, SkillKeys.place_name(bound_slot)],
 				UiTheme.AETHER_GOLD
 			)
 		else:
