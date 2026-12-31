@@ -276,7 +276,7 @@ func _update_enemy_sleep() -> void:
 			continue
 		var asleep: bool = enemy.process_mode == Node.PROCESS_MODE_DISABLED
 		var limit: float = WAKE_DIST if asleep else SLEEP_DIST
-		var far: bool = Targets.nearest_sq(get_tree(), enemy.global_position) > limit * limit and not enemy.status.any_active()
+		var far: bool = Targets.nearest_sq(get_tree(), enemy.global_position) > limit * limit and not enemy.status.any_active() and not enemy.is_alert()
 		if far != asleep:
 			enemy.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
 			enemy.visible = not far
@@ -490,6 +490,7 @@ func load_zone(zone_id: String, spawn_tag: String = "default") -> void:
 	memory.visited = true
 	_spawn_boss_if_needed(current_zone, memory.level)
 	_restore_loot(memory)
+	FoePaths.prepare(current_zone)
 	_hazards.build(current_zone, memory.level)
 	_light.build(current_zone, _zone_renderer.light_sources())
 	_breakables.light()
@@ -742,6 +743,9 @@ func _spawn_interactables(zone: ZoneData) -> void:
 		_spawn_table(zone.tile_to_world(zone.table_tile))
 	if zone.juan_tile.x >= 0:
 		_add_interactable(WorldInteractable.Kind.JUAN, "Encargos", "npc_juan", zone.tile_to_world(zone.juan_tile))
+
+	if zone.stash_tile.x >= 0:
+		_add_interactable(WorldInteractable.Kind.STASH, "Abrir tu alijo", StashArt.SPRITE_ID, zone.tile_to_world(zone.stash_tile))
 
 	if zone.slot_tile.x >= 0:
 		_add_interactable(WorldInteractable.Kind.SLOT, "Tragaperras de Bibb", "slot_machine", zone.tile_to_world(zone.slot_tile))

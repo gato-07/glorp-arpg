@@ -444,7 +444,10 @@ func _sleep_cycle(w: WorldRoot, player: Player) -> void:
 	var held: bool = _awake(sleeper)
 	sleeper.status.clear()
 	w.call("_update_enemy_sleep")
-	_check.call(held and not _awake(sleeper), "Vuelve a dormir cuando no le queda ningún efecto")
+	held = held and _awake(sleeper) # lo hirieron: sigue en guardia
+	sleeper.alert.left = 0.0
+	w.call("_update_enemy_sleep")
+	_check.call(held and not _awake(sleeper), "Vuelve a dormir cuando no le queda ningún efecto ni sigue en guardia")
 	var boss: Node = _tree.get_first_node_in_group("boss")
 	_check.call(boss != null and boss.can_process(), "El jefe no se duerme")
 

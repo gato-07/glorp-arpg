@@ -17,7 +17,7 @@ static func get_sprite(sprite_id: String) -> Texture2D:
 		return _cache[key] as Texture2D
 
 	# El sprite suelto de una criatura es el primer frame de su reposo
-	if sid == "adventurer" or sid == "shadow_clone" or PropVariants.has_sprite(sid) or CreatureArt.has_sprite(sid) or BiomeArt.has_sprite(sid) or CodexArt.has_sprite(sid) or RoomArt.has_sprite(sid) or LoreArt.has_sprite(sid) or MoragaArt.has_sprite(sid) or JuanArt.has_sprite(sid) or SlotMachineArt.has_sprite(sid):
+	if sid == "adventurer" or sid == "shadow_clone" or PropVariants.has_sprite(sid) or CreatureArt.has_sprite(sid) or BiomeArt.has_sprite(sid) or CodexArt.has_sprite(sid) or RoomArt.has_sprite(sid) or LoreArt.has_sprite(sid) or MoragaArt.has_sprite(sid) or JuanArt.has_sprite(sid) or SlotMachineArt.has_sprite(sid) or StashArt.has_sprite(sid):
 		_cache[key] = get_animation_frames(sid, "idle")[0]
 		return _cache[key] as Texture2D
 
@@ -63,6 +63,8 @@ static func get_animation_frames(sprite_id: String, anim_name: String) -> Array[
 		images = JuanArt.build_animation(sid, anim_name)
 	elif SlotMachineArt.has_sprite(sid):
 		images = SlotMachineArt.build_animation(sid, anim_name)
+	elif StashArt.has_sprite(sid):
+		images = StashArt.build_animation(sid, anim_name)
 	else:
 		images = _build_animation_images(sid, anim_name)
 	var frames: Array[Texture2D] = []

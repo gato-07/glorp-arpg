@@ -127,6 +127,8 @@ static func of_interactable(n: Node2D, dark: bool) -> Source:
 			return make(at + Vector2(0.0, -10.0), 54.0, Color("#ffcf7a"), 0.36, 0.40, "signal", phase)
 		WorldInteractable.Kind.BLACKJACK, WorldInteractable.Kind.ROULETTE:
 			return make(at + Vector2(0.0, -10.0), 84.0, Color("#ffdca0"), 0.46, 0.45, "lamp", phase)
+		WorldInteractable.Kind.STASH:
+			return make(at, 48.0, Color("#6fe8a8"), 0.22, 0.35, "lamp", phase)
 		WorldInteractable.Kind.CHEST:
 			return make(at, 60.0 if dark else 40.0, Color("#ffd98c"), 0.60 if dark else 0.26, 0.25, "lamp", phase)
 	return make(at, 58.0, Color("#ffe8c8"), 0.55, 0.0, "lamp", phase) if dark else null

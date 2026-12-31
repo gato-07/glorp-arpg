@@ -34,7 +34,7 @@ Es un prototipo en desarrollo: puede haber errores y cambios de equilibrio entre
 - **Botín:** más de 100 objetos base, afijos aleatorios, legendarios, armas de fuego y 13 tipos de ataque con animación propia. Cada arma tiene su estela, sus partículas y su impacto. Cada ficha dice si la pieza te sirve.
 - **El Bastión:** el lobby, con tienda (compra, venta, mercado bizarro), el salón de juego de Bibb (tragaperras, blackjack y ruleta), los encargos de Juan, maestra de atributos, códice, sala cooperativa, cocina y una sala con muñecos para probar armas y medir el daño por segundo.
 - **Un mundo que responde:** hierba, nieve y barro que reaccionan al pasar y golpear, objetos que se rompen y proyectiles que iluminan el camino.
-- **La cocina de Moraga:** un gato mágico y serio que cocina. Siéntate a la mesa redonda, combina hasta 3 ingredientes y sal con una mejora de 15 minutos. Se desbloquean más al subir de nivel.
+- **La cocina de Moraga:** un gato mágico y serio que cocina. Siéntate a la mesa redonda, combina hasta 3 ingredientes y sal con una mejora de 15 minutos. Se paga en Esquirlas, algunos platos dan más experiencia y se desbloquean más al subir de nivel.
 - **Cooperativo** de hasta 4 jugadores, por internet o en red local. El ordenador del anfitrión hace de servidor. Incluye chat, comercio entre jugadores y flechas que señalan a los compañeros fuera de pantalla.
 
 | El Bastión y la cocina | La carta de Moraga |

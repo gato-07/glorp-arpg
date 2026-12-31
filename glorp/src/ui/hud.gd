@@ -37,6 +37,7 @@ var quest_panel: QuestPanel
 var quest_journal_panel: QuestJournalPanel
 var quest_tracker: QuestHudTracker
 var trade_panel: TradePanel
+var stash_panel: StashPanel
 var trade_notice: TradePanel.Notice
 var chat_box: ChatBox
 var ally_arrows: AllyArrows
@@ -91,6 +92,13 @@ var _extra_bar: Control
 var _skill_tip_panel: PanelContainer
 var _skill_tip_title: Label
 var _skill_tip_body: Label
+
+# Buff & XP hover card (sin robar clics)
+var _buff_tooltip: BuffTooltip
+var _using_gamepad: bool = false
+var _has_mouse_pos: bool = false
+var _mouse_pos: Vector2 = Vector2(-1000.0, -1000.0)
+var _last_os_mouse: Vector2 = Vector2(-1000.0, -1000.0)
 
 # Toasts
 var _toast_box: VBoxContainer
@@ -227,32 +235,81 @@ class _BuffStrip:
 	extends Control
 
 	const CELL := Vector2(22.0, 31.0)
+	const GAP: float = 2.0
 	const MAX_SHOWN: int = 6
+	const OVERFLOW_SIZE := Vector2(18.0, 22.0)
+	const HIT_OVERFLOW: int = -2
 	var entries: Array = []
+	var hovered_index: int = -1
 	var _wait: float = 0.0
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
+	func sync(force_redraw: bool = false) -> void:
+		var now: Array = GameState.buffs.call("get_active") if GameState.buffs != null and GameState.buffs.has_method("get_active") else []
+		var changed: bool = now.size() != entries.size()
+		if not changed:
+			for i: int in range(now.size()):
+				var a: Dictionary = now[i] as Dictionary
+				var b: Dictionary = entries[i] as Dictionary
+				if a.get("id", "") != b.get("id", "") or a.get("name", "") != b.get("name", "") or ceili(float(a.get("remaining", 0.0))) != ceili(float(b.get("remaining", 0.0))):
+					changed = true
+					break
+		entries = now
+		if changed or (force_redraw and not entries.is_empty()):
+			queue_redraw()
+
 	func _process(delta: float) -> void:
 		_wait -= delta
 		if _wait > 0.0:
 			return
 		_wait = 0.2
-		var now: Array = GameState.buffs.call("get_active") if GameState.buffs != null and GameState.buffs.has_method("get_active") else []
-		if not (now.is_empty() and entries.is_empty()):
-			entries = now
+		sync(true)
+
+	func visible_width() -> float:
+		if entries.is_empty():
+			return 0.0
+		var shown: int = mini(entries.size(), MAX_SHOWN)
+		var w: float = float(shown) * (CELL.x + GAP) - GAP
+		if entries.size() > MAX_SHOWN:
+			w += GAP + OVERFLOW_SIZE.x
+		return w
+
+	func cell_rect(idx: int) -> Rect2:
+		return Rect2(Vector2(float(idx) * (CELL.x + GAP), 0.0), CELL)
+
+	func overflow_rect() -> Rect2:
+		return Rect2(Vector2(float(MAX_SHOWN) * (CELL.x + GAP), 0.0), OVERFLOW_SIZE)
+
+	func hit_test(screen_pos: Vector2) -> int:
+		if not is_visible_in_tree() or entries.is_empty():
+			return -1
+		var local: Vector2 = screen_pos - global_position
+		var shown: int = mini(entries.size(), MAX_SHOWN)
+		for i: int in range(shown):
+			if cell_rect(i).has_point(local):
+				return i
+		if entries.size() > MAX_SHOWN and overflow_rect().has_point(local):
+			return HIT_OVERFLOW
+		return -1
+
+	func set_hovered(idx: int) -> void:
+		if hovered_index != idx:
+			hovered_index = idx
 			queue_redraw()
 
 	func _draw() -> void:
 		var font: Font = get_theme_default_font()
-		for i: int in range(mini(entries.size(), MAX_SHOWN)):
+		var shown: int = mini(entries.size(), MAX_SHOWN)
+		for i: int in range(shown):
 			var e: Dictionary = entries[i]
 			var left: float = float(e.get("remaining", 0.0))
-			var at := Vector2(float(i) * (CELL.x + 2.0), 0.0)
+			var at := Vector2(float(i) * (CELL.x + GAP), 0.0)
+			var border: Color = UiTheme.BRASS_BRIGHT if i == hovered_index else UiTheme.BRASS_BORDER
 			draw_rect(Rect2(at, Vector2(22.0, 22.0)), Color("#0c0a12"))
-			draw_rect(Rect2(at + Vector2(1.5, 1.5), Vector2(19.0, 19.0)), UiTheme.BRASS_BORDER, false, 1.0)
+			draw_rect(Rect2(at + Vector2(1.5, 1.5), Vector2(19.0, 19.0)), border, false, 1.0)
 			var icon: String = str(e.get("icon_id", "default"))
 			var tex: Texture2D = PixelArtFactory.get_skill_icon(icon) if icon.begins_with("skill_") else PixelArtFactory.get_item_icon(icon)
 			draw_texture_rect(tex, Rect2(at + Vector2(3.0, 3.0), Vector2(16.0, 16.0)), false)
@@ -263,6 +320,15 @@ class _BuffStrip:
 			var pos: Vector2 = at + Vector2(0.0, 30.0)
 			draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, 22.0, 8, 3, Color("#0c0a12"))
 			draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, 22.0, 8, col)
+		if entries.size() > MAX_SHOWN:
+			var r: Rect2 = overflow_rect()
+			var oborder: Color = UiTheme.BRASS_BRIGHT if hovered_index == HIT_OVERFLOW else UiTheme.BRASS_BORDER
+			draw_rect(r, Color("#0c0a12"))
+			draw_rect(Rect2(r.position + Vector2(1.5, 1.5), r.size - Vector2(3.0, 3.0)), oborder, false, 1.0)
+			var extra: String = "+%d" % (entries.size() - MAX_SHOWN)
+			var opos := Vector2(r.position.x, r.position.y + 14.0)
+			draw_string_outline(font, opos, extra, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 8, 3, Color("#0c0a12"))
+			draw_string(font, opos, extra, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 8, UiTheme.BRASS_BRIGHT)
 
 
 class _Badge:
@@ -296,6 +362,8 @@ func _ready() -> void:
 	_build_toast_area()
 	_build_bottom_bar()
 	_build_skill_tooltip()
+	_buff_tooltip = BuffTooltip.new()
+	_root.add_child(_buff_tooltip)
 	_build_overlays_and_modals()
 	_build_pause_menu()
 
@@ -305,6 +373,7 @@ func _ready() -> void:
 	inventory_panel.belt_panels = _belt_panels
 	inventory_panel.visibility_changed.connect(_refresh_belt)
 	trade_panel.tooltip_ref = item_tooltip
+	stash_panel.tooltip_ref = item_tooltip
 	inventory_panel.console_rect = Rect2(CONSOLE_POS, Vector2(UiArt.CONSOLE_SIZE))
 	for shared: Control in [shop_panel, trainer_panel, quest_panel]:
 		if "tooltip_ref" in shared:
@@ -312,16 +381,34 @@ func _ready() -> void:
 
 	_connect_signals()
 	_sync_from_game_state()
+	if get_viewport() is Window:
+		(get_viewport() as Window).mouse_exited.connect(_on_window_mouse_exited)
 	SoundManager.warm(["ui_open", "ui_hover", "ui_press"])
 
 
 # El roce de los botones solo suena si el jugador mueve el ratón o navega
 func _input(event: InputEvent) -> void:
 	TitleButton.note_input(event)
+	if event is InputEventMouseMotion:
+		_using_gamepad = false
+		_has_mouse_pos = true
+		_mouse_pos = _to_hud_pos((event as InputEventMouseMotion).position)
+	elif event is InputEventMouseButton:
+		_using_gamepad = false
+		_has_mouse_pos = true
+		_mouse_pos = _to_hud_pos((event as InputEventMouseButton).position)
+	elif event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
+		_using_gamepad = true
+		_hide_buff_tooltip()
+	elif event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) >= 0.25:
+		_using_gamepad = true
+		_hide_buff_tooltip()
 
 
 func _exit_tree() -> void:
 	_disconnect_signals()
+	if get_viewport() is Window and (get_viewport() as Window).mouse_exited.is_connected(_on_window_mouse_exited):
+		(get_viewport() as Window).mouse_exited.disconnect(_on_window_mouse_exited)
 	if get_tree() != null and get_tree().paused:
 		get_tree().paused = false
 
@@ -334,7 +421,8 @@ func _process(delta: float) -> void:
 				_refresh_skill_cooldown_visual(i)
 
 	_top_row.visible = not _panel_covers_top_row()
-	_buff_strip.visible = not _panels().any(func(p: Control) -> bool: return p.visible and p.position.x < 151.0 and p.position.y < 69.0)
+	var strip_end_x: float = _buff_strip.position.x + maxf(144.0, _buff_strip.visible_width())
+	_buff_strip.visible = not _panels().any(func(p: Control) -> bool: return p.visible and p.position.x < strip_end_x and p.position.y < 69.0)
 	party_strip.visible = not is_modal_open()
 	_extra_bar.visible = _extra_fits()
 	if quest_tracker != null:
@@ -363,6 +451,8 @@ func _process(delta: float) -> void:
 			panel.modulate.a = alpha
 			_active_toasts[idx] = entry
 		idx -= 1
+
+	_update_buff_and_xp_tooltip()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -432,7 +522,7 @@ func bind_world(zone: ZoneData, player: Node2D, memory: ZoneMemory = null) -> vo
 
 
 func _panels() -> Array[Control]:
-	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel, meal_panel, trade_panel, quest_panel, quest_journal_panel, slot_machine_panel, blackjack_panel, roulette_panel]
+	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel, meal_panel, trade_panel, quest_panel, quest_journal_panel, slot_machine_panel, blackjack_panel, roulette_panel, stash_panel]
 
 
 # Un panel alto ocupa la franja superior: se oculta para no dejar iconos a medias.
@@ -473,7 +563,7 @@ func busy_rects() -> Array[Rect2]:
 	if _extra_bar.visible:
 		out.append(Rect2(EXTRA_POS, Vector2(SkillBarArt.SIZE)))
 	if _buff_strip.visible and not _buff_strip.entries.is_empty():
-		out.append(Rect2(7.0, 38.0, 24.0 * float(mini(_buff_strip.entries.size(), _BuffStrip.MAX_SHOWN)), 31.0))
+		out.append(Rect2(7.0, 38.0, _buff_strip.visible_width(), 31.0))
 	if _boss_container.visible:
 		out.append(Rect2(170.0, 0.0, 300.0, 28.0))
 	for c: Control in [minimap_overlay, quest_tracker, trade_notice]:
@@ -505,6 +595,7 @@ func _open_panel(p: Control) -> void:
 	if _pause_backdrop.visible:
 		return
 	_close_all_panels()
+	_hide_buff_tooltip()
 	if p.has_method("open_panel"):
 		p.call("open_panel")
 	elif p.has_method("open_modal"):
@@ -600,6 +691,7 @@ func _set_paused(paused: bool) -> void:
 		PanelReveal.stop(_pause_panel)
 	item_tooltip.hide_tooltip()
 	_hide_skill_tooltip()
+	_hide_buff_tooltip()
 	# En una sala el mundo no espera: el menú se abre con la partida en marcha.
 	get_tree().paused = paused and not Net.is_online()
 
@@ -946,6 +1038,7 @@ func _build_overlays_and_modals() -> void:
 	room_panel = RoomPanel.new()
 	meal_panel = MealPanel.new()
 	trade_panel = TradePanel.new()
+	stash_panel = StashPanel.new()
 	quest_panel = QuestPanel.new()
 	quest_journal_panel = QuestJournalPanel.new()
 	for p: Control in _panels():
@@ -1067,6 +1160,8 @@ func _connect_signals() -> void:
 		EventBus.room_requested.connect(_on_room_requested)
 	if not EventBus.meal_requested.is_connected(_on_meal_requested):
 		EventBus.meal_requested.connect(_on_meal_requested)
+	if not EventBus.stash_requested.is_connected(_on_stash_requested):
+		EventBus.stash_requested.connect(_on_stash_requested)
 	if not Net.trade.party.opened.is_connected(_on_trade_opened):
 		Net.trade.party.opened.connect(_on_trade_opened)
 	if not EventBus.shop_requested.is_connected(_on_shop_requested):
@@ -1123,6 +1218,8 @@ func _disconnect_signals() -> void:
 		EventBus.room_requested.disconnect(_on_room_requested)
 	if EventBus.meal_requested.is_connected(_on_meal_requested):
 		EventBus.meal_requested.disconnect(_on_meal_requested)
+	if EventBus.stash_requested.is_connected(_on_stash_requested):
+		EventBus.stash_requested.disconnect(_on_stash_requested)
 	if Net.trade.party.opened.is_connected(_on_trade_opened):
 		Net.trade.party.opened.disconnect(_on_trade_opened)
 	if EventBus.shop_requested.is_connected(_on_shop_requested):
@@ -1198,6 +1295,7 @@ func _on_shards_changed(shards: int) -> void:
 
 func _on_zone_changed(_zone_id: String, zname: String) -> void:
 	_close_all_panels()
+	_hide_buff_tooltip()
 	if meal_scene.visible: # el grupo viaja: la comida cuenta igual
 		meal_scene.skip()
 	var sub: String = ""
@@ -1217,6 +1315,7 @@ func _on_dialog_requested(npc_id: String) -> void:
 	if _pause_backdrop.visible:
 		return
 	_close_all_panels()
+	_hide_buff_tooltip()
 	dialog_box.open(npc_id)
 
 
@@ -1251,8 +1350,11 @@ func _on_meal_ordered(dish: Dictionary) -> void:
 
 func _on_meal_finished() -> void:
 	MusicManager.hush(false)
-	MealCatalog.eat(_dish)
-	EventBus.toast_message.emit("%s: mejora durante %d min" % [_dish["name"], int(MealCatalog.DURATION / 60.0)], Color("#FFD94A"))
+	var why: String = MealCatalog.serve(_dish)
+	if why == "":
+		EventBus.toast_message.emit("%s: mejora durante %d min" % [_dish["name"], int(MealCatalog.DURATION / 60.0)], Color("#FFD94A"))
+	else:
+		EventBus.toast_message.emit("%s. No se sirve ni se cobra." % why, Color("#FF8A94"))
 	_dish = {}
 	_leave_table()
 
@@ -1272,6 +1374,12 @@ func _on_trade_opened() -> void:
 		_open_panel(trade_panel)
 	if not trade_panel.visible: # en pausa o comiendo
 		Net.trade.party.cancel()
+
+
+func _on_stash_requested(chest: Node2D) -> void:
+	_open_panel(stash_panel)
+	if stash_panel.visible:
+		stash_panel.chest = chest
 
 
 func _on_shop_requested() -> void:
@@ -1530,6 +1638,7 @@ func _on_skill_hover(idx: int) -> void:
 
 
 func _show_skill_tip(title_text: String, title_color: Color, body_text: String, idx: int) -> void:
+	_hide_buff_tooltip()
 	_skill_tip_title.text = title_text
 	_skill_tip_title.add_theme_color_override("font_color", title_color)
 	_skill_tip_body.text = body_text
@@ -1545,6 +1654,90 @@ func _show_skill_tip(title_text: String, title_color: Color, body_text: String, 
 func _hide_skill_tooltip() -> void:
 	if _skill_tip_panel != null:
 		_skill_tip_panel.visible = false
+
+
+## Zona sensible de la barra de experiencia: margen cómodo sin pisar habilidades ni robar clics.
+func xp_hover_rect() -> Rect2:
+	if _xp_bar == null:
+		return Rect2()
+	var r: Rect2 = _xp_bar.get_global_rect()
+	return Rect2(r.position.x - 4.0, r.position.y - 3.0, r.size.x + 8.0, r.size.y + 9.0)
+
+
+func _to_hud_pos(viewport_pos: Vector2) -> Vector2:
+	if _root == null:
+		return viewport_pos
+	return _root.get_global_transform_with_canvas().affine_inverse() * viewport_pos
+
+
+func _on_window_mouse_exited() -> void:
+	_has_mouse_pos = false
+	_hide_buff_tooltip()
+
+
+func _hide_buff_tooltip() -> void:
+	if _buff_strip != null:
+		_buff_strip.set_hovered(-1)
+	if _buff_tooltip != null:
+		_buff_tooltip.hide_tooltip()
+
+
+func _overlay_covers(pos: Vector2) -> bool:
+	for c: Control in [minimap_overlay, quest_tracker, trade_notice]:
+		if c != null and c.visible and c.modulate.a > 0.5 and c.get_global_rect().has_point(pos):
+			return true
+	if chat_box != null and chat_box.used_rect().has_point(pos):
+		return true
+	return false
+
+
+func _update_buff_and_xp_tooltip() -> void:
+	if _buff_tooltip == null:
+		return
+	if _root != null and _root.is_inside_tree():
+		var os_pos: Vector2 = _root.get_local_mouse_position()
+		if _last_os_mouse == Vector2(-1000.0, -1000.0):
+			_last_os_mouse = os_pos
+		elif os_pos.distance_squared_to(_last_os_mouse) > 0.25:
+			_last_os_mouse = os_pos
+			if Rect2(Vector2.ZERO, BuffTooltip.SCREEN_SIZE).has_point(os_pos):
+				_mouse_pos = os_pos
+				_has_mouse_pos = true
+				_using_gamepad = false
+
+	if _using_gamepad or not _has_mouse_pos or not visible or is_modal_open() or is_typing():
+		_hide_buff_tooltip()
+		return
+	if (_skill_tip_panel != null and _skill_tip_panel.visible) or (item_tooltip != null and item_tooltip.visible):
+		_hide_buff_tooltip()
+		return
+	if not Rect2(Vector2.ZERO, BuffTooltip.SCREEN_SIZE).has_point(_mouse_pos):
+		_hide_buff_tooltip()
+		return
+
+	_buff_strip.sync()
+	var hit: int = _buff_strip.hit_test(_mouse_pos)
+	if hit != -1 and not _overlay_covers(_mouse_pos):
+		_buff_strip.set_hovered(hit)
+		if hit == _BuffStrip.HIT_OVERFLOW:
+			var anchor := Rect2(_buff_strip.global_position + _buff_strip.overflow_rect().position, _BuffStrip.OVERFLOW_SIZE)
+			_buff_tooltip.show_overflow(_buff_strip.entries.slice(_BuffStrip.MAX_SHOWN), anchor)
+		elif hit >= 0 and hit < _buff_strip.entries.size():
+			var anchor := Rect2(_buff_strip.global_position + _buff_strip.cell_rect(hit).position, _BuffStrip.CELL)
+			_buff_tooltip.show_buff(_buff_strip.entries[hit] as Dictionary, anchor)
+		return
+	_buff_strip.set_hovered(-1)
+
+	var xp_zone: Rect2 = xp_hover_rect()
+	if _xp_bar != null and _xp_bar.is_visible_in_tree() and xp_zone.has_point(_mouse_pos) and not _overlay_covers(_mouse_pos):
+		var xp_anchor := Rect2(_mouse_pos.x - 1.0, CONSOLE_POS.y, 2.0, 1.0)
+		var avoid: Rect2 = Rect2(EXTRA_POS, Vector2(SkillBarArt.SIZE)) if _extra_bar != null and _extra_bar.visible else Rect2()
+		var xp_bonus: float = GameState.computed_stats.xp_gain if GameState.computed_stats != null else 0.0
+		var is_max: bool = GameState.xp_to_next <= 0 or ("MAX_LEVEL" in GameState and GameState.level >= int(GameState.get("MAX_LEVEL")))
+		_buff_tooltip.show_xp(GameState.level, GameState.xp, GameState.xp_to_next, xp_bonus, xp_anchor, avoid, is_max)
+		return
+
+	_buff_tooltip.hide_tooltip()
 
 
 func _on_return_to_title() -> void:

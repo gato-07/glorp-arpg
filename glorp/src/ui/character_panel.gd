@@ -34,6 +34,7 @@ const DEFENSE: Array[Dictionary] = [
 	{"key": "mspeed", "label": "Movimiento"},
 	{"key": "res_a", "label": "Res. fís. / blanca"},
 	{"key": "res_b", "label": "Res. osc. / tech"},
+	{"key": "xp_gain", "label": "Ganancia de XP"},
 ]
 
 var _level_label: Label
@@ -189,6 +190,7 @@ func refresh() -> void:
 	_set_value("mspeed", str(roundi(s.move_speed)))
 	_set_value("res_a", "%d%% / %d%%" % [roundi(s.res_physical * 100.0), roundi(s.res_white * 100.0)])
 	_set_value("res_b", "%d%% / %d%%" % [roundi(s.res_dark * 100.0), roundi(s.res_tech * 100.0)])
+	_set_value("xp_gain", "%+d%%" % roundi(s.xp_gain * 100.0) if s.xp_gain > 0.0 else "0%")
 
 
 func _set_value(key: String, text: String) -> void:

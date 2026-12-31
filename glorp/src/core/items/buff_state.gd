@@ -85,12 +85,13 @@ func tick(delta: float) -> bool:
 	return expired
 
 
-## Para el HUD: {id, name, icon_id, remaining, duration} por mejora, en orden de aplicación.
+## Para el HUD: {id, name, icon_id, bonuses, value, remaining, duration} por mejora, en orden de aplicación.
 func get_active() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for b: Dictionary in _active.values():
 		out.append({
 			"id": b["id"], "name": b["name"], "icon_id": b["icon_id"],
+			"bonuses": b.get("bonuses", null), "value": float(b.get("value", 0.0)),
 			"remaining": b["remaining"], "duration": b["duration"],
 		})
 	return out

@@ -1,6 +1,6 @@
 class_name MealArt
 extends RefCounted
-## Iconos de la cocina de Moraga: 14 ingredientes (24×24) y 14 platos servidos (32×32).
+## Iconos de la cocina de Moraga: 17 ingredientes (24×24) y 18 platos servidos (32×32).
 ## Siluetas claras con luz arriba-izquierda y contorno INK para que los platos también se lean a 16×16.
 
 const ING_SIZE: int = 24
@@ -11,11 +11,13 @@ const INGREDIENT_IDS: Array[String] = [
 	"ing_meat", "ing_mushroom", "ing_root", "ing_herb", "ing_fish",
 	"ing_egg", "ing_chili", "ing_salt", "ing_onion", "ing_noodles",
 	"ing_cheese", "ing_honey", "ing_eel", "ing_glorp",
+	"ing_beans", "ing_sunflower", "ing_teriyaki",
 ]
 const DISH_IDS: Array[String] = [
 	"dish_stew", "dish_soup", "dish_skewer", "dish_pie", "dish_omelette",
 	"dish_steak", "dish_broth", "dish_mourning", "dish_ramen", "dish_fondue",
 	"dish_glazed", "dish_eel", "dish_feast", "dish_house",
+	"dish_beans", "dish_potage", "dish_sunflower", "dish_scramble",
 ]
 
 # Rampas compartidas (sombra, medio, luz, brillo)
@@ -44,6 +46,8 @@ const BOWL_RED: Array[Color] = [Color("#47131d"), Color("#82222f"), Color("#b839
 const WOOD: Array[Color] = [Color("#3d2516"), Color("#6e4527"), Color("#9e683b"), Color("#cca066")]
 const STEEL: Array[Color] = [Color("#3c4554"), Color("#6f7d91"), Color("#a8b7c9"), Color("#e6f0f7")]
 const BRASS: Array[Color] = [Color("#6b4a1b"), Color("#bd8c33"), Color("#f0c859"), Color("#fff4b3")]
+const SAUCE: Array[Color] = [Color("#2b100c"), Color("#5e2412"), Color("#9c4518"), Color("#f2a24a")]
+const KELP: Array[Color] = [Color("#0f3b33"), Color("#1d6650"), Color("#349470"), Color("#7fd6a2")]
 const STEAM: Color = Color("#e3edf5")
 
 
@@ -150,7 +154,7 @@ static func _steam_wisps(img: Image, pts: Array[Vector2i], tint: Color = STEAM) 
 		_blend(img, pt.x, pt.y - 2, Color(tint, 0.45))
 
 
-# --- 14 Ingredientes (24×24) -------------------------------------------------
+# --- 17 Ingredientes (24×24) -------------------------------------------------
 
 static func _build_ingredient(id: String) -> Image:
 	match id:
@@ -182,6 +186,12 @@ static func _build_ingredient(id: String) -> Image:
 			return _ing_eel()
 		"ing_glorp":
 			return _ing_glorp()
+		"ing_beans":
+			return _ing_beans()
+		"ing_sunflower":
+			return _ing_sunflower()
+		"ing_teriyaki":
+			return _ing_teriyaki()
 	return _ing_meat()
 
 
@@ -520,7 +530,99 @@ static func _ing_glorp() -> Image:
 	return img
 
 
-# --- 14 Platos servidos (32×32, legibles también a 16×16) --------------------
+## Poroto suelto que brilla: cuerpo arriñonado verde con su punto de luz.
+static func _bean(img: Image, x: int, y: int, flip: bool = false) -> void:
+	_r(img, x, y + 1, 5, 3, GLORP[1])
+	_r(img, x + 1, y, 3, 4, GLORP[1])
+	_r(img, x + 1, y, 3, 2, GLORP[2])
+	_p(img, x + (3 if flip else 1), y, GLORP[3])
+	_p(img, x + (3 if flip else 1), y + 1, GLORP[3])
+	_r(img, x + 1, y + 4, 3, 1, GLORP[0])
+	_p(img, x + (0 if flip else 4), y + 3, GLORP[0])
+
+
+# Halo de los porotos: solo sobre lo vacío, para no ensuciar el contorno.
+static func _glow(img: Image, pts: Array[Vector2i]) -> void:
+	for pt: Vector2i in pts:
+		_blend(img, pt.x, pt.y, Color(GLORP[2], 0.85))
+		_blend(img, pt.x, pt.y - 1, Color(GLORP[3], 0.50))
+
+
+## Poroto Costero: vaina de alga abierta con tres porotos luminosos y una hoja de mata.
+static func _ing_beans() -> Image:
+	var img: Image = PixelBrush.canvas(ING_SIZE, ING_SIZE)
+	_l(img, 5, 8, 8, 3, KELP[1], 2)
+	_l(img, 8, 3, 13, 4, KELP[2], 2)
+	for i: int in range(15):
+		var t: float = float(i) / 14.0
+		var r: float = 2.0 + 2.6 * sin(t * PI)
+		PixelBrush.blob(img, 4.5 + 14.5 * t, 9.0 + 8.0 * t + 1.5 * sin(t * PI), r, r, KELP, 0.05)
+	_l(img, 6, 10, 18, 17, KELP[0], 3)
+	_bean(img, 5, 8)
+	_bean(img, 10, 11)
+	_bean(img, 15, 14)
+	_done(img)
+	_glow(img, [Vector2i(17, 7), Vector2i(20, 10), Vector2i(4, 17)])
+	return img
+
+
+## Flor de Girasol: corona de pétalos dorados, disco de semillas en rejilla y tallo con hoja.
+static func _sunflower_head(img: Image, cx: float, cy: float, r: float, squash: float, petal: Array[Color], seeds: Array[Color]) -> void:
+	for ring: int in range(2):
+		for i: int in range(12):
+			var a: float = TAU * (float(i) + 0.5 * float(ring)) / 12.0
+			var far: float = r if ring == 0 else r * 0.80
+			var from := Vector2(cx + cos(a) * r * 0.4, cy + sin(a) * r * 0.4 * squash)
+			var to := Vector2(cx + cos(a) * far, cy + sin(a) * far * squash)
+			var tone: int = ring + (1 if cos(a) + sin(a) < 0.2 else 0)
+			PixelBrush.line(img, from.round(), to.round(), petal[tone], 2)
+	var core: float = r * 0.46
+	PixelBrush.disc(img, cx, cy, core + 0.8, (core + 0.8) * squash, petal[0])
+	PixelBrush.disc(img, cx, cy, core, core * squash, seeds[1])
+	for y: int in range(floori(cy - core), ceili(cy + core) + 1):
+		for x: int in range(floori(cx - core), ceili(cx + core) + 1):
+			var d := Vector2((float(x) - cx) / core, (float(y) - cy) / (core * squash))
+			if d.length() < 0.85 and (x + y) % 2 == 0:
+				_p(img, x, y, seeds[3] if d.x + d.y < -0.3 else seeds[0])
+
+
+static func _ing_sunflower() -> Image:
+	var img: Image = PixelBrush.canvas(ING_SIZE, ING_SIZE)
+	_l(img, 12, 13, 11, 20, HERB[1], 2)
+	PixelBrush.blob(img, 16.0, 19.0, 3.4, 1.9, HERB, 0.10)
+	PixelBrush.blob(img, 7.5, 19.5, 2.8, 1.6, HERB, 0.05)
+	_sunflower_head(img, 11.5, 9.5, 7.0, 0.94, YOLK, WOOD)
+	return _done(img)
+
+
+## Salsa Glorp Teriyaki: frasco panzudo de salsa oscura con reflejo ámbar y vetas de glorp.
+static func _ing_teriyaki() -> Image:
+	var img: Image = PixelBrush.canvas(ING_SIZE, ING_SIZE)
+	_r(img, 9, 2, 6, 3, WOOD[2])
+	_r(img, 9, 2, 6, 1, WOOD[3])
+	_r(img, 10, 5, 4, 4, SAUCE[2])
+	_p(img, 10, 5, CERAMIC[3])
+	PixelBrush.blob(img, 11.5, 14.5, 6.6, 6.4, SAUCE, 0.02)
+	_l(img, 7, 11, 7, 16, SAUCE[3], 1)
+	_p(img, 8, 10, YOLK[3])
+	# Etiqueta clara con una gota verde
+	_r(img, 9, 13, 7, 5, BONE[2])
+	_r(img, 9, 17, 7, 1, BONE[1])
+	_p(img, 12, 13, GLORP[1])
+	_r(img, 11, 14, 3, 2, GLORP[1])
+	_p(img, 11, 14, GLORP[2])
+	_p(img, 15, 10, GLORP[2])
+	_p(img, 14, 19, GLORP[1])
+	# Goterón que se escapa del tapón
+	_r(img, 14, 5, 2, 4, SAUCE[2])
+	_p(img, 14, 5, SAUCE[3])
+	_done(img)
+	_blend(img, 19, 6, Color(GLORP[2], 0.85))
+	_blend(img, 20, 4, Color(GLORP[3], 0.60))
+	return img
+
+
+# --- 18 Platos servidos (32×32, legibles también a 16×16) --------------------
 
 static func _build_dish(id: String) -> Image:
 	match id:
@@ -550,6 +652,14 @@ static func _build_dish(id: String) -> Image:
 			return _dish_eel()
 		"dish_feast":
 			return _dish_feast()
+		"dish_beans":
+			return _dish_beans()
+		"dish_potage":
+			return _dish_potage()
+		"dish_sunflower":
+			return _dish_sunflower()
+		"dish_scramble":
+			return _dish_scramble()
 		"dish_house":
 			return _dish_house()
 	return _dish_house()
@@ -832,6 +942,103 @@ static func _dish_feast() -> Image:
 	_done(img)
 	_blend(img, 9, 7, Color(GLORP[3], 0.88))
 	_blend(img, 22, 8, Color(GLORP[2], 0.82))
+	return img
+
+
+## Porotos de mar: cuenco oscuro colmado de porotos que brillan verde, con mata de alga asomando.
+static func _dish_beans() -> Image:
+	var img: Image = PixelBrush.canvas(DISH_SIZE, DISH_SIZE)
+	_l(img, 22, 14, 26, 6, KELP[1], 2)
+	_l(img, 26, 6, 24, 3, KELP[2], 2)
+	_l(img, 20, 13, 21, 5, KELP[2], 2)
+	_bowl(img, 20.0, BOWL_DARK, KELP, GLORP[1])
+	for pt: Vector2i in [Vector2i(13, 11), Vector2i(8, 14), Vector2i(18, 13), Vector2i(13, 15), Vector2i(20, 17), Vector2i(8, 18), Vector2i(15, 19)]:
+		_bean(img, pt.x, pt.y, pt.x > 14)
+	_done(img)
+	_glow(img, [Vector2i(5, 11), Vector2i(10, 8), Vector2i(16, 7), Vector2i(28, 13)])
+	return img
+
+
+## Potaje de Marea Baja: cuenco claro con caldo que se retira, nabo y dos porotos en la orilla.
+static func _dish_potage() -> Image:
+	var img: Image = PixelBrush.canvas(DISH_SIZE, DISH_SIZE)
+	_bowl(img, 19.0, CERAMIC, TURNIP, FISH[1])
+	PixelBrush.disc(img, 18.5, 18.0, 6.6, 2.8, FISH[2])
+	_r(img, 15, 17, 6, 1, FISH[3])
+	_r(img, 7, 14, 5, 4, TURNIP[3])
+	_r(img, 7, 14, 5, 2, ROOT[2])
+	_r(img, 7, 17, 5, 1, TURNIP[1])
+	_bean(img, 13, 13)
+	_bean(img, 19, 15, true)
+	_done(img)
+	_steam_wisps(img, [Vector2i(10, 8), Vector2i(21, 9)])
+	return img
+
+
+## Girasol Empanizado Frito: flor entera con rebozado dorado y salsa oscura brillante que chorrea al plato.
+static func _dish_sunflower() -> Image:
+	var img: Image = PixelBrush.canvas(DISH_SIZE, DISH_SIZE)
+	_plate(img, 21.5, CERAMIC, BRASS[1])
+	# Charco de salsa sobre el plato
+	PixelBrush.disc(img, 15.5, 21.5, 10.0, 4.0, SAUCE[1])
+	_r(img, 7, 22, 3, 1, SAUCE[3])
+	# Pétalos rebozados en punta, separados para que se cuenten, con el canto tostado debajo
+	for low: int in [2, 0]:
+		for i: int in range(10):
+			var dir := Vector2(cos(TAU * (float(i) + 0.5) / 10.0), sin(TAU * (float(i) + 0.5) / 10.0) * 0.74)
+			for k: int in range(9):
+				var at: Vector2 = Vector2(15.5, 13.5 + float(low)) + dir * (4.5 + float(k) * 0.95)
+				var wide: float = [1.6, 1.9, 2.1, 2.1, 2.0, 1.7, 1.3, 0.9, 0.6][k]
+				if low > 0:
+					PixelBrush.disc(img, at.x, at.y, wide, wide * 0.85, CRUST[0])
+				else:
+					PixelBrush.disc(img, at.x, at.y, wide, wide * 0.85, YOLK[1] if dir.x + dir.y > 0.35 else YOLK[2])
+			if low == 0:
+				var vein: Vector2 = Vector2(15.5, 13.5) + dir * 9.0
+				_p(img, roundi(vein.x), roundi(vein.y), YOLK[3])
+	# Corazón de semillas, oscuro y bien redondo
+	PixelBrush.disc(img, 15.5, 13.5, 5.6, 4.1, CRUST[0])
+	PixelBrush.disc(img, 15.5, 13.0, 4.8, 3.4, WOOD[1])
+	for y: int in range(9, 17):
+		for x: int in range(10, 22):
+			if (x + y) % 2 == 0 and Vector2((float(x) - 15.5) / 4.6, (float(y) - 13.0) / 3.1).length() < 1.0:
+				_p(img, x, y, WOOD[0])
+	# Salsa glorp teriyaki: un chorro por encima que baja en tres goterones, con brillo y puntos de glorp
+	_l(img, 9, 11, 14, 14, SAUCE[2], 2)
+	_l(img, 14, 14, 21, 11, SAUCE[2], 2)
+	_r(img, 9, 12, 2, 6, SAUCE[2])
+	_r(img, 15, 14, 3, 8, SAUCE[2])
+	_r(img, 21, 12, 2, 7, SAUCE[2])
+	_r(img, 10, 13, 1, 5, SAUCE[1])
+	_r(img, 17, 15, 1, 7, SAUCE[1])
+	_r(img, 22, 13, 1, 6, SAUCE[1])
+	for pt: Vector2i in [Vector2i(9, 12), Vector2i(11, 12), Vector2i(15, 15), Vector2i(15, 16), Vector2i(19, 12), Vector2i(21, 13)]:
+		_p(img, pt.x, pt.y, YOLK[3])
+	for pt: Vector2i in [Vector2i(16, 20), Vector2i(13, 13), Vector2i(21, 17)]:
+		_p(img, pt.x, pt.y, GLORP[2])
+	_done(img)
+	_steam_wisps(img, [Vector2i(11, 4), Vector2i(20, 4)])
+	return img
+
+
+## Revuelto de Girasol: huevo cuajado en montones, pétalos sueltos y semillas.
+static func _dish_scramble() -> Image:
+	var img: Image = PixelBrush.canvas(DISH_SIZE, DISH_SIZE)
+	_plate(img, 20.5, BOWL_DARK, BRASS[2])
+	PixelBrush.blob(img, 11.0, 17.5, 5.2, 3.8, YOLK, 0.10)
+	PixelBrush.blob(img, 20.0, 17.5, 5.0, 3.8, YOLK, 0.04)
+	PixelBrush.blob(img, 15.5, 14.5, 5.6, 4.0, YOLK, 0.18)
+	_r(img, 9, 18, 3, 2, EGG[3])
+	_r(img, 18, 13, 3, 2, EGG[3])
+	_r(img, 20, 18, 2, 2, EGG[2])
+	for pt: Vector2i in [Vector2i(12, 13), Vector2i(15, 17), Vector2i(17, 16), Vector2i(8, 16), Vector2i(22, 16)]:
+		_r(img, pt.x, pt.y, 1, 2, WOOD[0])
+	# Tres pétalos clavados arriba
+	_l(img, 14, 11, 11, 6, YOLK[1], 2)
+	_l(img, 16, 11, 16, 5, YOLK[2], 2)
+	_l(img, 18, 11, 21, 7, YOLK[1], 2)
+	_done(img)
+	_steam_wisps(img, [Vector2i(8, 10), Vector2i(24, 10)])
 	return img
 
 

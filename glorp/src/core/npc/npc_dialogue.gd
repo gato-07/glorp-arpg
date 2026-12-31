@@ -350,7 +350,7 @@ const LINES: Dictionary = {
 	COOK: {
 		"first": [
 			"Soy Moraga. Llevo los fogones del Bastión. Antes era un gato; me comí una bolita de glorp y ahora cocino. Siéntate cuando tengas hambre.",
-			"Moraga. Cocina del Bastión. La carta es gratuita, el horario es estricto y las raciones no admiten reclamaciones. Toma asiento si vas a pedir.",
+			"Moraga. Cocina del Bastión. Los precios están en la carta, el horario es estricto y las raciones no admiten reclamaciones. Toma asiento si vas a pedir.",
 		],
 		"return": [
 			"El fuego sigue encendido. La carta está a tu disposición.",
@@ -393,6 +393,10 @@ const LINES: Dictionary = {
 			"Combinación libre. Queda bajo tu exclusiva responsabilidad.",
 			"Plato de la casa. Cumple los mínimos legales.",
 		],
+		"poor": [
+			"No te alcanza. La cocina no fía; hay platos más baratos.",
+			"Faltan esquirlas. Retira un ingrediente y volvemos a contar.",
+		],
 		"locked": [
 			"Ese género requiere más experiencia. Aún no te lo sirvo.",
 			"Producto restringido por nivel. Sube antes de pedirlo.",
@@ -418,7 +422,7 @@ const LINES: Dictionary = {
 			"Los antiguos fabricaban cajas metálicas que calentaban la comida girándola con luz invisible. Me parece una falta de respeto al fuego.",
 			"Bibb intenta venderme especias que se mueven solas. Le exijo factura y se marcha. Es un acuerdo que funciona para ambos.",
 			"Orvelia no come casi nunca. Dice que le basta la vela. Como cocinero, desapruebo esa dieta de forma oficial.",
-			"La carta no cobra esquirlas. El gasto corre por cuenta del mantenimiento del Bastión. Prefiero que regreses con pulso que hacer caja.",
+			"La carta cobra en esquirlas. Se paga al servir, una sola vez, y consta en el libro. El fuego no se alimenta de agradecimientos.",
 			"A veces me preguntan si echo de menos ser un gato corriente. Antes dormía dieciséis horas. Ahora tengo horarios. Saca tus conclusiones.",
 		],
 		"barks": [

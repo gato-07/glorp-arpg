@@ -14,6 +14,13 @@ const DISH_SCALE: int = 2
 const SKIP_GUARD: float = 0.4
 const GLORP_GREEN: Color = Color("#4FE39A")
 const GLORP_BRIGHT: Color = Color("#A8FFD0")
+## Platos con luz propia: color del resplandor sobre la mesa y de las migas.
+const DISH_LIGHT: Dictionary = {
+	"dish_beans": Color("#4FE39A"),
+	"dish_potage": Color("#4FE39A"),
+	"dish_sunflower": Color("#FFC940"),
+	"dish_scramble": Color("#FFC940"),
+}
 
 # Puntos de apoyo en el escenario (coordenadas locales del interior 374x204, anclados por la base)
 const STOVE_BASE: Vector2 = Vector2(304.0, 152.0)
@@ -524,6 +531,11 @@ func _draw_dish_sequence(
 		var step: int = mini(4, int(floor(eat_u * 4.2)))
 		remain = [1.0, 0.74, 0.46, 0.20, 0.0][step]
 
+	if remain > 0.0 and DISH_LIGHT.has(_dish_id):
+		var pulse: float = (0.75 + 0.25 * sin(t * 4.0)) * remain
+		for ring: Array in [[42.0, 0.10], [30.0, 0.16]]:
+			c.draw_circle(base - Vector2(0.0, dish_sz.y * 0.45), float(ring[0]), Color(DISH_LIGHT[_dish_id] as Color, float(ring[1]) * pulse))
+
 	if remain > 0.0:
 		var src_h: float = roundf(float(_dish_tex.get_height()) * remain)
 		var src_y: float = float(_dish_tex.get_height()) - src_h
@@ -585,6 +597,9 @@ func _draw_steam(c: Control, origin: Vector2, local_t: float, fade: float) -> vo
 
 func _draw_eat_crumbs(c: Control, origin: Vector2, local_t: float) -> void:
 	var cols: Array[Color] = [Color("#f0c274"), Color("#d66844"), GLORP_GREEN, Color("#ffe9b0")]
+	if DISH_LIGHT.has(_dish_id):
+		cols[0] = DISH_LIGHT[_dish_id]
+		cols[3] = (DISH_LIGHT[_dish_id] as Color).lightened(0.4)
 	for i: int in range(4):
 		var phase: float = fposmod(local_t * 2.4 + float(i) * 0.25, 1.0)
 		var vx: float = -22.0 + float(i) * 15.0

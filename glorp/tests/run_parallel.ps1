@@ -1,6 +1,6 @@
 # Corre cada suite en su propio proceso, con user:// aislado y pocas a la vez: muchas suites miden
 # tiempos y con el PC saturado fallan sin motivo. Con nombres detrás corre solo esas suites.
-param([string]$Godot = 'E:\T3\Godot_v4.8-stable_win64_console.exe', [int]$AtOnce = 0, [string[]]$Only = @())
+param([string]$Godot = 'E:\T3\Godot_v4.8-stable_win64_console.exe', [int]$AtOnce = 0, [string[]]$Only = @(), [int]$Limit = 420)
 $proj = Split-Path $PSScriptRoot -Parent
 $names = @('core') + (Get-ChildItem "$PSScriptRoot\suites\*.gd" | ForEach-Object BaseName)
 if ($Only.Count) { $names = @($names | Where-Object { $_ -in $Only }) }
@@ -8,7 +8,7 @@ if ($AtOnce -lt 1) { $AtOnce = [Math]::Max(2, [int]([Environment]::ProcessorCoun
 $tmp = Join-Path $env:TEMP ('glorp_tests_{0:x}' -f $proj.GetHashCode())
 $realAppData = $env:APPDATA
 # Estas lanzan otros procesos del juego y miden tiempos de red: van después y de dos en dos.
-$alone = @('net_suite', 'net_boss_suite', 'net_bridge_suite', 'net_trip_suite', 'net_caves_suite', 'net_trade_suite', 'net_trade_guests_suite', 'chat_suite', 'breakables_suite')
+$alone = @('net_suite', 'net_boss_suite', 'net_bridge_suite', 'net_trip_suite', 'net_caves_suite', 'net_aggro_suite', 'net_trade_suite', 'net_trade_guests_suite', 'chat_suite', 'breakables_suite')
 $bad = 0
 
 function Start-Suite([string]$n) {
@@ -28,6 +28,8 @@ foreach ($wave in @(@{ List = @($names | Where-Object { $_ -notin $alone }); Max
 	while ($queue.Count -or $jobs.Count) {
 		while ($queue.Count -and $jobs.Count -lt $wave.Max) { $jobs += Start-Suite $queue.Dequeue() }
 		Start-Sleep -Milliseconds 200
+		# Una suite colgada (alguna vez, al cerrar el motor) cuenta como fallo y no frena a las demas.
+		foreach ($j in $jobs) { if (-not $j.Proc.HasExited -and ((Get-Date) - $j.Start).TotalSeconds -gt $Limit) { Write-Output "$($j.Name) COLGADA"; $j.Proc.Kill() } }
 		$done = @($jobs | Where-Object { $_.Proc.HasExited })
 		foreach ($j in $done) {
 			$j.Proc.WaitForExit()

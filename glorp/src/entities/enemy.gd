@@ -36,6 +36,12 @@ const GUARDIAN_AGGRO: float = 25.0
 ## Por debajo de media vida, el ataque propio llega antes.
 const GUARDIAN_REST: float = 4.4
 const GUARDIAN_REST_HURT: float = 3.0
+## Su ataque propio no se lanza a más distancia, por muy en guardia que esté.
+const GUARDIAN_CAST: float = 250.0
+## Más allá de su radio (que no entiende de muros) también ve a quien tiene delante sin nada por
+## medio: media pantalla de alto. Con 230 perseguía el doble de gente al andar por una zona.
+const SIGHT: float = 185.0
+const SIGHT_EVERY: float = 0.25
 const GUARDIAN_GOLD: Color = Color("#FFC24A")
 ## nova: círculo a sus pies y una rueda de proyectiles. fan: cono y abanico hacia el jugador.
 ## mortar: tres marcas seguidas alrededor del jugador. fuse = aviso en segundos.
@@ -71,7 +77,12 @@ var attack_damage: float = 8.0:
 var attack_type: int = GameEnums.DamageType.PHYSICAL
 var xp_reward: int = 20
 
+## 0 o menos: ni ve ni se da por aludido cuando le pegan (muñecos y pruebas).
 var _aggro_range: float = 140.0
+## Solo mientras está en guardia por haber sido herido; null si nunca lo han tocado.
+var alert: FoeAlert = null
+var _sight_clear: bool = false
+var _sight_wait: float = randf() * SIGHT_EVERY
 var _attack_cooldown: float = 1.2
 var _attack_timer: float = 0.4
 var _windup_timer: float = 0.0
@@ -166,6 +177,7 @@ func setup(p_type: String, p_level: int = 1, p_champion: bool = false) -> void:
 	_flash_timer = 0.0
 	_knockback = Vector2.ZERO
 	status.clear()
+	alert = null
 
 	var lvl: float = float(enemy_level)
 	match enemy_type:
@@ -491,6 +503,8 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(-bar_w * 0.5, top_y), Vector2(bar_w * ratio, bar_h)), fill_col)
 	if status.any_active():
 		status.draw_on(self, _bar_y(), 8.0, _anim_time)
+	if alert != null:
+		alert.draw_on(self, _bar_y() - _height - (10.0 if is_guardian() else 0.0))
 
 
 func _physics_process(delta: float) -> void:
@@ -511,6 +525,9 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 	if _sprite != null:
 		_sprite.self_modulate = status.tint()
+	_sight_wait -= delta
+	if alert != null and alert.tick(delta):
+		queue_redraw()
 	_knockback = _knockback.move_toward(Vector2.ZERO, 220.0 * delta)
 	if status.is_frozen():
 		velocity = _knockback
@@ -555,7 +572,7 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	_target = Targets.pick(self, _target)
+	_target = _pick_target()
 	var player_node: Node2D = _target
 	if player_node == null:
 		velocity = _knockback
@@ -572,8 +589,11 @@ func _physics_process(delta: float) -> void:
 
 	var move_dir: Vector2 = Vector2.ZERO
 	_bite_tell = 0.0
-	var player_hidden: bool = player_node.has_method("is_stealthed") and bool(player_node.call("is_stealthed"))
-	if dist <= _aggro_range and not player_hidden:
+	var march: Vector2 = alert.steer(self, delta, player_node, dist) if alert != null else Vector2.INF
+	if march != Vector2.INF:
+		move_dir = march
+		_face_march(march)
+	elif _hunts(player_node, dist):
 		match enemy_type:
 			"spore_crawler":
 				if dist > 15.0:
@@ -614,11 +634,63 @@ func _physics_process(delta: float) -> void:
 					_windup_total = 0.18
 					_pending_shot_dir = dir
 
-	velocity = move_dir * move_speed * time_scale + _knockback
+	velocity = move_dir * move_speed * _pace(dist) * time_scale + _knockback
 	move_and_slide()
 	_animate(delta, move_dir.length())
 	if is_champion:
 		queue_redraw()
+
+
+# --- A quién ve y en guardia --------------------------------------------------------
+
+func is_alert() -> bool:
+	return alert != null and alert.active()
+
+
+func _pick_target() -> Node2D:
+	return Targets.pick(self, _target, alert.culprit() if alert != null else null)
+
+
+## ¿Va a por él? Dentro de su radio, siempre; más lejos, si lo ve o si es quien le ha pegado.
+func _hunts(prey: Node2D, dist: float) -> bool:
+	if prey == null or FoeAlert.hidden(prey):
+		return false
+	if dist <= _aggro_range or (alert != null and prey == alert.culprit()):
+		return true
+	if dist > SIGHT or _aggro_range <= 0.0:
+		return false
+	if _sight_wait <= 0.0:
+		_sight_wait = SIGHT_EVERY
+		_sight_clear = FoePaths.clear(FoePaths.zone_of(get_tree()), global_position, prey.global_position, true)
+	return _sight_clear
+
+
+## Todo daño lo pone en guardia contra quien lo hizo. Las invocaciones no encajan golpes, así que
+## responde su dueño: es siempre el jugador del equipo que pega.
+func provoke(by_peer: int) -> void:
+	if puppet or _aggro_range <= 0.0 or not is_inside_tree():
+		return
+	if alert == null:
+		alert = FoeAlert.new()
+	alert.raise(self, Targets.of_peer(get_tree(), by_peer), true)
+
+
+## Un compañero herido cerca: se suma, sin avisar a más.
+func join_alert(who: Node2D) -> void:
+	if puppet or _dead or _aggro_range <= 0.0:
+		return
+	if alert == null:
+		alert = FoeAlert.new()
+	alert.raise(self, who, false)
+
+
+func _pace(dist: float) -> float:
+	return alert.pace(self, dist) if alert != null else 1.0
+
+
+func _face_march(march: Vector2) -> void:
+	if _sprite != null and absf(march.x) > 0.1:
+		_sprite.flip_h = march.x < 0.0
 
 
 # --- Guardián -----------------------------------------------------------------------
@@ -633,12 +705,11 @@ func _guardian_step(delta: float) -> void:
 			_guardian_shots()
 		return
 	_move_rest -= delta
-	_target = Targets.pick(self, _target)
+	_target = _pick_target()
 	if _move_rest > 0.0 or _target == null or _state in ["air", "roll", "dive"]:
 		return
 	var to: Vector2 = _target.global_position - global_position
-	var hidden: bool = _target.has_method("is_stealthed") and bool(_target.call("is_stealthed"))
-	if to.length() > _aggro_range or hidden:
+	if to.length() > GUARDIAN_CAST or not _hunts(_target, to.length()):
 		return
 	_move_rest = GUARDIAN_REST_HURT if hp < max_hp * 0.5 else GUARDIAN_REST
 	_move_dir = to.normalized() if to.length() > 0.5 else Vector2.RIGHT
@@ -714,13 +785,15 @@ func _enter(state: String, duration: float) -> void:
 func _state_step(delta: float, time_scale: float) -> void:
 	_state_time = maxf(0.0, _state_time - delta)
 	_block_timer = maxf(0.0, _block_timer - delta)
-	_target = Targets.pick(self, _target)
+	_target = _pick_target()
 	var player_node: Node2D = _target
 	_step_hazards(delta)
 	var to_player: Vector2 = player_node.global_position - global_position if player_node != null else Vector2.ZERO
 	var dist: float = to_player.length() if player_node != null else INF
 	var dir: Vector2 = to_player / dist if dist > 0.001 and dist < INF else Vector2.RIGHT
-	var hunting: bool = dist <= _aggro_range and not (player_node.has_method("is_stealthed") and bool(player_node.call("is_stealthed")))
+	var pace: float = _pace(dist)
+	var march: Vector2 = alert.steer(self, delta, player_node, dist) if alert != null else Vector2.INF
+	var hunting: bool = march == Vector2.INF and _hunts(player_node, dist)
 	var move_dir: Vector2 = Vector2.ZERO
 	if enemy_type == "volt_leech":
 		move_dir = _leech_step(dir, dist, hunting, player_node)
@@ -729,8 +802,13 @@ func _state_step(delta: float, time_scale: float) -> void:
 		FoeMoves.contact(self)
 	else:
 		move_dir = _sentinel_step(delta, dir, dist, hunting)
+	if march != Vector2.INF:
+		move_dir = march
+		_face_march(march)
+		if enemy_type == "bone_sentinel":
+			_turn_guard(dir, delta) # aunque dé un rodeo, el escudo mira al peligro
 	if _state != "air":
-		velocity = move_dir * move_speed * time_scale + _knockback
+		velocity = move_dir * move_speed * pace * time_scale + _knockback
 		move_and_slide()
 	if FoeMoves.has(enemy_type) and _flash_timer <= 0.0:
 		_sprite.modulate = _charge_tint(_charge())
@@ -820,8 +898,7 @@ func _sentinel_step(delta: float, dir: Vector2, dist: float, hunting: bool) -> V
 			if not hunting:
 				return Vector2.ZERO
 			# Gira despacio: rodearlo es la forma de pasar el escudo
-			var turn: float = angle_difference(_guard_dir.angle(), dir.angle())
-			_guard_dir = _guard_dir.rotated(clampf(turn, -SENTINEL_TURN * delta, SENTINEL_TURN * delta))
+			var turn: float = _turn_guard(dir, delta)
 			if dist <= SENTINEL_REACH - 6.0 and _attack_timer <= 0.0 and absf(turn) < 0.6:
 				_windup_total = SENTINEL_WINDUP
 				_enter("wind", SENTINEL_WINDUP)
@@ -831,6 +908,13 @@ func _sentinel_step(delta: float, dir: Vector2, dist: float, hunting: bool) -> V
 			if dist > 24.0:
 				return dir
 	return Vector2.ZERO
+
+
+# Devuelve lo que le faltaba por girar.
+func _turn_guard(dir: Vector2, delta: float) -> float:
+	var turn: float = angle_difference(_guard_dir.angle(), dir.angle())
+	_guard_dir = _guard_dir.rotated(clampf(turn, -SENTINEL_TURN * delta, SENTINEL_TURN * delta))
+	return turn
 
 
 ## Con la guardia alta frena los golpes del jugador que llegan de frente; tras atacar, encaja más.
@@ -892,6 +976,7 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 	var executed: bool = false
 	var final_dmg: float = maxf(1.0, amount * guard)
 	net_last_hitter = Net.my_id()
+	provoke(net_last_hitter)
 	hp = maxf(0.0, hp - final_dmg)
 	var push_dir: Vector2 = Vector2.ZERO
 	if player_node != null:
@@ -965,6 +1050,7 @@ func take_dot_damage(amount: float, _damage_type: int, color: Color) -> void:
 	_show_damage(amount, color, false)
 	if puppet:
 		return # la vida la lleva el anfitrión
+	provoke(net_last_hitter)
 	hp = maxf(0.0, hp - amount)
 	queue_redraw()
 	if hp <= 0.0:
@@ -1065,6 +1151,8 @@ func _puppet_step(delta: float) -> void:
 	_sprite.self_modulate = status.tint()
 	_doomed = maxf(0.0, _doomed - delta)
 	_anim_time += delta
+	if alert != null:
+		alert.tick(delta)
 	_flash_timer = maxf(0.0, _flash_timer - delta)
 	_block_timer = maxf(0.0, _block_timer - delta)
 	_spawn_timer = maxf(0.0, _spawn_timer - delta)
@@ -1089,6 +1177,9 @@ func _puppet_step(delta: float) -> void:
 func net_event(kind: String, args: Array) -> void:
 	if kind == "curse":
 		status.curse_from_host(args)
+	if kind == "alert":
+		alert = FoeAlert.new() if alert == null else alert
+		alert.warn(self)
 	if kind == "hazard":
 		if _layer == null:
 			_layer = HazardLayer.new()
@@ -1118,6 +1209,7 @@ func net_take_hit(amount: float, damage_type: int, is_crit: bool, blocked: bool,
 	if _dead:
 		return
 	net_last_hitter = peer_id
+	provoke(peer_id)
 	hp = maxf(0.0, hp - amount)
 	var col: Color = Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type)
 	_react(is_crit, blocked, amount, Vector2.ZERO, Color("#D8C8A8") if blocked else col)

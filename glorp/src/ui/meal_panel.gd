@@ -7,8 +7,8 @@ signal ordered(dish: Dictionary)
 signal closed()
 
 const PANEL_SIZE: Vector2 = Vector2(548.0, 266.0)
-const PANTRY_COLS: int = 5
-const PANTRY_CELL: Vector2 = Vector2(34.0, 28.0)
+const PANTRY_COLS: int = 6
+const PANTRY_CELL: Vector2 = Vector2(28.0, 28.0)
 const SLOT_SIZE: Vector2 = Vector2(32.0, 32.0)
 const LEFT_WIDTH: float = 186.0
 const MID_WIDTH: float = 180.0
@@ -21,6 +21,8 @@ const CELL_BG_LOCKED: Color = Color(0.042, 0.046, 0.054, 0.92)
 const FOCUS_COLOR: Color = UiTheme.TESLA_CYAN
 const BONUS_COLOR: Color = Color("#8CE8C4")
 const WARN_COLOR: Color = Color("#FFD982")
+const PRICE_COLOR: Color = Color("#7FE8F0")
+const POOR_COLOR: Color = Color("#FF8A94")
 
 enum FocusZone { PANTRY, SLOTS, ACTIONS, RECIPES }
 enum InspectKind { NONE, INGREDIENT, RECIPE }
@@ -35,6 +37,7 @@ var _hover_idx: int = -1
 
 # Cabecera y despensa
 var _level_label: Label
+var _purse_label: Label
 var _pantry_cells: Array[Dictionary] = []
 var _info_name: Label
 var _info_tag: Label
@@ -48,6 +51,7 @@ var _slot_cells: Array[Dictionary] = []
 var _dish_icon: TextureRect
 var _dish_name_lbl: Label
 var _dish_meta_lbl: Label
+var _price_lbl: Label
 var _dish_text_lbl: Label
 var _bonus_scroll: ScrollContainer
 var _bonus_grid: GridContainer
@@ -72,12 +76,16 @@ func _ready() -> void:
 	_build()
 	if not EventBus.player_level_changed.is_connected(_on_level_changed):
 		EventBus.player_level_changed.connect(_on_level_changed)
+	if not EventBus.shards_changed.is_connected(_on_shards_changed):
+		EventBus.shards_changed.connect(_on_shards_changed)
 	refresh()
 
 
 func _exit_tree() -> void:
 	if EventBus.player_level_changed.is_connected(_on_level_changed):
 		EventBus.player_level_changed.disconnect(_on_level_changed)
+	if EventBus.shards_changed.is_connected(_on_shards_changed):
+		EventBus.shards_changed.disconnect(_on_shards_changed)
 
 
 func _notification(what: int) -> void:
@@ -129,6 +137,11 @@ func _on_level_changed(_lvl: int, _xp: int, _next: int, _pts: int) -> void:
 	refresh()
 
 
+func _on_shards_changed(_shards: int) -> void:
+	if visible:
+		refresh()
+
+
 func get_picked() -> Array[String]:
 	return _picked.duplicate()
 
@@ -159,6 +172,22 @@ func _build() -> void:
 	_level_label = _label("", 8, NpcSpeechStrip.accent(NpcDialogue.COOK))
 	_level_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(_level_label)
+	var purse := HBoxContainer.new()
+	purse.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	purse.alignment = BoxContainer.ALIGNMENT_END
+	purse.add_theme_constant_override("separation", 3)
+	header.add_child(purse)
+	var purse_icon := TextureRect.new()
+	purse_icon.texture = PixelArtFactory.get_item_icon("shard")
+	purse_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	purse_icon.custom_minimum_size = Vector2(12.0, 12.0)
+	purse_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	purse_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	purse_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	purse.add_child(purse_icon)
+	_purse_label = _label("", 9, PRICE_COLOR)
+	_purse_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	purse.add_child(_purse_label)
 	var close_btn: Button = UiTheme.make_close_button()
 	close_btn.pressed.connect(func() -> void:
 		SoundManager.play_sfx("ui_click")
@@ -216,21 +245,21 @@ func _build_pantry_column(parent: HBoxContainer) -> void:
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.position = Vector2(5.0, 2.0)
+		icon.position = Vector2(2.0, 2.0)
 		icon.size = Vector2(24.0, 24.0)
 		cell.add_child(icon)
 
 		var badge_bg := ColorRect.new()
 		badge_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge_bg.color = Color(0.05, 0.07, 0.06, 0.88)
-		badge_bg.position = Vector2(22.0, 1.0)
+		badge_bg.position = Vector2(16.0, 1.0)
 		badge_bg.size = Vector2(11.0, 10.0)
 		badge_bg.visible = false
 		cell.add_child(badge_bg)
 
 		var badge_lbl := _label("", 7, BONUS_COLOR)
 		badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		badge_lbl.position = Vector2(22.0, 0.0)
+		badge_lbl.position = Vector2(16.0, 0.0)
 		badge_lbl.size = Vector2(11.0, 11.0)
 		badge_lbl.visible = false
 		cell.add_child(badge_lbl)
@@ -415,6 +444,10 @@ func _build_mix_column(parent: HBoxContainer) -> void:
 	_dish_meta_lbl.clip_text = true
 	dish_head.add_child(_dish_meta_lbl)
 
+	_price_lbl = _label("", 8, PRICE_COLOR)
+	_price_lbl.clip_text = true
+	dish_head.add_child(_price_lbl)
+
 	_dish_text_lbl = _label("", 7, UiTheme.TEXT_MUTED)
 	_dish_text_lbl.custom_minimum_size = Vector2(160.0, 0.0)
 	_dish_text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -563,7 +596,7 @@ func refresh() -> void:
 		if MealCatalog.is_unlocked(str(ing["id"]), lvl):
 			unlocked_ing += 1
 	_level_label.text = "Nv. %d · %d/%d" % [lvl, unlocked_ing, MealCatalog.INGREDIENTS.size()]
-
+	_purse_label.text = str(GameState.shards)
 	_refresh_pantry(lvl)
 	_refresh_slots()
 	_refresh_preview(lvl)
@@ -638,6 +671,7 @@ func _refresh_preview(lvl: int) -> void:
 		_dish_name_lbl.text = "Sin plato todavía"
 		_dish_name_lbl.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
 		_dish_meta_lbl.text = "Duración: %d min · Nv. %d" % [duration_min, lvl]
+		_price_lbl.text = ""
 		_dish_text_lbl.text = "Elige de 1 a 3 ingredientes o selecciona un plato de la carta."
 		_bonus_grid.columns = 1
 		var hint := _label("Sin bonos activos en la mesa.", 7, UiTheme.TEXT_MUTED)
@@ -650,10 +684,13 @@ func _refresh_preview(lvl: int) -> void:
 		_dish_name_lbl.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT if is_recipe else NpcSpeechStrip.accent(NpcDialogue.COOK))
 		_dish_meta_lbl.text = "%s · %d min · Nv. %d" % ["Plato de la carta" if is_recipe else "Plato de la casa", duration_min, lvl]
 		_dish_text_lbl.text = str(dish["text"])
+		var why: String = MealCatalog.why_not_pay(int(dish["price"]))
+		_price_lbl.text = _shards_text(int(dish["price"])) if why == "" else "%s · %s" % [_shards_text(int(dish["price"])), why.to_lower().trim_suffix(" esquirlas").trim_suffix(" esquirla")]
+		_price_lbl.add_theme_color_override("font_color", PRICE_COLOR if why == "" else POOR_COLOR)
 
 		var lines: Array[String] = (dish["bonuses"] as StatBlock).get_summary_lines()
-		# Con más de 5 bonos pasamos a dos columnas para mostrar incluso Banquete Viscoso entero.
-		_bonus_grid.columns = 2 if lines.size() > 5 else 1
+		# Dos columnas con muchos bonos o con un texto largo encima: así se ve entero sin desplazar.
+		_bonus_grid.columns = 2 if lines.size() > (2 if str(dish["text"]).length() > 80 else 5) else 1
 		for line: String in lines:
 			var lbl := _label(line, 7, BONUS_COLOR)
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -692,8 +729,10 @@ func _refresh_recipes(lvl: int) -> void:
 		name_lbl.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT if active else (UiTheme.TEXT_PARCHMENT if unlocked else UiTheme.TEXT_MUTED))
 
 		if unlocked:
-			sub_lbl.text = "En mesa" if active else "%d ingredientes" % (recipe["uses"] as Array).size()
-			sub_lbl.add_theme_color_override("font_color", BONUS_COLOR if active else NpcSpeechStrip.accent(NpcDialogue.COOK))
+			var price: int = MealCatalog.price_of(recipe["uses"], lvl)
+			var xp_part: float = MealCatalog.xp_of(recipe)
+			sub_lbl.text = _shards_text(price) + (" · +%d%% XP" % roundi(xp_part * 100.0) if xp_part > 0.0 else "")
+			sub_lbl.add_theme_color_override("font_color", PRICE_COLOR if MealCatalog.why_not_pay(price) == "" else POOR_COLOR)
 		else:
 			sub_lbl.text = "Falta Nv. %d" % need
 			sub_lbl.add_theme_color_override("font_color", Color("#8790A4"))
@@ -708,7 +747,11 @@ func _refresh_recipes(lvl: int) -> void:
 
 
 func _refresh_actions() -> void:
-	var can_order: bool = not _picked.is_empty() and MealCatalog.why_not(_picked, GameState.level) == ""
+	var valid: bool = not _picked.is_empty() and MealCatalog.why_not(_picked, GameState.level) == ""
+	var price: int = MealCatalog.price_of(_picked, GameState.level) if valid else 0
+	var why: String = MealCatalog.why_not_pay(price) if valid else ""
+	var can_order: bool = valid and why == ""
+	_order_btn.text = "Pedir" if not valid else (why if why != "" else "Pedir · %d Esq." % price)
 	_clear_btn.disabled = _picked.is_empty()
 	_order_btn.disabled = not can_order
 
@@ -756,11 +799,11 @@ func _refresh_inspector(lvl: int) -> void:
 			_info_tag.text = "Nv. %d" % int(ing["level"])
 			_info_tag.add_theme_color_override("font_color", WARN_COLOR)
 		elif _picked.has(id):
-			_info_tag.text = "En mesa"
+			_info_tag.text = "En mesa · %d Esq." % MealCatalog.ingredient_price(ing, lvl)
 			_info_tag.add_theme_color_override("font_color", BONUS_COLOR)
 		else:
-			_info_tag.text = "Nv. %d" % int(ing["level"])
-			_info_tag.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
+			_info_tag.text = "%d Esq." % MealCatalog.ingredient_price(ing, lvl)
+			_info_tag.add_theme_color_override("font_color", PRICE_COLOR)
 		_info_text.text = str(ing["text"])
 		var lines: Array[String] = MealCatalog.bonuses_of(ing, lvl).get_summary_lines()
 		_info_bonuses.text = " · ".join(lines)
@@ -774,8 +817,8 @@ func _refresh_inspector(lvl: int) -> void:
 		_info_name.text = str(recipe["name"])
 		_info_name.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT if unlocked else UiTheme.TEXT_MUTED)
 		if unlocked:
-			_info_tag.text = "Carta"
-			_info_tag.add_theme_color_override("font_color", NpcSpeechStrip.accent(NpcDialogue.COOK))
+			_info_tag.text = "%d Esq." % MealCatalog.price_of(recipe["uses"], lvl)
+			_info_tag.add_theme_color_override("font_color", PRICE_COLOR if MealCatalog.why_not_pay(MealCatalog.price_of(recipe["uses"], lvl)) == "" else POOR_COLOR)
 			_info_text.text = str(recipe["text"])
 			var ing_names: PackedStringArray = []
 			for iid: String in recipe["uses"]:
@@ -866,6 +909,10 @@ func _on_order_pressed() -> void:
 	var dish: Dictionary = MealCatalog.cook(_picked, GameState.level)
 	if dish.is_empty():
 		SoundManager.play_sfx("shop_deny")
+		return
+	if MealCatalog.why_not_pay(int(dish["price"])) != "":
+		SoundManager.play_sfx("shop_deny")
+		_speech.say(NpcDialogue.pick(NpcDialogue.COOK, "poor"))
 		return
 	SoundManager.play_sfx("ui_click")
 	visible = false
@@ -1004,8 +1051,8 @@ func _move_focus(dir: Vector2i) -> void:
 				var target: int = _focus_idx + dir.y * PANTRY_COLS
 				if target >= 0 and target < count_ing:
 					_focus_idx = target
-				elif dir.y > 0 and row == 1 and count_ing - 1 >= PANTRY_COLS * 2:
-					# En la última fila hay 4 ingredientes (índices 10..13): bajar desde col 4 cae al 13.
+				elif dir.y > 0 and row < (count_ing - 1) / PANTRY_COLS:
+					# La última fila puede quedar corta: bajar desde su hueco cae al último ingrediente.
 					_focus_idx = count_ing - 1
 
 		FocusZone.SLOTS:
@@ -1079,6 +1126,10 @@ func _activate_focused() -> void:
 
 
 # --- Utilidades -------------------------------------------------------------
+
+static func _shards_text(price: int) -> String:
+	return "1 Esquirla" if price == 1 else "%d Esquirlas" % price
+
 
 static func _active_meal_name() -> String:
 	for b: Dictionary in GameState.buffs.get_active():

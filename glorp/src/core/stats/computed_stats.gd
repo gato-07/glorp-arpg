@@ -29,6 +29,8 @@ var move_extra: float = 0.0
 var life_leech: float = 0.0
 var tech_proc_chance: float = 0.0
 var cooldown_reduction: float = 0.0
+## Parte extra de toda la experiencia ganada (0.22 = 22 %). La pone GameState desde las mejoras.
+var xp_gain: float = 0.0
 
 var res_physical: float = 0.0
 var res_white: float = 0.0

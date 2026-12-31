@@ -1,7 +1,7 @@
 class_name WorldInteractable
 extends Area2D
 
-enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM, COOK, TABLE, JUAN, SLOT, BLACKJACK, ROULETTE }
+enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM, COOK, TABLE, JUAN, SLOT, BLACKJACK, ROULETTE, STASH }
 
 signal interacted(interactable: WorldInteractable)
 
@@ -51,6 +51,9 @@ var _dealer: Sprite2D = null
 var _presence: float = 1.0
 var _room_sig: String = ""
 var _room_active: bool = false
+## Tapa del alijo: 0 cerrada, 1 abierta. Cada jugador ve la suya.
+var _lid: float = 0.0
+var _lid_open: bool = false
 ## Permite inyectar un doble de Net en las pruebas sin alterar el autoload.
 var net_ref: Node = null
 
@@ -307,6 +310,8 @@ func _apply_visuals() -> void:
 		_setup_slot()
 	elif is_game_table():
 		_setup_game_table()
+	elif kind == Kind.STASH:
+		_setup_stash()
 
 	_prompt_label.text = "[E] " + ("Hablar" if is_npc() else label_text)
 	_prompt_panel.reset_size()
@@ -317,6 +322,8 @@ func _apply_visuals() -> void:
 		_prompt_panel.position.y = -float(_sprite.texture.get_height()) - 12.0 - panel_size.y
 	elif kind == Kind.SLOT and tex != null: # más bajo: encima habla Bibb
 		_prompt_panel.position.y = -float(tex.get_height()) + 2.0 - panel_size.y
+	elif kind == Kind.STASH and tex != null:
+		_prompt_panel.position.y = -34.0 - panel_size.y
 	elif (kind == Kind.CODEX or kind == Kind.ROOM or kind == Kind.TABLE or is_game_table()) and tex != null:
 		_prompt_panel.position.y = -float(tex.get_height()) - 4.0 - panel_size.y
 		if kind == Kind.BLACKJACK: # por encima de la cabeza de Bibb
@@ -376,6 +383,45 @@ func _setup_slot() -> void:
 	col.position = Vector2(-1.0, -3.0)
 	body.add_child(col)
 	add_child(body)
+
+
+func _setup_stash() -> void:
+	for anim: String in ["idle", "lid", "open"]:
+		_anims[anim] = PixelArtFactory.get_animation_frames(_sprite_id, anim)
+	(_collision.shape as CircleShape2D).radius = 20.0
+	_collision.position = Vector2(0.0, -14.0)
+	if has_node("StashBody"):
+		return
+	EventBus.stash_toggled.connect(_on_stash_toggled)
+	var body := StaticBody2D.new()
+	body.name = "StashBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var col := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(42.0, 12.0)
+	col.shape = shape
+	col.position = Vector2(0.0, -6.0)
+	body.add_child(col)
+	add_child(body)
+
+
+func _on_stash_toggled(on: bool) -> void:
+	if _lid_open and not on:
+		SoundManager.play_sfx("ui_gate", 0.04, -15.0, 1.15)
+	_lid_open = on
+
+
+func _animate_stash(delta: float) -> void:
+	_lid = move_toward(_lid, 1.0 if _lid_open else 0.0, delta * 4.5)
+	_anim_time += delta
+	var frames: Array = _anims["lid"]
+	if _lid <= 0.0 or _lid >= 1.0:
+		frames = _anims["open" if _lid_open else "idle"]
+		_sprite.texture = frames[int(_anim_time * 5.0) % frames.size()]
+	else:
+		_sprite.texture = frames[roundi(smoothstep(0.0, 1.0, _lid) * float(frames.size() - 1))]
+	queue_redraw()
 
 
 func is_game_table() -> bool:
@@ -504,6 +550,11 @@ func _draw() -> void:
 	elif is_game_table():
 		var hw: float = float(_sprite.texture.get_width()) * 0.5 - 4.0
 		draw_rect(Rect2(-hw, -6.0, hw * 2.0, 9.0), Color(0.0, 0.0, 0.0, 0.34))
+	elif kind == Kind.STASH:
+		draw_rect(Rect2(-23.0, -5.0, 47.0, 7.0), Color(0.0, 0.0, 0.0, 0.36))
+		draw_set_transform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, 0.34))
+		draw_circle(Vector2.ZERO, 30.0, Color(glow_col, 0.05 + 0.02 * sin(_time * 1.8) + 0.13 * _lid))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	elif kind == Kind.SLOT:
 		draw_rect(Rect2(-15.0, -3.0, 28.0, 5.0), Color(0.0, 0.0, 0.0, 0.34))
 	elif not (kind == Kind.CHEST and opened):
@@ -603,6 +654,8 @@ func _accent_color() -> Color:
 			return Color("#8FB8FF")
 		Kind.ROOM:
 			return Color("#52F2C8")
+		Kind.STASH:
+			return Color("#3FD68A")
 		Kind.COOK, Kind.TABLE:
 			return NpcSpeechStrip.accent(NpcDialogue.COOK)
 		Kind.SLOT, Kind.BLACKJACK, Kind.ROULETTE:
@@ -639,6 +692,8 @@ func _process(delta: float) -> void:
 			_sprite.texture = frames[int(_anim_time * fps) % frames.size()]
 		_sprite.scale = Vector2.ONE
 		queue_redraw()
+	elif kind == Kind.STASH and _sprite != null:
+		_animate_stash(delta)
 	elif _sprite != null and kind != Kind.TABLE:
 		if used:
 			_sprite.scale = Vector2.ONE
@@ -653,6 +708,7 @@ func _process(delta: float) -> void:
 		_prompt_panel.visible = (
 			not used
 			and not in_dialog
+			and not _lid_open
 			and player_node != null
 			and not (kind == Kind.TABLE and player_node is Player and (player_node as Player).is_seated())
 			and _is_offered(player_node)
@@ -743,6 +799,9 @@ func activate(_player: Node2D) -> void:
 		Kind.ROULETTE:
 			SoundManager.play_sfx("ui_click", 0.06, -8.0)
 			EventBus.roulette_requested.emit()
+		Kind.STASH:
+			SoundManager.play_sfx("coat_open", 0.05, -8.0, 0.82)
+			EventBus.stash_requested.emit(self)
 		Kind.TABLE:
 			EventBus.meal_requested.emit()
 		Kind.CHEST:

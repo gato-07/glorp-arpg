@@ -28,6 +28,9 @@ var res_physical: float = 0.0
 var res_white: float = 0.0
 var res_dark: float = 0.0
 var res_tech: float = 0.0
+## Parte extra de experiencia (0.22 = 22 %). Solo la da la comida de Moraga: from_dict la ignora,
+## así que no entra por afijos, partidas guardadas ni red, y GameState solo la lee de las mejoras.
+var xp_gain_bonus: float = 0.0
 
 
 func duplicate_block() -> StatBlock:
@@ -57,6 +60,7 @@ func duplicate_block() -> StatBlock:
 	copy.res_white = res_white
 	copy.res_dark = res_dark
 	copy.res_tech = res_tech
+	copy.xp_gain_bonus = xp_gain_bonus
 	return copy
 
 
@@ -88,6 +92,7 @@ func add_inplace(other: StatBlock) -> void:
 	res_white += other.res_white
 	res_dark += other.res_dark
 	res_tech += other.res_tech
+	xp_gain_bonus += other.xp_gain_bonus
 
 
 func get_attr(key: String) -> int:
@@ -128,6 +133,7 @@ func add_attr(key: String, delta: int) -> void:
 			bizarre_tech += delta
 
 
+## Único sitio que convierte los bonos en texto: tarjetas de objeto, carta de Moraga y efectos.
 func get_summary_lines() -> Array[String]:
 	var lines: Array[String] = []
 	if strength != 0:
@@ -179,6 +185,8 @@ func get_summary_lines() -> Array[String]:
 		lines.append("%+.1f%% Res. Oscura" % (res_dark * 100.0))
 	if res_tech != 0.0:
 		lines.append("%+.1f%% Res. Tech" % (res_tech * 100.0))
+	if xp_gain_bonus != 0.0:
+		lines.append("%+d%% Ganancia de XP" % roundi(xp_gain_bonus * 100.0))
 	return lines
 
 
@@ -194,6 +202,6 @@ func to_dict() -> Dictionary:
 static func from_dict(d: Dictionary) -> StatBlock:
 	var b := StatBlock.new()
 	for p: Dictionary in b.get_property_list():
-		if int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and d.has(p["name"]):
+		if int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and p["name"] != "xp_gain_bonus" and d.has(p["name"]):
 			b.set(p["name"], int(d[p["name"]]) if int(p["type"]) == TYPE_INT else float(d[p["name"]]))
 	return b

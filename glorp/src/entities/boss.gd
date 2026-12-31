@@ -20,6 +20,8 @@ const STAGGER_POISE: float = 0.11
 ## Segunda fase: ataca más seguido y se mueve más deprisa.
 const PHASE2_WAIT: float = 0.70
 const PHASE2_SPEED: float = 1.35
+## Herido hace menos de esto, da el rodeo que haga falta: no se le puede matar desde detrás de un muro.
+const SORE_TIME: float = 8.0
 
 var boss_type: String = "boss_archon"
 var boss_name: String = "Arconte Crono-Viscoso"
@@ -97,6 +99,10 @@ var net_id: int = 0
 var puppet: bool = false
 var net_last_hitter: int = 1
 var _target: Node2D = null
+var _sore: float = 0.0
+var _path: FoePaths = null
+var _look: float = 0.0
+var _walled: bool = false
 var _glide: Glide = null
 var _shown_anim: String = "sleep"
 var _shown_frame: int = 0
@@ -594,8 +600,10 @@ func _physics_process(delta: float) -> void:
 		_animate(delta, 0.0)
 		return
 
-	var move_dir: Vector2 = Vector2.ZERO
-	if dist > 118.0:
+	var move_dir: Vector2 = _way_round(player_node, delta)
+	if move_dir != Vector2.ZERO:
+		pass
+	elif dist > 118.0:
 		move_dir = dir
 	elif dist < 62.0:
 		move_dir = -dir * 0.72
@@ -606,11 +614,14 @@ func _physics_process(delta: float) -> void:
 		move_dir = Vector2.ZERO
 	elif _hold_timer > 0.0 or _release_timer > 0.0:
 		move_dir *= 0.45 if FLOATERS.has(boss_type) else 0.0
-	velocity = move_dir * (move_speed * (PHASE2_SPEED if _phase2 else 1.0)) * time_scale
+	# Herido desde detrás de un muro: primero llegar, luego atacar
+	var coming: bool = _walled and _sore > 0.0 and dist > ACTIVATE_RANGE
+	velocity = move_dir * (move_speed * (PHASE2_SPEED if _phase2 else 1.0) * (FoeAlert.RUSH if coming else 1.0)) * time_scale
 	move_and_slide()
 	_animate(delta, move_dir.length())
 
-	_attack_timer -= delta
+	if not coming:
+		_attack_timer -= delta
 	if _attack_timer <= 0.0:
 		_pending_attack = _attack_index % pattern_count()
 		_attack_index += 1
@@ -627,6 +638,31 @@ func _stand(delta: float) -> void:
 	velocity = Vector2.ZERO
 	move_and_slide()
 	_animate(delta, 0.0)
+
+
+# Hacia dónde rodear si le están pegando y no hay paso recto hasta el jugador; cero si no hace falta.
+func _way_round(prey: Node2D, delta: float) -> Vector2:
+	_sore = maxf(0.0, _sore - delta)
+	if _sore <= 0.0:
+		return Vector2.ZERO
+	_look -= delta
+	if _look <= 0.0:
+		_look = 0.25
+		_walled = not _open_way(prey.global_position)
+	if not _walled:
+		return Vector2.ZERO
+	if _path == null:
+		_path = FoePaths.new()
+		_path.wide = true
+	return _path.toward(_zone(), global_position, prey.global_position, delta)
+
+
+# De lejos cuentan también los hombros: su cuerpo no cabe por donde pasa una línea.
+func _open_way(to: Vector2) -> bool:
+	var side: Vector2 = global_position.direction_to(to).orthogonal() * 11.0
+	if not FoePaths.clear(_zone(), global_position, to, false):
+		return false
+	return global_position.distance_to(to) <= 118.0 or (FoePaths.clear(_zone(), global_position + side, to, false) and FoePaths.clear(_zone(), global_position - side, to, false))
 
 
 func _tick_hold(delta: float) -> void:
@@ -873,10 +909,12 @@ func take_dot_damage(amount: float, _damage_type: int, color: Color) -> void:
 	if puppet:
 		_show_damage(amount, color, false) # la vida la lleva el anfitrión
 	else:
+		_activate()
 		_lose_hp(amount, color, false)
 
 
 func _lose_hp(amount: float, color: Color, is_crit: bool, show: bool = true) -> void:
+	_sore = SORE_TIME
 	hp = maxf(0.0, hp - amount)
 	EventBus.boss_hp_changed.emit(hp, max_hp)
 	if show:

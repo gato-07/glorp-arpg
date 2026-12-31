@@ -34,8 +34,8 @@ func _test_catalog_coherence() -> void:
 	var all_ids: Dictionary = {}
 	var ing_ids: Dictionary = {}
 
-	_check.call(MealCatalog.INGREDIENTS.size() == 14, "Catálogo tiene 14 ingredientes (%d)" % MealCatalog.INGREDIENTS.size())
-	_check.call(MealCatalog.RECIPES.size() == 13, "Catálogo tiene 13 recetas (%d)" % MealCatalog.RECIPES.size())
+	_check.call(MealCatalog.INGREDIENTS.size() == 17, "Catálogo tiene 17 ingredientes (%d)" % MealCatalog.INGREDIENTS.size())
+	_check.call(MealCatalog.RECIPES.size() == 17, "Catálogo tiene 17 recetas (%d)" % MealCatalog.RECIPES.size())
 
 	for ing: Dictionary in MealCatalog.INGREDIENTS:
 		var id: String = str(ing["id"])
@@ -246,6 +246,7 @@ func _test_panel_sizes_and_flow(gs: Node) -> void:
 	panel.closed.connect(func() -> void: closed_hits[0] += 1)
 
 	gs.set("level", 20)
+	gs.set("shards", 500) # la carta ya no es gratis
 	panel.visible = true
 	await _tree.process_frame
 	_check.call(panel.select_recipe("dish_feast"), "En Nv.20 se puede elegir Banquete Viscoso")
@@ -313,7 +314,8 @@ func _test_panel_keyboard_and_blocking(gs: Node) -> void:
 	await _send_key(KEY_SPACE)
 	_check.call(panel.get_picked() == ["ing_meat", "ing_mushroom"], "Teclado selecciona ingredientes con flechas, E y Espacio (%s)" % str(panel.get_picked()))
 
-	# Navegar hasta Pedir: col 1 -> 2 -> 3 -> 4 -> SLOTS[0] -> ACTIONS[0] (Vaciar) -> ACTIONS[1] (Pedir)
+	# Navegar hasta Pedir (despensa de 6 columnas): col 1 -> 2 -> 3 -> 4 -> 5 -> SLOTS[0] -> ACTIONS[0] (Vaciar) -> ACTIONS[1] (Pedir)
+	await _send_key(KEY_D)
 	await _send_key(KEY_D)
 	await _send_key(KEY_D)
 	await _send_key(KEY_D)

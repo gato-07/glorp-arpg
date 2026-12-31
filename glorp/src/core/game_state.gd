@@ -27,6 +27,8 @@ var shards: int = 0
 var current_zone_id: String = "hub"
 var discovered_zones: Dictionary = {}
 var inventory: Inventory = Inventory.new()
+## Alijo del Bastión de este personaje (ver Stash). Nunca viaja por la red.
+var stash: Stash = Stash.new()
 var equipment: Equipment = Equipment.new():
 	set(v):
 		equipment = v
@@ -44,6 +46,8 @@ var character_name: String = ""
 var origin_story: String = ""
 var appearance: Dictionary = HeroArt.default_appearance()
 var buffs: BuffState = BuffState.new()
+# Fracción de experiencia extra que aún no llega a un punto entero.
+var _xp_rest: float = 0.0
 var defeated_bosses: Dictionary = {}
 var opened_chests: Dictionary = {}
 ## Fichas del códice descubiertas (ver CodexData)
@@ -102,6 +106,7 @@ func start_new_run(seed_override: int = -1, start_weapon_id: String = "") -> voi
 	current_zone_id = "hub"
 	discovered_zones = {"hub": true}
 	inventory = Inventory.new()
+	stash = Stash.new()
 	equipment = Equipment.new()
 
 	var start_weapon: ItemInstance = LootGenerator.create_instance(start_weapon_id if start_weapon_id != "" else "iron_blade_1h", GameEnums.ItemRarity.COMMON, 1, 1)
@@ -160,6 +165,7 @@ func start_new_run(seed_override: int = -1, start_weapon_id: String = "") -> voi
 
 # Común a partida nueva y cargada: estadísticas, vida llena y aviso a toda la interfaz.
 func _finish_reset() -> void:
+	_xp_rest = 0.0
 	recompute_stats(false)
 	full_heal()
 	if is_inside_tree():
@@ -192,7 +198,7 @@ func to_dict() -> Dictionary:
 		"skill_points": skill_tree.unspent_skill_points, "ranks": skill_tree.ranks.duplicate(),
 		"skill_slots": Array(skill_tree.equipped_active_slots),
 		"skill_respecs": skill_respecs, "attr_respecs": attr_respecs,
-		"inventory": inv, "equipment": eq,
+		"inventory": inv, "equipment": eq, "stash": stash.to_dict(),
 		"zones": discovered_zones.keys(), "bosses": defeated_bosses.keys(), "chests": opened_chests.keys(),
 		"codex": codex.keys(), "legend_pity": LegendaryOdds.pity,
 		"merchant": merchant.to_dict(), "bizarre_market": bizarre_market.to_dict(), "quests": quests.to_dict(), "trades": trades.to_dict(), "expedition": expedition, "appearance": appearance.duplicate(),
@@ -254,6 +260,8 @@ func load_dict(d: Dictionary) -> void:
 			homeless.append(it)
 	for it: ItemInstance in homeless:
 		inventory.add_item(it)
+	stash = Stash.new()
+	stash.load_dict(_dict_of(d, "stash"))
 
 	quests = QuestLog.new()
 	quests.load_dict(_dict_of(d, "quests"))
@@ -349,9 +357,11 @@ func recompute_stats(preserve_ratio: bool = true) -> void:
 	var old_max_mana: float = computed_stats.max_mana if computed_stats != null else 0.0
 	var skill_bonuses: StatBlock = skill_tree.get_total_passive_bonuses() if skill_tree != null else StatBlock.new()
 
-	skill_bonuses.add_inplace(buffs.get_total())
+	var temporary: StatBlock = buffs.get_total()
+	skill_bonuses.add_inplace(temporary)
 	var gear: StatBlock = equipment.get_total_stat_bonuses()
 	computed_stats = StatCalculator.compute(level, allocated_attrs, skill_bonuses, gear, equipment.get_weapon_summary())
+	computed_stats.xp_gain = clampf(temporary.xp_gain_bonus, 0.0, MealCatalog.XP_CAP)
 	_hand_stats.clear()
 	if equipment.is_dual_wielding():
 		for slot: int in [GameEnums.EquipSlot.MAIN_HAND, GameEnums.EquipSlot.OFF_HAND]:
@@ -722,9 +732,12 @@ func gain_foe_xp(amount: int, foe_level: int) -> bool:
 	return gain_xp(roundi(float(amount) * ZoneDifficulty.catch_up(foe_level, level)))
 
 
+## Toda la experiencia pasa por aquí (enemigos, jefes y encargos), y aquí se aplica una sola vez la
+## ganancia de la comida. En una sala cada equipo suma la suya: solo viaja la muerte del enemigo.
 func gain_xp(amount: int) -> bool:
 	if amount <= 0:
 		return false
+	amount += _extra_xp(amount)
 	var prev_level: int = level
 	xp += amount
 	var leveled_up: bool = false
@@ -761,6 +774,16 @@ func gain_xp(amount: int) -> bool:
 	if is_inside_tree():
 		EventBus.player_level_changed.emit(level, xp, xp_to_next, unspent_attr_points)
 	return leveled_up
+
+
+# Lo que sobra al redondear se guarda para la siguiente: de uno en uno también se cobra entero.
+func _extra_xp(amount: int) -> int:
+	if computed_stats == null or computed_stats.xp_gain <= 0.0:
+		return 0
+	var extra: float = float(amount) * computed_stats.xp_gain + _xp_rest
+	var whole: int = floori(extra + 0.0001)
+	_xp_rest = maxf(0.0, extra - float(whole))
+	return whole
 
 
 func _on_enemy_killed_by_player(world_pos: Vector2) -> void:

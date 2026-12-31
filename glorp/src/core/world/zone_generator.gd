@@ -151,6 +151,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	zone.cook_tile = Vector2i(9, 26)
 	zone.table_tile = Vector2i(13, 27)
 	zone.juan_tile = Vector2i(21, 21)
+	zone.stash_tile = Vector2i(28, 13) # al pie del farol, fuera de las calzadas
 	# Uno solo para medir y una pareja para probar golpes de área; y los tres del patio
 	zone.dummy_tiles = [Vector2i(36, 26), Vector2i(40, 26), Vector2i(42, 27), Vector2i(33, 15), Vector2i(41, 15), Vector2i(41, 19)]
 
@@ -173,6 +174,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		zone.cook_tile,
 		zone.table_tile,
 		zone.juan_tile,
+		zone.stash_tile,
 		portal_tile,
 	]
 	var blocked: Array[Vector2i] = key_tiles.duplicate()
@@ -276,7 +278,7 @@ static func _add_casino(old: ZoneData) -> ZoneData:
 			zone.set_tile(x + CASINO_WIDTH, y, tiles[y * w + x])
 	for tag: String in zone.spawns:
 		zone.spawns[tag] = (zone.spawns[tag] as Vector2i) + by
-	for field: String in ["waypoint_tile", "fountain_tile", "dispenser_tile", "merchant_tile", "trainer_tile", "codex_tile", "room_tile", "cook_tile", "table_tile", "juan_tile"]:
+	for field: String in ["waypoint_tile", "fountain_tile", "dispenser_tile", "merchant_tile", "trainer_tile", "codex_tile", "room_tile", "cook_tile", "table_tile", "juan_tile", "stash_tile"]:
 		zone.set(field, (zone.get(field) as Vector2i) + by)
 	for i: int in range(zone.dummy_tiles.size()):
 		zone.dummy_tiles[i] += by

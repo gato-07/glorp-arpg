@@ -14,8 +14,8 @@ const BAD := Color("#ff94a0")
 const FAST: float = 6.0
 ## Segundos que ocupa cada suceso antes de pasar al siguiente.
 const PACE: Dictionary = {"card": 0.34, "peek": 0.45, "bet": 0.18, "split": 0.34, "reveal": 0.44, "result": 0.0}
-const TRAVEL: float = 0.24
-const FLIP: float = 0.20
+const TRAVEL: float = 0.18
+const FLIP: float = 0.16
 const MIDDLE: float = 277.0
 const DEALER_Y: float = 86.0
 const PLAYER_Y: float = 152.0
@@ -40,6 +40,12 @@ class CardView:
 	var from := Vector2.ZERO
 	var pos := Vector2.ZERO
 	var travel: float = 0.0
+	## Espera mientras la mano de Bibb saca la carta del zapato antes de soltarla.
+	var delay: float = 0.0
+	## Espera breve antes de girar la tapada hasta que la mano de Bibb la agarra.
+	var flip_delay: float = 0.0
+	## Ángulo inicial al soltar la carta desde los dedos de Bibb (se endereza en vuelo).
+	var start_angle: float = 0.0
 	## 0 = dorso, 1 = cara.
 	var flip: float = 0.0
 
@@ -359,14 +365,26 @@ func _end_peek() -> void:
 
 func _move(delta: float) -> void:
 	for c: CardView in _cards:
+		var dt: float = delta
+		if c.delay > 0.0:
+			var hold: float = minf(dt, c.delay)
+			c.delay -= hold
+			dt -= hold
+			if c.delay > 0.0:
+				continue
 		var goal: Vector2 = card_spot(c)
 		if not c.landed():
-			c.travel = minf(1.0, c.travel + delta / TRAVEL)
+			c.travel = minf(1.0, c.travel + dt / TRAVEL)
 			c.pos = c.from.lerp(goal, 1.0 - pow(1.0 - c.travel, 2.0))
 		else:
-			c.pos = goal if c.pos.distance_to(goal) < 0.6 else c.pos.lerp(goal, 1.0 - exp(-16.0 * delta))
-		if c.up and c.travel > 0.55:
-			c.flip = minf(1.0, c.flip + delta / FLIP)
+			c.pos = goal if c.pos.distance_to(goal) < 0.6 else c.pos.lerp(goal, 1.0 - exp(-16.0 * dt))
+		if c.up and c.travel > 0.48:
+			if c.flip_delay > 0.0:
+				var fhold: float = minf(dt, c.flip_delay)
+				c.flip_delay -= fhold
+				dt -= fhold
+			if c.flip_delay <= 0.0:
+				c.flip = minf(1.0, c.flip + dt / FLIP)
 	for i: int in range(_bets.size()):
 		var b: BetView = _bets[i]
 		var to: Vector2 = Vector2(MIDDLE, 66.0) if b.taken else bet_spot(i)
@@ -388,8 +406,11 @@ func _next_event() -> void:
 			c.id = int(e["card"])
 			c.hand = int(e["hand"])
 			c.up = bool(e["up"])
-			c.from = SHOE_AT + Vector2(-8.0, 2.0)
+			# Sale justo desde la punta de los dedos de Bibb cuando la suelta
+			c.from = _bibb.position + BibbDealerArt.DEAL_RELEASE - Vector2(float(CardArt.SIZE.x) * 0.5, float(CardArt.SIZE.y) * 0.48)
 			c.pos = c.from
+			c.delay = BibbDealerArt.DEAL_RELEASE_DELAY
+			c.start_angle = BibbDealerArt.DEAL_RELEASE_ANGLE
 			_cards.append(c)
 			_bibb.play("deal")
 			SoundManager.play_sfx("bj_card", 0.08, -8.0)
@@ -415,7 +436,9 @@ func _next_event() -> void:
 			SoundManager.play_sfx("bj_chip", 0.05, -8.0)
 		"reveal":
 			for c: CardView in cards_of(Blackjack.DEALER):
-				c.up = true
+				if not c.up:
+					c.up = true
+					c.flip_delay = BibbDealerArt.FLIP_SYNC_DELAY
 			_bibb.play("flip")
 			SoundManager.play_sfx("bj_flip", 0.05, -6.0)
 		"result":
@@ -925,7 +948,7 @@ class _Top:
 			if c.landed():
 				_draw_card(c)
 		for c: BlackjackPanel.CardView in p._cards: # la que vuela, encima
-			if not c.landed():
+			if not c.landed() and c.delay <= 0.0:
 				_draw_card(c)
 		_draw_totals()
 		_draw_message()
@@ -971,12 +994,20 @@ class _Top:
 	func _draw_card(c: BlackjackPanel.CardView) -> void:
 		var at: Vector2 = c.pos.round()
 		var full := Vector2(CardArt.SIZE)
-		if not c.landed():
-			draw_rect(Rect2(at + Vector2(3.0, 5.0), full), Color(0.0, 0.0, 0.0, 0.25))
 		var dim: bool = panel.game.can_act() and not panel.is_busy() and c.hand >= 0 and c.hand != panel.game.active
 		var tint: Color = Color(0.62, 0.62, 0.70) if dim else Color.WHITE
 		var tex: Texture2D = CardArt.card(c.id) if c.flip >= 0.5 else CardArt.back()
 		var wide: float = maxf(2.0, roundf(full.x * absf(cos(c.flip * PI))))
+		if not c.landed():
+			var grow: float = lerpf(0.62, 1.0, smoothstep(0.0, 0.48, c.travel))
+			var tilt: float = lerpf(c.start_angle, 0.0, smoothstep(0.0, 0.52, c.travel))
+			var center: Vector2 = at + full * 0.5
+			var sz := Vector2(maxf(2.0, roundf(wide * grow)), roundf(full.y * grow))
+			draw_set_transform(center, tilt, Vector2.ONE)
+			draw_rect(Rect2(-sz * 0.5 + Vector2(3.0, 5.0), sz), Color(0.0, 0.0, 0.0, 0.25))
+			draw_texture_rect(tex, Rect2(-sz * 0.5, sz), false, tint)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
 		draw_texture_rect(tex, Rect2(at + Vector2(roundf((full.x - wide) * 0.5), 0.0), Vector2(wide, full.y)), false, tint)
 
 	func _draw_totals() -> void:

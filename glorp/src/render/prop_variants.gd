@@ -256,7 +256,7 @@ static func _spots(zone: ZoneData) -> Dictionary:
 		out[c] = true
 	for p: Dictionary in zone.portals + zone.pois:
 		out[p["tile"]] = true
-	for key: String in ["cave", "waypoint", "fountain", "dispenser", "merchant", "trainer", "codex", "room", "cook", "table", "juan", "slot", "blackjack", "roulette"]:
+	for key: String in ["cave", "waypoint", "fountain", "dispenser", "merchant", "trainer", "codex", "room", "cook", "table", "juan", "stash", "slot", "blackjack", "roulette"]:
 		var t: Variant = zone.get(key + "_tile")
 		if t is Vector2i and (t as Vector2i).x >= 0:
 			out[t] = true

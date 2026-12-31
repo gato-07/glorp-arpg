@@ -5,9 +5,12 @@ extends RefCounted
 
 ## Ventaja del objetivo actual (px), para que no cambie de presa a cada paso.
 const LOYALTY: float = 36.0
+## Quien tenga a otro jugador así de encima se olvida un momento de quien le pegó desde lejos.
+const IN_FACE: float = 40.0
 
 
-static func pick(from: Node2D, current: Variant = null) -> Node2D:
+## grudge: el jugador que lo hirió. Va a por él aunque haya otro más cerca, mientras se deje ver.
+static func pick(from: Node2D, current: Variant = null, grudge: Node2D = null) -> Node2D:
 	var me: Node2D = local(from.get_tree())
 	if not Net.is_host():
 		return me
@@ -18,7 +21,14 @@ static func pick(from: Node2D, current: Variant = null) -> Node2D:
 		if d < best_d:
 			best_d = d
 			best = r
+	if grudge != null and best != grudge and not bool(grudge.call("is_stealthed")) and from.global_position.distance_to(best.global_position) > IN_FACE:
+		return grudge
 	return best
+
+
+## El jugador de ese equipo tal como se ve aquí; null si ya no está.
+static func of_peer(tree: SceneTree, peer_id: int) -> Node2D:
+	return local(tree) if peer_id == Net.my_id() else Net.remote(peer_id)
 
 
 static func _cost(from: Node2D, who: Node2D, current: Variant) -> float:

@@ -327,14 +327,69 @@ func _test_art() -> void:
 		if id == 0:
 			_check.call(img.get_size() == CardArt.SIZE and img.get_width() >= 26 and img.get_height() >= 36, "Cartas de %s" % CardArt.SIZE)
 	_check.call(seen.size() == 52, "Cincuenta y dos cartas distintas")
+	var all_non_empty: bool = true
+	var all_inside: bool = true
+	var all_connected: bool = true
+	var w: int = BibbDealerArt.SIZE.x
+	var h: int = BibbDealerArt.SIZE.y
 	for id: String in BibbDealerArt.ANIMS:
 		var n: int = int(BibbDealerArt.ANIMS[id]["frames"])
+		var hashes: Dictionary = {}
+		for f: int in range(n):
+			var img: Image = BibbDealerArt.build(id, f)
+			var p: Dictionary = BibbDealerArt.pose(id, f)
+			hashes[hash(img.get_data())] = true
+			if img.get_size() != BibbDealerArt.SIZE or img.is_empty():
+				all_non_empty = false
+			# Ningún píxel de mano, carta ni brazo cortado por los bordes del lienzo
+			for x: int in range(w):
+				if img.get_pixel(x, 0).a > 0.05 or img.get_pixel(x, h - 1).a > 0.05:
+					all_inside = false
+			for y: int in range(h):
+				if img.get_pixel(0, y).a > 0.05 or img.get_pixel(w - 1, y).a > 0.05:
+					all_inside = false
+			# Brazo conectado del hombro a la muñeca y al guante en ambos lados
+			var b: int = int(p["breath"]) + 4
+			for arm_cfg: Array in [[Vector2(float(BibbDealerArt.MID - 32), float(67 + b)), p["left"] as Vector2, -1, float(p["l_elbow_down"]), float(p["l_ang"])],
+					[Vector2(float(BibbDealerArt.MID + 32), float(67 + b)), p["right"] as Vector2, 1, float(p["r_elbow_down"]), float(p["r_ang"])]]:
+				var sh: Vector2 = arm_cfg[0]
+				var wr: Vector2 = arm_cfg[1]
+				var ctrl: Vector2 = BibbDealerArt._elbow(sh, wr, int(arm_cfg[2]), float(arm_cfg[3]))
+				for k: int in range(13):
+					var t: float = float(k) / 12.0
+					var pt: Vector2 = sh.lerp(ctrl, t).lerp(ctrl.lerp(wr, t), t)
+					if not _has_opaque_near(img, pt):
+						all_connected = false
+				var palm_pt: Vector2 = wr + Vector2.from_angle(float(arm_cfg[4])) * 5.0
+				if not _has_opaque_near(img, palm_pt):
+					all_connected = false
+		_check.call(hashes.size() >= mini(4, n), "Bibb tiene fotogramas distintos en %s (%d/%d)" % [id, hashes.size(), n])
 		_check.call(hash(BibbDealerArt.build(id, 0).get_data()) != hash(BibbDealerArt.build(id, n / 2 - 1).get_data()), "Bibb se mueve: %s" % id)
+	_check.call(all_non_empty, "Todos los fotogramas de Bibb tienen dibujo y tamaño %s" % BibbDealerArt.SIZE)
+	_check.call(all_inside, "Manos, brazos, cartas y fichas de Bibb caben sin cortarse en el lienzo")
+	_check.call(all_connected, "Brazos, puños y manos de Bibb conectados del hombro a la palma en todos los fotogramas")
+	_check.call(str(BibbDealerArt.pose("deal", 1)["r_pose"]) == "deck" and bool(BibbDealerArt.pose("deal", 2)["card"]) and not bool(BibbDealerArt.pose("deal", 4)["card"]), "Reparto: sujeta mazo, pellizca carta y la suelta")
+	_check.call(BibbDealerArt.DEAL_RELEASE_DELAY > 0.0 and BibbDealerArt.DEAL_RELEASE_DELAY < float(BlackjackPanel.PACE["card"]), "La carta despega sincronizada con la mano de Bibb")
+	BibbDealerArt.warm()
+	BibbDealerArt.settle()
+	_check.call(BibbDealerArt.frame("deal", 2).get_size() == Vector2(BibbDealerArt.SIZE), "El calentamiento en hilos sirve texturas válidas")
 	for id: String in BlackjackPanel.SOUNDS:
 		_check.call(SoundManager.has_sfx(id) and SoundManager.get_stream(id).data.size() > 1500, "Sonido %s" % id)
 	for moment: String in MOMENTS:
 		var lines: Array = NpcDialogue.LINES[NpcDialogue.MERCHANT].get(moment, [])
 		_check.call(lines.size() >= 2 and lines.all(func(l: String) -> bool: return l.length() <= 80), "Bibb tiene varias frases cortas de %s" % moment)
+
+
+static func _has_opaque_near(img: Image, p: Vector2) -> bool:
+	var cx: int = roundi(p.x)
+	var cy: int = roundi(p.y)
+	for dy: int in range(-1, 2):
+		for dx: int in range(-1, 2):
+			var x: int = cx + dx
+			var y: int = cy + dy
+			if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height() and img.get_pixel(x, y).a > 0.5:
+				return true
+	return false
 
 
 func _key(panel: BlackjackPanel, code: Key, echo: bool = false) -> void:

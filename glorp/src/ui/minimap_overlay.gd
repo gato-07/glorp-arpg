@@ -193,6 +193,11 @@ func _draw() -> void:
 		])
 		draw_colored_polygon(pts, UiTheme.TESLA_CYAN)
 
+	# Alijo del Bastión
+	if zone_ref.stash_tile.x >= 0:
+		var sp := _pinned(_tile_center(origin_x, origin_y, zone_ref.stash_tile, cell), inner)
+		draw_texture(StashArt.mark(), (sp - StashArt.mark().get_size() * 0.5).round())
+
 	# Lugares de interés ya descubiertos; apagados si no les queda nada
 	if memory != null:
 		for i: int in range(zone_ref.pois.size()):
