@@ -87,15 +87,15 @@ static func play(fx: DeathFx, look: String, pos: Vector2, push: Vector2, m: floa
 ## Sonido de la muerte según el material; los de siempre conservan el de su especie.
 const SOUNDS: Dictionary = {
 	"spore": {"": "die_spore_crawler"},
-	"ember": {"": "die_bone_sentinel", "coil_drone": "die_coil_drone"},
-	"fridge": {"": "die_coil_drone"},
-	"ice": {"": "die_glass_scarab"},
-	"marsh": {"": "die_volt_leech"},
-	"rails": {"": "die_volt_leech", "coil_drone": "die_coil_drone", "bone_sentinel": "die_coil_drone"},
+	"ember": {"": "die_ember", "coil_drone": "die_coil_drone"},
+	"fridge": {"": "die_tin"},
+	"ice": {"": "die_ice"},
+	"marsh": {"": "die_reed", "coil_drone": "die_glass_scarab"},
+	"rails": {"": "die_cloth", "coil_drone": "die_tin", "bone_sentinel": "die_tin"},
 	"bone": {"": "die_bone_sentinel"},
-	"crypt": {"": "die_bone_sentinel", "coil_drone": "die_coil_drone"},
-	"dune": {"": "die_bone_sentinel", "glass_scarab": "die_glass_scarab", "coil_drone": "die_glass_scarab"},
-	"hive": {"": "die_volt_leech", "amber_wasp": "die_amber_wasp", "bone_sentinel": "die_amber_wasp"},
+	"crypt": {"": "die_void_acolyte", "coil_drone": "die_coil_drone", "bone_sentinel": "die_glass_scarab"},
+	"dune": {"": "die_stone", "glass_scarab": "die_glass_scarab", "coil_drone": "die_glass_scarab"},
+	"hive": {"": "die_wax", "amber_wasp": "die_amber_wasp", "bone_sentinel": "die_amber_wasp"},
 	"archive": {"": "die_ink_tome"},
 }
 

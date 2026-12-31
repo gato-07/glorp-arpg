@@ -57,6 +57,8 @@ func _step(delta: float) -> void:
 			VfxArcane.play(self, "wisp", at, {"to": player.global_position + Vector2(0.0, -8.0) - at, "salt": wisps})
 			wisps += 1
 		drained += strike(enemy, damage, GameEnums.DamageType.DARK_MAGIC, false)
+	if wisps > 0:
+		SoundManager.play_sfx("sk_avatar_tick", 0.06, -7.0)
 	player.apply_leech(drained * AURA_HEAL)
 	GameState.spend_mana(0.0)  # refresca los orbes del HUD
 
@@ -71,6 +73,7 @@ func _rip(player: Player) -> void:
 		if _ripped.has(id):
 			continue
 		_ripped[id] = true
+		SoundManager.play_sfx("sk_avatar_rip", 0.10, -7.0)
 		VfxArcane.play(self, "rip", enemy.global_position + Vector2(0.0, -8.0), {"dir": player.velocity.normalized()})
 		strike_direct(enemy, rip_damage, GameEnums.DamageType.DARK_MAGIC)
 		player.apply_leech(GameState.computed_stats.max_hp * RIP_HEAL)
@@ -79,7 +82,7 @@ func _rip(player: Player) -> void:
 
 func _finish() -> void:
 	VfxArcane.play(self, "avatar_out", global_position)
-	SoundManager.play_sfx("smoke_bomb", 0.05, -8.0)
+	SoundManager.play_sfx("sk_avatar_end", 0.05, -7.0)
 
 
 func _grow() -> float:

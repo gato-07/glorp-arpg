@@ -116,7 +116,7 @@ func _step(delta: float) -> void:
 			enemy.call("apply_knockback", (side + dir * 0.7).normalized() * 230.0)
 		VfxForge.play("gears", enemy.global_position, {"radius": 22.0, "amount": 5, "life": 0.5, "gold": mastered})
 		VfxForge.play("spark", enemy.global_position + Vector2(0.0, -8.0), {"ramp": "forge", "radius": 15.0, "amount": 8})
-		SoundManager.play_sfx("slam", 0.14, -6.0)
+		SoundManager.play_sfx("sk_express_hit", 0.12, -6.0)
 		shake(2.6)
 		strike_direct(enemy, damage * (0.5 if _backing() else 1.0), GameEnums.DamageType.BIZARRE_TECH)
 	_puff -= delta
@@ -137,7 +137,7 @@ func _blast() -> void:
 	VfxForge.play("shock", at, {"ramp": "tesla", "radius": BLAST_RADIUS, "life": 0.34, "ground": true, "gold": true})
 	VfxForge.play("blast", at + Vector2(0.0, -8.0), {"ramp": "forge", "radius": BLAST_RADIUS * 0.8, "amount": 10, "life": 0.55})
 	VfxForge.play("gears", at, {"radius": BLAST_RADIUS, "amount": 12, "life": 0.8, "gold": true})
-	SoundManager.play_sfx("explosion", 0.06, -3.5)
+	SoundManager.play_sfx("sk_express_blast", 0.04, -3.5)
 	shake(6.0)
 	LightField.flash(self, at, 150.0, Color("#ff9f43"), 0.4)
 

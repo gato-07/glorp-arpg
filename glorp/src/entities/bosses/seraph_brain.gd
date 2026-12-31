@@ -6,8 +6,10 @@ extends BossBrain
 func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 	match pattern:
 		"prism":
+			boss.sfx("boss_seraph_prism", -7.0)
 			_volley(7 if boss._phase2 else 5, 0.0)
 		"star":
+			boss.sfx("boss_seraph_star", -7.0)
 			# Mientras la estrella se abre, una losa de hielo te saca del sitio
 			boss._add_hazard(player_pos, 32.0, 0.95, hit(2.4), GameEnums.DamageType.WHITE_MAGIC, Color("#7CE8FF"))
 			for wave: int in range(3 if boss._phase2 else 2):
@@ -38,11 +40,11 @@ func _blink(player_pos: Vector2) -> void:
 			break
 	boss.global_position = best
 	boss.burst(best + Vector2(0.0, -10.0), Color("#C9F2FF"), 30.0)
-	boss.sfx("frost", -8.0)
+	boss.sfx("boss_seraph_blink", -6.0)
 	for i: int in range(3):
 		var off: Vector2 = Vector2.ZERO if i == 0 else Vector2.from_angle(TAU / 3.0 * float(i) + randf_range(-0.3, 0.3)) * 42.0
 		boss._add_hazard(player_pos + off, 28.0, 0.92, hit(2.4), GameEnums.DamageType.WHITE_MAGIC, Color("#7CE8FF"))
 
 
 func on_blast(_blown: Array[Dictionary]) -> void:
-	boss.sfx("frost", -8.0)
+	boss.sfx("boss_seraph_shatter", -8.0)

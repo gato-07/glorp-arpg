@@ -47,7 +47,7 @@ func _step(_delta: float) -> void:
 				if SkillContext.is_alive(enemy):
 					_next_hit[enemy.get_instance_id()] = elapsed + RIFT_EVERY
 			_open_wounds(get_tree(), _doomed, _share, _aim)
-			SoundManager.play_sfx("blade_flurry", 0.05, -3.0)
+			SoundManager.play_sfx("sk_onecut_wounds", 0.03, -3.0)
 			shake(5.0)
 			_glow()
 	elif mastered and elapsed < life - 0.3:
@@ -115,6 +115,7 @@ func _glow() -> void:
 
 
 func _bleed() -> void:
+	var bitten: bool = false
 	for enemy: Node2D in touched():
 		var id: int = enemy.get_instance_id()
 		if float(_next_hit.get(id, 0.0)) > elapsed:
@@ -122,6 +123,9 @@ func _bleed() -> void:
 		_next_hit[id] = elapsed + RIFT_EVERY
 		VfxForge.play("spark", enemy.global_position + Vector2(0.0, -8.0), {"ramp": "jade", "radius": 10.0, "amount": 6, "life": 0.24})
 		strike(enemy, damage * RIFT_SHARE, GameEnums.DamageType.PHYSICAL)
+		bitten = true
+	if bitten:
+		SoundManager.play_sfx("sk_onecut_rift", 0.10, -9.0)
 
 
 func _ghost_step(_delta: float) -> void:

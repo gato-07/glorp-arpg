@@ -64,7 +64,7 @@ func _step(delta: float) -> void:
 		for s: float in [-1.0, 1.0]:
 			_burn(from, _angle + SPLIT_ANGLE * s, SPLIT_LENGTH, SPLIT_SHARE, struck)
 	if int(elapsed / TICK) % 3 == 0:
-		SoundManager.play_sfx("prism_hum", 0.03, -9.0)
+		SoundManager.play_sfx("sk_prism_tick", 0.02, -6.0)
 		shake(1.2)
 
 

@@ -113,12 +113,13 @@ func light_path(from: Vector2, dir: Vector2, reach: float, bounces: int) -> Arra
 func _lance(dir: Vector2) -> void:
 	for leg: Array in light_path(boss.global_position + dir * 14.0, dir, 330.0, 3):
 		band(leg[0], leg[1], leg[2], BEAM_HALF, BEAM_FUSE, hit(2.3), GameEnums.DamageType.WHITE_MAGIC, HEAT, {"shake": 2.4, "beam": true})
-	boss.sfx("prism_hum", -11.0)
+	boss.sfx("boss_scorpion_lance", -8.0)
 
 
 # Tres espejos a la espalda y a los lados de la presa, con hueco entre ellos y todo el frente
 # abierto; los rayos entran por ahí y se cruzan dentro.
 func _prism(player_pos: Vector2) -> void:
+	boss.sfx("boss_scorpion_mirrors", -6.0)
 	var c: Vector2 = boss.safe_spot(player_pos)
 	var turn: float = boss.aim_at(boss.get_player()).angle() + (0.22 if randf() < 0.5 else -0.22)
 	for off: float in [0.0, 1.35, -1.35]:
@@ -137,7 +138,7 @@ func run_action(act: Dictionary, player: Node2D) -> void:
 			var count: int = int(act["count"])
 			for i: int in range(count):
 				shot("glass", dir.rotated((float(i) - float(count - 1) * 0.5) * 0.34), 128.0 if boss._phase2 else 116.0, hit(1.0))
-			boss.sfx("boss_glass", -9.0)
+			boss.sfx("boss_scorpion_shards", -8.0)
 
 
 func on_blast(blown: Array[Dictionary]) -> void:
@@ -145,10 +146,10 @@ func on_blast(blown: Array[Dictionary]) -> void:
 		if h.has("emerge"):
 			boss.global_position = _to
 			_dig_total = 0.0
-			boss.sfx("boss_burrow", -2.0)
+			boss.sfx("boss_scorpion_emerge", -3.0)
 			_bloom()
 		elif h.has("beam"):
-			boss.sfx("holy_smite", -12.0)
+			boss.sfx("boss_scorpion_beam", -8.0)
 			return
 		else:
 			boss.sfx("boss_glass", -7.0)

@@ -23,16 +23,17 @@ func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 				boss._add_hazard(boss.global_position, 50.0, 0.85, hit(2.75), GameEnums.DamageType.DARK_MAGIC, Color("#B46BFF"), {"shake": 3.4})
 			boss.wave(Color("#B46BFF"), 46.0)
 			boss.shake(3.6)
-			boss.sfx("void_summon", -6.0)
+			boss.sfx("boss_archon_pulse", -6.0)
 
 
 func _fan(dir: Vector2, count: int) -> void:
 	for i: int in range(count):
 		boss._spawn_proj(dir.rotated((float(i) - float(count - 1) * 0.5) * 0.21), 124.0 if boss._phase2 else 112.0, hit(1.1), GameEnums.DamageType.DARK_MAGIC, "proj_void")
-	boss.sfx("void_summon", -10.0)
+	boss.sfx("boss_archon_void", -8.0)
 
 
 func _rings(at: Vector2, count: int) -> void:
+	boss.sfx("boss_archon_rings", -9.0)
 	for i: int in range(count):
 		var off: Vector2 = Vector2.ZERO if i == 0 else Vector2.from_angle(randf() * TAU) * randf_range(38.0, 60.0)
 		boss._add_hazard(at + off, 32.0 if boss._phase2 else 28.0, 0.90, hit(2.4), GameEnums.DamageType.BIZARRE_TECH, Color("#42F5E6"))
@@ -48,7 +49,7 @@ func run_action(act: Dictionary, player: Node2D) -> void:
 
 
 func on_blast(_blown: Array[Dictionary]) -> void:
-	boss.sfx("tesla_zap", -8.0)
+	boss.sfx("boss_archon_zap", -8.0)
 
 
 func on_phase_two() -> void:

@@ -25,7 +25,7 @@ func recast() -> void:
 	player.teleport(global_position)
 	player.play_skill_pose("attack_up", 0.28, Vector2(0.80, 1.22))
 	VfxForge.play("smoke", global_position + Vector2(0.0, -7.0), {"ramp": "jade", "radius": 14.0, "amount": 7, "life": 0.4})
-	SoundManager.play_sfx("smoke_bomb", 0.12, -8.0)
+	SoundManager.play_sfx("sk_swap_back", 0.08, -6.5)
 	_settle()
 	queue_free()
 

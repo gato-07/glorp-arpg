@@ -86,7 +86,7 @@ func _step(_delta: float) -> void:
 				player_node().apply_leech(dealt * GameState.computed_stats.life_leech)
 		if _done % 2 == 0:
 			VfxForge.play("rocks", here, {"radius": 18.0, "amount": 4, "life": 0.6, "gold": bool(_steps[_done]["fork"])})
-			SoundManager.play_sfx("slam", 0.18, -9.0)
+			SoundManager.play_sfx("sk_fissure_step", 0.14, -9.0)
 		else:
 			VfxForge.play("dust", here, {"ramp": "dust", "radius": 16.0, "amount": 6, "life": 0.36})
 		shake(1.8)

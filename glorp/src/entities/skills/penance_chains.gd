@@ -47,6 +47,7 @@ func _ghost_step(delta: float) -> void:
 
 func _step(delta: float) -> void:
 	_pulse += delta
+	var slack: bool = _pulse > 0.25
 	var losses: Dictionary = {}
 	var orphans: Array[Vector2] = []
 	for id: int in _bound.keys():
@@ -72,6 +73,9 @@ func _step(delta: float) -> void:
 			continue
 		var enemy: Node2D = d["node"] as Node2D
 		_pulse = 0.0
+		if slack:
+			slack = false
+			SoundManager.play_sfx("sk_chains_tug", 0.10, -8.0)
 		enemy.call("take_dot_damage", total * share, GameEnums.DamageType.WHITE_MAGIC, LIGHT)
 		# El daño repartido no se vuelve a repartir.
 		d["hp"] = float(enemy.get("hp"))
@@ -93,7 +97,7 @@ func _rehook(at: Vector2) -> void:
 	if best != null:
 		rehooks -= 1
 		bind([best] as Array[Node2D])
-		SoundManager.play_sfx("holy_smite", 0.10, -11.0)
+		SoundManager.play_sfx("sk_chains_rehook", 0.08, -8.0)
 
 
 # Centro común del que cuelgan las cadenas.

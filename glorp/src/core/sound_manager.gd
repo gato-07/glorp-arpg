@@ -1,5 +1,5 @@
 extends Node
-# Efectos de sonido procedurales + mezcla (buses Master / Music / SFX) y sus ajustes persistentes.
+# Efectos de sonido (pregrabados en SfxBank; el resto, sintetizados por SfxSynth) + mezcla (buses Master / Music / SFX) y sus ajustes persistentes.
 
 const SfxSynth := preload("res://src/core/audio/sfx_synth.gd")
 const SETTINGS_PATH: String = "user://settings.cfg"
@@ -7,6 +7,7 @@ const BUS_NAMES: Array[String] = ["Master", "Music", "SFX"]
 const DEFAULT_VOLUMES: Dictionary = {"Master": 0.8, "Music": 0.6, "SFX": 0.8}
 const POOL_SIZE: int = 12
 const MAX_POOL_SIZE: int = 36
+const BANK_PER_FRAME: int = 4
 const SAVE_DELAY: float = 0.6
 # Un golpe en area dispara el mismo efecto muchas veces en el mismo instante: se limita.
 const SAME_SFX_WINDOW_MS: int = 40
@@ -20,6 +21,8 @@ var _volumes: Dictionary = DEFAULT_VOLUMES.duplicate()
 var _streams: Dictionary = {}
 var _streams_mutex: Mutex = Mutex.new()
 var _synth: RefCounted = SfxSynth.new()
+var _bank: SfxBank = SfxBank.new()
+var _bank_pending: bool = true
 var _warm_tasks: Array[int] = []
 var _quitting: bool = false
 var _pool: Array[AudioStreamPlayer] = []
@@ -52,6 +55,8 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	if _bank_pending:
+		_bank_pending = _bank.load_some(BANK_PER_FRAME)
 	if _save_timer >= 0.0:
 		_save_timer -= delta
 		if _save_timer < 0.0:
@@ -149,8 +154,12 @@ func _load_settings() -> void:
 
 # --- Efectos --------------------------------------------------------------
 
+func bank() -> SfxBank:
+	return _bank
+
+
 func has_sfx(sfx_id: String) -> bool:
-	return SfxSynth.IDS.has(sfx_id)
+	return _bank.has(sfx_id) or SfxSynth.IDS.has(sfx_id)
 
 
 func play_sfx(sfx_id: String, pitch_jitter: float = 0.06, volume_db: float = -7.0, pitch: float = 1.0) -> void:
@@ -158,13 +167,14 @@ func play_sfx(sfx_id: String, pitch_jitter: float = 0.06, volume_db: float = -7.
 	if muted or not is_inside_tree() or not has_sfx(sfx_id) or _is_throttled(sfx_id):
 		return
 	var voice: AudioStreamPlayer = _get_voice()
-	voice.stream = get_stream(sfx_id)
+	voice.stream = _bank.pick(sfx_id, _pitch_rng) if _bank.has(sfx_id) else get_stream(sfx_id)
 	voice.volume_db = volume_db
 	var jitter: float = clampf(pitch_jitter, 0.0, 0.35)
 	voice.pitch_scale = pitch * (1.0 + _pitch_rng.randf_range(-jitter, jitter))
 	voice.play()
 
 
+## Solo los sintetizados; los pregrabados se piden a bank().
 func get_stream(sfx_id: String) -> AudioStreamWAV:
 	_streams_mutex.lock()
 	var stream: AudioStreamWAV = _streams.get(sfx_id) as AudioStreamWAV
@@ -180,9 +190,10 @@ func get_stream(sfx_id: String) -> AudioStreamWAV:
 
 ## Sintetiza esos efectos en otro hilo; los que ya están no se repiten.
 func warm(ids: Array[String]) -> void:
-	if ids.all(func(id: String) -> bool: return _has_stream(id)):
+	var missing: Array[String] = ids.filter(func(id: String) -> bool: return not _bank.has(id) and not _has_stream(id))
+	if missing.is_empty():
 		return
-	_warm_tasks.append(WorkerThreadPool.add_task(_warm_up.bind(ids), false, "SFX synth"))
+	_warm_tasks.append(WorkerThreadPool.add_task(_warm_up.bind(missing), false, "SFX synth"))
 
 
 func _has_stream(id: String) -> bool:

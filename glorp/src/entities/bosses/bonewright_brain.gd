@@ -34,6 +34,7 @@ func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 
 # Dos o tres agujas. Las largas tienen un hueco en medio; las cortas dejan libre la punta.
 func _hands(aim: float) -> void:
+	boss.sfx("boss_bonewright_hands", -7.0)
 	var arms: Array = [
 		[Vector2(12.0, 46.0), Vector2(74.0, 108.0)],
 		[Vector2(12.0, 76.0)],
@@ -53,6 +54,7 @@ func _hands(aim: float) -> void:
 
 
 func _raise(player_pos: Vector2) -> void:
+	boss.sfx("boss_bonewright_raise", -8.0)
 	var cap: int = 3 if boss._phase2 else 2
 	var free: int = maxi(0, cap - boss.minions_alive("bone_sentinel"))
 	var side: Vector2 = boss.aim_at(boss.get_player()).orthogonal()
@@ -69,7 +71,13 @@ func on_blast(blown: Array[Dictionary]) -> void:
 	for h: Dictionary in blown:
 		if h.has("raise") and boss.minions_alive("bone_sentinel") < 3:
 			boss.summon("bone_sentinel", (h["pos"] as Vector2) - boss.global_position)
-	boss.sfx("boss_gear", -5.0)
+	match str(blown[0]["shape"]):
+		"ring":
+			boss.sfx("boss_bonewright_toll", -4.0)
+		"hands":
+			boss.sfx("boss_bonewright_snap", -6.0)
+		_:
+			boss.sfx("boss_bonewright_shards", -6.0)
 
 
 func run_action(act: Dictionary, player: Node2D) -> void:

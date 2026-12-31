@@ -47,7 +47,7 @@ func _step(delta: float) -> void:
 		_height = roundf(CARRY * smoothstep(0.1, 0.8, _phase / LIFT))
 		if _phase >= LIFT:
 			_flying = true
-			SoundManager.play_sfx("orc_whirlwind", 0.05, -5.0)
+			SoundManager.play_sfx("sk_boulder_throw", 0.05, -5.0)
 			_launch(target)
 		return
 	var time: float = FLY if _first else HOP
@@ -76,7 +76,7 @@ func _impact() -> void:
 	VfxForge.play("crater", global_position, {"ramp": "ember", "radius": r, "amount": 9 if _first else 6, "life": 1.3, "ground": true, "gold": mastered})
 	VfxForge.play("rocks", global_position, {"radius": r, "amount": 9 if _first else 4, "life": 0.7, "gold": mastered})
 	VfxForge.play("dust", global_position, {"ramp": "dust", "radius": r, "amount": 12 if _first else 7, "life": 0.45, "ground": true})
-	SoundManager.play_sfx("heavy_slam", 0.08, -2.5 if _first else -6.0)
+	SoundManager.play_sfx("sk_boulder_hit" if _first else "sk_boulder_hop", 0.06, -2.5 if _first else -6.0)
 	shake(6.5 if _first else 3.0)
 	if _first:
 		LightField.flash(self, global_position, 130.0, Color("#ffb347"), 0.35)
@@ -110,7 +110,7 @@ func _shatter() -> void:
 			(enemy.get("status") as StatusEffects).apply_freeze(0.8)
 			strike(enemy, damage * BREAK_SHARE, GameEnums.DamageType.PHYSICAL)
 		VfxForge.play("shock", global_position, {"ramp": "ember", "radius": BREAK_RADIUS, "life": 0.36, "ground": true, "gold": true})
-		SoundManager.play_sfx("explosion", 0.08, -5.0)
+		SoundManager.play_sfx("sk_boulder_break", 0.05, -5.0)
 		shake(4.5)
 	queue_free()
 

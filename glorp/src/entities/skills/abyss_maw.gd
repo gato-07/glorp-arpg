@@ -43,7 +43,7 @@ func _step(_delta: float) -> void:
 
 
 func _bite() -> void:
-	SoundManager.play_sfx("maw_bite", 0.06, -3.5)
+	SoundManager.play_sfx("sk_maw_bite", 0.06, -3.5)
 	shake(3.6)
 	LightField.flash(self, global_position, 90.0, VfxArcane.VOID[1], 0.25)
 	var eaten: int = 0

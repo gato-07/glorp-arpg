@@ -54,7 +54,7 @@ func _stomp() -> void:
 	_impact(22.0)
 	VfxForge.play("shock", global_position, {"ramp": "ember", "radius": radius, "life": 0.36, "ground": true, "gold": true})
 	shake(1.6)
-	SoundManager.play_sfx("heavy_slam", 0.12, -11.0)
+	SoundManager.play_sfx("sk_totem_stomp", 0.08, -9.0)
 
 
 func _finish() -> void:

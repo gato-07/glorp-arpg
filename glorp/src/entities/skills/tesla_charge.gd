@@ -24,7 +24,7 @@ func _finish() -> void:
 	VfxForge.play("shock", global_position, {"ramp": "tesla", "gold": true, "radius": RADIUS, "life": 0.3, "ground": true})
 	VfxForge.play("blast", global_position + Vector2(0.0, -7.0), {"ramp": "tesla", "radius": RADIUS * 0.8, "amount": 7, "life": 0.4})
 	shake(2.0)
-	SoundManager.play_sfx("explosion", 0.14, -9.0)
+	SoundManager.play_sfx("sk_tesla_charge", 0.10, -7.5)
 
 
 func _draw() -> void:

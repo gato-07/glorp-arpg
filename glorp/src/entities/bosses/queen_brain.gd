@@ -24,6 +24,7 @@ var _lanes: int = 0
 func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 	match pattern:
 		"honey":
+			boss.sfx("boss_queen_pour", -7.0)
 			_pool(player_pos)
 			for i: int in range(4 if boss._phase2 else 3):
 				_pool(player_pos + Vector2.from_angle(dir.angle() + PI * 0.5 + TAU * float(i) / (4.0 if boss._phase2 else 3.0)) * randf_range(54.0, 78.0))
@@ -71,7 +72,7 @@ func _cells() -> void:
 			if _open(at):
 				boss._add_hazard(at, CELL_R, CELL_FUSE, hit(2.2), GameEnums.DamageType.PHYSICAL, CELL, {"shape": "hex", "shake": 2.6, "cell": true})
 	_safe = posmod(_safe + (1 if randf() < 0.5 else 2), 3)
-	boss.sfx("boss_buzz", -13.0)
+	boss.sfx("boss_queen_comb", -8.0)
 
 
 func _lane(dir: Vector2, player_pos: Vector2) -> void:
@@ -84,7 +85,7 @@ func _lane(dir: Vector2, player_pos: Vector2) -> void:
 	if path.length() < 12.0:
 		path = dir * 12.0
 	band(_fly_from, path.normalized(), path.length(), 17.0, LANE_FUSE, hit(2.6), GameEnums.DamageType.PHYSICAL, SWOOP, {"lane": true, "shake": 3.6})
-	boss.sfx("boss_buzz", -8.0)
+	boss.sfx("boss_queen_flight", -7.0)
 
 
 func act_step(delta: float, player: Node2D) -> void:
@@ -104,17 +105,17 @@ func run_action(act: Dictionary, player: Node2D) -> void:
 		_cells()
 		return
 	shot("sting", boss.aim_at(player).rotated(float(act["off"])), 146.0 if boss._phase2 else 132.0, hit(1.0))
-	boss.sfx("shuriken", -14.0)
+	boss.sfx("boss_queen_sting", -9.0)
 
 
 func on_blast(blown: Array[Dictionary]) -> void:
 	for h: Dictionary in blown:
 		if h.has("lane"):
 			_fly_time = 0.0
-			boss.sfx("dash", -3.0)
+			boss.sfx("boss_queen_swoop", -4.0)
 			_pool(_fly_from.lerp(_fly_to, 0.5))
 			return
-	boss.sfx("boss_honey", -6.0)
+	boss.sfx("boss_queen_cells" if blown[0].has("cell") else "boss_honey", -6.0)
 
 
 func on_phase_two() -> void:

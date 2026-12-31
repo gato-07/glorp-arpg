@@ -76,7 +76,7 @@ static func _throw_bomb(p: Dictionary, icon_id: String) -> void:
 	bomb.from = player.global_position
 	bomb.position = target
 	player.get_parent().add_child(bomb)
-	SoundManager.play_sfx("dash", 0.10, -9.0)
+	SoundManager.play_sfx("sk_bomb_throw", 0.08, -8.0)
 
 
 static func _float_text(text: String, color: Color) -> void:

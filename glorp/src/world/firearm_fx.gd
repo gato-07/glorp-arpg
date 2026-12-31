@@ -85,7 +85,7 @@ static func impact(parent: Node, at: Vector2, p_dir: Vector2, sprite_id: String,
 		FxParticles.burst("ember", at, 9, FxParticles.HOT, 110.0)
 		FxParticles.burst("spark", at, 9, FxParticles.HOT, 150.0)
 		FxParticles.burst("smoke", at, 6, FxParticles.SMOKE, 70.0)
-		SoundManager.play_sfx("explosion", 0.10, -9.0)
+		SoundManager.play_sfx("shot_blast", 0.08, -9.0)
 
 
 func _notification(what: int) -> void:

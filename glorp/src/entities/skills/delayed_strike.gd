@@ -82,6 +82,7 @@ func _leave_crater() -> void:
 	zone.color = color
 	zone.position = position
 	get_parent().add_child(zone)
+	SoundManager.play_sfx("sk_meteor_crater", 0.04, -7.0)
 
 
 func draw_under(ci: CanvasItem) -> void:

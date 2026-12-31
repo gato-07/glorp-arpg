@@ -87,7 +87,7 @@ static func _scarab(e: Enemy, _delta: float, dir: Vector2, dist: float, hunting:
 			if crash or e._state_time <= 0.0:
 				e._squash = Vector2(1.36, 0.66)
 				if crash:
-					SoundManager.play_sfx("slam", 0.14, -12.0)
+					SoundManager.play_sfx("foe_glass_scarab_crash", 0.14, -12.0)
 				e._enter("open", FLIP_CRASH if crash else FLIP_TIME)
 				return Vector2.ZERO
 			return e._guard_dir * (ROLL_SPEED / e.move_speed)

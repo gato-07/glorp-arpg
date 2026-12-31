@@ -210,6 +210,7 @@ func _fire_at(target: Node2D) -> void:
 	_recoil_scale = Vector2(1.18, 0.85)
 	_aim = dir
 	_shots += 1
+	SoundManager.play_sfx("sk_turret_shot", 0.10, -12.0)
 	var fan: Array[float] = [0.0]
 	if _burst and _shots % BURST_EVERY == 0:
 		fan = [0.0, -BURST_ANGLE, BURST_ANGLE]

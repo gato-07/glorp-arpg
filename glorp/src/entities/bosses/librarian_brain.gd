@@ -27,7 +27,7 @@ func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 			for i: int in range(5 if boss._phase2 else 4):
 				later(1.0 + 0.36 * float(i), "leaf", {"off": 0.11 if i % 2 == 0 else -0.11})
 			call_help("ink_tome", 1, 2)
-			boss.sfx("boss_shelf", -8.0)
+			boss.sfx("boss_librarian_shelves", -7.0)
 		"pages":
 			_flurry(dir.angle())
 			later(0.75, "flurry")
@@ -52,7 +52,7 @@ func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 			begin_act(1.1 + CROSS_FUSE * 3.0)
 			for i: int in range(3):
 				later(1.05 + CROSS_FUSE * float(i), "cross", {"turn": PI * 0.25 * float((i + 1) % 2)})
-			boss.sfx("boss_shelf", -5.0)
+			boss.sfx("boss_librarian_archive", -5.0)
 
 
 # El anillo de hojas siempre deja a quien mira en un hueco: hiere al que se mueve sin mirar o a la vuelta.
@@ -73,10 +73,11 @@ func _strike() -> void:
 		var s: float = 1.0 if posmod(k, 4) < 2 else -1.0
 		band(_page + n * ROW * float(k) - d * 125.0 * s, d * s, 250.0, 10.0, ROW_FUSE, hit(2.0), GameEnums.DamageType.DARK_MAGIC, INK, {"linger": 0.22, "tick_damage": hit(0.8), "shake": 2.6, "row": true})
 	_odd = 1 - _odd
-	boss.sfx("codex_page", -4.0)
+	boss.sfx("boss_librarian_redact", -6.0)
 
 
 func _cross(turn: float) -> void:
+	boss.sfx("boss_librarian_cross", -7.0)
 	for k: int in range(2):
 		var d := Vector2.from_angle(turn + PI * 0.5 * float(k))
 		band(_page - d * 98.0, d, 196.0, 14.0, CROSS_FUSE, hit(2.4), GameEnums.DamageType.DARK_MAGIC, INK, {"shake": 3.0, "row": true})
@@ -86,7 +87,7 @@ func run_action(act: Dictionary, player: Node2D) -> void:
 	match str(act["kind"]):
 		"leaf":
 			shot("leaf", boss.aim_at(player).rotated(float(act["off"])), 132.0 if boss._phase2 else 120.0, hit(0.9))
-			boss.sfx("codex_page", -9.0)
+			boss.sfx("boss_librarian_leaf", -8.0)
 		"flurry":
 			_flurry(boss.aim_at(player).angle())
 		"strike":

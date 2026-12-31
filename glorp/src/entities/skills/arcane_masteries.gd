@@ -162,7 +162,7 @@ func _shatter_frozen(enemy: Node2D, here: Vector2) -> void:
 	if status == null or not (status.slow_time > 0.0 or status.is_frozen()) or not GameState.is_mastered("mage_brittle"):
 		return
 	VfxArcane.play(_player, "shatter", here, {"radius": FROST_RADIUS})
-	SoundManager.play_sfx("frost", 0.12, -8.0)
+	SoundManager.play_sfx("sk_brittle", 0.12, -8.0)
 	var dmg: float = 8.0 + float(GameState.computed_stats.attributes.intelligence) * 0.9
 	for other: Node2D in SkillContext.enemies_in(_player.get_tree(), here, FROST_RADIUS):
 		if other == enemy or not SkillContext.is_alive(other):

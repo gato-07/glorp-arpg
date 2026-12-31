@@ -87,7 +87,7 @@ func _plug() -> void:
 				fed.append_array([d.global_position.x, d.global_position.y])
 	net_fed = fed
 	if fed.size() > before:
-		SoundManager.play_sfx("tesla_zap", 0.12, -11.0)
+		SoundManager.play_sfx("sk_battery_plug", 0.10, -8.0)
 		VfxForge.play("spark", Vector2(fed[-2], fed[-1]) + Vector2(0.0, -6.0), {"ramp": "gold", "radius": 12.0, "amount": 8})
 
 

@@ -78,7 +78,7 @@ func _step(delta: float) -> void:
 			strike(enemy, damage * (FieldBattery.FENCE_BOOST if powered else 1.0), GameEnums.DamageType.BIZARRE_TECH)
 			if _zap_sfx <= 0.0:
 				_zap_sfx = 0.2
-				SoundManager.play_sfx("tesla_zap", 0.15, -10.0)
+				SoundManager.play_sfx("sk_fence_zap", 0.12, -9.0)
 		var side: float = -1.0 if (enemy.global_position - global_position).dot(normal) < 0.0 else 1.0
 		if SkillContext.is_alive(enemy):
 			drag(enemy, normal * side * PUSH)
@@ -113,7 +113,7 @@ func _arcs() -> void:
 		EngineerSkills.arc_fx([c + Vector2(0.0, -20.0), enemy.global_position + Vector2(0.0, -8.0)], mirror)
 		strike(enemy, damage * 0.35, GameEnums.DamageType.BIZARRE_TECH)
 	if left < FieldBattery.FENCE_ARCS:
-		SoundManager.play_sfx("tesla_zap", 0.15, -10.0)
+		SoundManager.play_sfx("sk_fence_arc", 0.12, -10.0)
 
 
 func _flash(at: Vector2) -> void:
@@ -130,7 +130,7 @@ func _send_back(at: Vector2) -> void:
 	if proj != null:
 		proj.hit_source = PlayerPassives.SRC_INDIRECT
 		VfxForge.play("trail", at, {"ramp": "gold", "gold": true, "refs": [proj], "life": 2.0})
-	SoundManager.play_sfx("tesla_zap", 0.2, -10.0)
+	SoundManager.play_sfx("sk_fence_mirror", 0.12, -9.0)
 
 
 func _finish() -> void:

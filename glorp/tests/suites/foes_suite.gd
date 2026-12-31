@@ -159,13 +159,12 @@ func _names_and_codex() -> void:
 
 
 func _deaths() -> void:
-	var sounds: Array = (load("res://src/core/audio/sfx_synth.gd") as Script).get_script_constant_map()["IDS"]
 	for style: String in FoeLooks.CAST:
 		for type: String in FoeLooks.CAST[style]:
 			var look: String = FoeLooks.look_in(type, style)
 			var named: bool = look in FoeLooks.ORIGINALS or style == "ember"
 			_ok(named or FoeBurst.has(look), "%s: muerte de su material" % look)
-			_ok(sounds.has(FoeBurst.sound_of(look)), "%s: suena al morir" % look)
+			_ok(SoundManager.has_sfx(FoeBurst.sound_of(look)), "%s: suena al morir" % look)
 			if style != "spore":
 				_ok(FoeBurst.sound_of(look) != "die_spore_crawler", "%s: no suena a seta" % look)
 	for style: String in FoeBurst.STYLES:

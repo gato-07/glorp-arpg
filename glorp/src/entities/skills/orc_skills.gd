@@ -25,7 +25,7 @@ static func pose(ctx: SkillContext, anim: String, time: float, squash: Vector2, 
 
 
 static func whirlwind(ctx: SkillContext) -> bool:
-	ctx.sfx("orc_whirlwind", 0.06, -5.5)
+	ctx.sfx("sk_whirlwind", 0.05, -5.5)
 	var mastered: bool = GameState.is_mastered("orc_whirlwind")
 	ctx.player.start_whirlwind(ctx.node.range_px, ctx.scale, mastered)
 	VfxForge.play("shock", ctx.player.global_position, {"ramp": "blood", "radius": ctx.node.range_px, "life": 0.3, "ground": true, "gold": mastered})
@@ -49,7 +49,7 @@ static func draw_whirlwind(c: CanvasItem, radius: float, angle: float, time: flo
 
 
 static func warcry(ctx: SkillContext) -> bool:
-	ctx.sfx("orc_warcry", 0.05, -5.0)
+	ctx.sfx("sk_warcry", 0.04, -5.0)
 	pose(ctx, "cast", 0.46, Vector2(1.30, 0.80))
 	var mastered: bool = GameState.is_mastered("orc_warcry")
 	var radius: float = ctx.node.range_px
@@ -72,7 +72,7 @@ static func warcry(ctx: SkillContext) -> bool:
 static func leap(ctx: SkillContext) -> bool:
 	var landing: Vector2 = ctx.player.last_walkable_towards(ctx.target_point(), true)
 	var mastered: bool = GameState.is_mastered("orc_leap")
-	ctx.sfx("dash", 0.05, -6.0)
+	ctx.sfx("sk_leap", 0.05, -6.0)
 	VfxForge.play("dust", ctx.player.global_position, {"ramp": "dust", "radius": 22.0, "amount": 9, "life": 0.4, "ground": true})
 	VfxForge.play("rocks", ctx.player.global_position, {"radius": 16.0, "amount": 4, "life": 0.5})
 	VfxForge.play("reticle", landing, {"ramp": "gold" if mastered else "ember", "radius": LEAP_RADIUS * 0.7, "life": 0.42, "ground": true})
@@ -92,7 +92,7 @@ static func leap(ctx: SkillContext) -> bool:
 			ctx.player.set_skill_cooldown("orc_leap", (ctx.player.full_skill_cooldown("orc_leap") - 0.42) * 0.5)
 			VfxForge.play("charge", here, {"follow": ctx.player, "ramp": "gold", "radius": 26.0, "amount": 12, "life": 0.3})
 		ctx.shake(5.0)
-		ctx.sfx("heavy_slam", 0.05, -4.0)
+		ctx.sfx("sk_leap_land", 0.05, -4.0)
 	)
 	return true
 
@@ -108,7 +108,7 @@ static func totem(ctx: SkillContext) -> bool:
 	if GameState.is_mastered("orc_totem"):
 		t.stomp_damage = (8.0 + ctx.phys() * 0.35 + ctx.attr("strength") * 0.8) * ctx.power * ctx.node.damage_multiplier
 	ctx.deploy(t, ctx.player.last_walkable_towards(ctx.player.global_position + ctx.aim * 20.0, false))
-	ctx.sfx("totem", 0.04, -5.0)
+	ctx.sfx("sk_totem", 0.04, -5.0)
 	return true
 
 
@@ -122,7 +122,7 @@ static func fissure(ctx: SkillContext) -> bool:
 	f.forks = GameState.is_mastered("orc_fissure")
 	ctx.deploy(f, ctx.player.global_position)
 	VfxForge.play("dust", ctx.player.global_position, {"ramp": "dust", "radius": 20.0, "amount": 8, "life": 0.4, "ground": true})
-	ctx.sfx("heavy_slam", 0.08, -6.0)
+	ctx.sfx("sk_fissure", 0.06, -6.0)
 	ctx.shake(2.5)
 	return true
 
@@ -139,7 +139,7 @@ static func undying(ctx: SkillContext) -> bool:
 	VfxForge.play("charge", ctx.player.global_position, {"follow": ctx.player, "ramp": "blood", "radius": 30.0, "amount": 14, "life": 0.3})
 	VfxForge.play("roar", ctx.player.global_position + Vector2(0.0, -3.0), {"ramp": "blood", "radius": 44.0, "life": 0.4})
 	ctx.shake(3.0)
-	ctx.sfx("boss_roar", 0.10, -8.0)
+	ctx.sfx("sk_undying", 0.04, -6.0)
 	return true
 
 
@@ -161,5 +161,5 @@ static func boulder(ctx: SkillContext) -> bool:
 		{"zoom": 1.0, "at": b.target, "lead": 0.55, "time": 0.36},
 		{"zoom": 1.25, "at": b.target, "lead": 0.55, "time": 0.10, "hold": 0.35, "slow": [120, 0.25]},
 	])
-	ctx.sfx("orc_warcry", 0.06, -5.0)
+	ctx.sfx("sk_boulder", 0.04, -5.0)
 	return true

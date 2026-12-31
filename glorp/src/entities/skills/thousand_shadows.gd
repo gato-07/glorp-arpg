@@ -63,7 +63,7 @@ func _step(delta: float) -> void:
 		_extra += EXTRA_PER_KILL
 		cuts += EXTRA_PER_KILL
 		VfxForge.play("spark", at, {"ramp": "gold", "radius": 14.0})
-	SoundManager.play_sfx("blade_flurry", 0.15, -10.0)
+	SoundManager.play_sfx("sk_thousand_cut", 0.12, -8.0)
 	shake(1.4)
 
 
@@ -73,6 +73,7 @@ func _encore() -> void:
 	if player == null:
 		return
 	player.play_skill_pose("attack_up", 0.30, Vector2(0.84, 1.18), true, Vector2.UP)
+	SoundManager.play_sfx("sk_thousand_end", 0.03, -5.0)
 	VfxForge.play("sigil", _home, {"ramp": "gold" if _extra > 0 else "jade", "radius": 26.0, "life": 0.4, "ground": true})
 	VfxForge.play("smoke", _home + Vector2(0.0, -6.0), {"ramp": "violet", "radius": 16.0, "amount": 7, "life": 0.4})
 

@@ -30,7 +30,7 @@ static func pose(ctx: SkillContext, anim: String, time: float, squash: Vector2, 
 
 static func tesla(ctx: SkillContext) -> bool:
 	var mastered: bool = GameState.is_mastered("eng_tesla")
-	ctx.sfx("tesla_zap", 0.08, -6.5)
+	ctx.sfx("sk_tesla", 0.08, -6.5)
 	pose(ctx, "thrust", 0.30, Vector2(0.86, 1.14))
 	VfxForge.play("charge", ctx.player.global_position, {"follow": ctx.player, "aim": ctx.aim, "radius": 15.0, "life": 0.17, "ramp": "tesla"})
 	var best: Node2D = ctx.enemy_near_cursor(ctx.node.range_px + 45.0)
@@ -80,7 +80,7 @@ static func plating_arc(player: Player, target: Node2D, dmg: float) -> void:
 # --- Aparatos ---------------------------------------------------------------------
 
 static func turret(ctx: SkillContext) -> bool:
-	ctx.sfx("turret_deploy", 0.05, -6.5)
+	ctx.sfx("sk_turret", 0.05, -6.5)
 	if ctx.world == null:
 		return false
 	pose(ctx, "slam", 0.34, Vector2(1.16, 0.84))
@@ -105,7 +105,7 @@ static func mines(ctx: SkillContext) -> bool:
 		mine.arm_delay = 0.05 * float(i)
 		var spot: Vector2 = center + Vector2.from_angle(TAU * float(i) / float(MINE_COUNT) - PI * 0.5) * 22.0
 		ctx.deploy(mine, ctx.player.last_walkable_between(center, spot))
-	ctx.sfx("mine_beep", 0.05, -6.0)
+	ctx.sfx("sk_mines", 0.05, -6.0)
 	return true
 
 
@@ -121,7 +121,7 @@ static func drone(ctx: SkillContext) -> bool:
 	d.interceptor = GameState.is_mastered("eng_drone")
 	ctx.deploy(d, ctx.player.global_position + Vector2(-14.0, -4.0))
 	VfxForge.play("charge", ctx.player.global_position, {"follow": ctx.player, "aim": Vector2.UP, "radius": 16.0, "life": 0.2, "ramp": "gold"})
-	ctx.sfx("turret_deploy", 0.10, -6.0)
+	ctx.sfx("sk_drone", 0.06, -6.0)
 	return true
 
 
@@ -135,7 +135,7 @@ static func hook(ctx: SkillContext) -> bool:
 	h.max_catch = 3 if GameState.is_mastered("eng_hook") else 1
 	ctx.deploy(h, ctx.player.global_position, true)
 	VfxForge.play("fan", ctx.origin + ctx.aim * 8.0, {"aim": ctx.aim, "ramp": "gold" if h.max_catch > 1 else "forge", "radius": 18.0, "life": 0.17})
-	ctx.sfx("shotgun", 0.12, -9.0)
+	ctx.sfx("sk_hook", 0.06, -6.5)
 	return true
 
 
@@ -156,8 +156,7 @@ static func fence(ctx: SkillContext) -> bool:
 	ctx.deploy(f, (a + b) * 0.5)
 	for p: Vector2 in [a, b]:
 		VfxForge.play("dust", p, {"ramp": "dust", "radius": 14.0, "amount": 6, "ground": true, "delay": 0.1})
-	ctx.sfx("turret_deploy", 0.05, -5.5)
-	ctx.sfx("tesla_zap", 0.05, -9.0)
+	ctx.sfx("sk_fence", 0.05, -5.5)
 	ctx.shake(1.8)
 	return true
 
@@ -169,7 +168,7 @@ static func scrap_blast(at: Vector2, tree: SceneTree) -> void:
 		return
 	VfxForge.play("blast", at + Vector2(0.0, -6.0), {"ramp": "forge", "radius": SCRAP_RADIUS * 0.8, "amount": 8, "life": 0.5})
 	VfxForge.play("shock", at, {"ramp": "tesla", "radius": SCRAP_RADIUS, "life": 0.3, "ground": true})
-	SoundManager.play_sfx("explosion", 0.12, -9.0)
+	SoundManager.play_sfx("sk_scrap_blast", 0.12, -9.0)
 	Scenery.area(at, SCRAP_RADIUS)
 	for enemy: Node2D in SkillContext.enemies_in(tree, at, SCRAP_RADIUS):
 		enemy.call("take_damage", 14.0 + GameState.computed_stats.tech_damage * 1.3, TECH, false, PlayerPassives.SRC_INDIRECT)
@@ -193,7 +192,7 @@ static func express(ctx: SkillContext) -> bool:
 		{"zoom": 1.0, "at": end, "lead": 0.75, "time": 0.45, "hold": t.travel() - 0.40},
 		{"zoom": 1.25, "at": end, "lead": 0.60, "time": 0.12, "hold": 0.20, "slow": [110, 0.30]},
 	])
-	ctx.sfx("train_horn", 0.02, -3.0)
+	ctx.sfx("sk_express", 0.02, -3.0)
 	return true
 
 
@@ -212,6 +211,6 @@ static func battery(ctx: SkillContext) -> bool:
 	ctx.deploy(b, at)
 	VfxForge.play("dust", at, {"ramp": "dust", "radius": 20.0, "amount": 8, "ground": true, "delay": 0.16})
 	VfxForge.play("shock", at, {"ramp": "tesla", "radius": FieldBattery.RANGE, "life": 0.4, "ground": true, "delay": 0.16})
-	ctx.sfx("turret_deploy", 0.05, -5.0)
+	ctx.sfx("sk_battery", 0.04, -5.0)
 	ctx.shake(1.6)
 	return true

@@ -32,7 +32,7 @@ static func shade(player: Player, at: Vector2, ramp: String, opts: Dictionary = 
 
 
 static func clones(ctx: SkillContext) -> bool:
-	ctx.sfx("ninja_clone", 0.06, -5.5)
+	ctx.sfx("sk_clones", 0.06, -5.5)
 	if ctx.world == null:
 		return false
 	pose(ctx, "cast", 0.36, Vector2(0.84, 1.18))
@@ -53,7 +53,7 @@ static func clones(ctx: SkillContext) -> bool:
 
 
 static func shuriken(ctx: SkillContext) -> bool:
-	ctx.sfx("shuriken", 0.08, -6.5)
+	ctx.sfx("sk_shuriken", 0.08, -6.5)
 	pose(ctx, "attack", 0.28, Vector2(1.18, 0.86), true)
 	var mastered: bool = GameState.is_mastered("ninja_shuriken")
 	var dmg: float = (8.0 + ctx.phys() * 0.65 + ctx.attr("dexterity") * 1.4) * ctx.scale
@@ -96,7 +96,7 @@ static func counter_volley(player: Player) -> void:
 			proj.hit_source = PlayerPassives.SRC_INDIRECT
 			thrown.append(proj)
 	VfxForge.play("trail", from, {"ramp": "jade", "refs": thrown, "life": 1.5})
-	SoundManager.play_sfx("shuriken", 0.12, -9.0)
+	SoundManager.play_sfx("sk_counter_volley", 0.10, -8.0)
 
 
 ## Emboscada Letal: tajo doble al usar el Impulso y, con maestría, otro donde termina.
@@ -117,7 +117,7 @@ static func shadow_ring(player: Player, at: Vector2, radius: float, dmg: float, 
 	for k: int in range(2):
 		VfxForge.play("slash", mid, {"aim": Vector2.from_angle(turn + PI * float(k)), "radius": radius * 0.72, "ramp": "violet" if k == 0 else "jade", "life": 0.24, "gold": second})
 	VfxForge.play("smoke", mid, {"ramp": "smoke", "radius": radius * 0.45, "amount": 6, "life": 0.36})
-	SoundManager.play_sfx("swing", 0.12, -9.0)
+	SoundManager.play_sfx("sk_ambush_echo" if second else "sk_ambush", 0.08, -7.5)
 	var stats: ComputedStats = GameState.computed_stats
 	Scenery.area(at, radius)
 	for enemy: Node2D in SkillContext.enemies_in(player.get_tree(), at, radius):
@@ -139,7 +139,7 @@ static func smoke(ctx: SkillContext) -> bool:
 	cloud.radius = ctx.node.range_px
 	ctx.deploy(cloud, ctx.player.global_position, true)
 	VfxForge.play("shock", ctx.player.global_position, {"ramp": "smoke", "radius": cloud.radius, "life": 0.3, "ground": true})
-	ctx.sfx("smoke_bomb", 0.05, -5.5)
+	ctx.sfx("sk_smoke", 0.05, -5.5)
 	return true
 
 
@@ -167,7 +167,7 @@ static func rush(ctx: SkillContext) -> bool:
 		ctx.deploy(echo, from)
 	pose(ctx, "attack", 0.30, Vector2(1.24, 0.80), true)
 	ctx.player.force_move(to, 0.14, 0.0, Callable())
-	ctx.sfx("blade_flurry", 0.06, -5.5)
+	ctx.sfx("sk_rush", 0.06, -5.5)
 	ctx.shake(2.0)
 	return true
 
@@ -205,7 +205,7 @@ static func swap(ctx: SkillContext) -> bool:
 	if GameState.is_mastered("ninja_swap"):
 		var mark := SwapMark.new()
 		ctx.deploy(mark, from)
-	ctx.sfx("smoke_bomb", 0.12, -7.0)
+	ctx.sfx("sk_swap", 0.06, -6.0)
 	return true
 
 
@@ -221,7 +221,7 @@ static func thousand(ctx: SkillContext) -> bool:
 	ctx.deploy(t, ctx.player.global_position)
 	VfxForge.play("charge", ctx.player.global_position, {"ramp": "violet", "radius": 26.0, "amount": 12, "life": 0.2})
 	VfxForge.play("smoke", ctx.origin, {"ramp": "violet", "radius": 18.0, "amount": 9, "life": 0.45})
-	ctx.sfx("ninja_clone", 0.05, -5.0)
+	ctx.sfx("sk_thousand", 0.03, -5.0)
 	return true
 
 
@@ -239,7 +239,7 @@ static func onecut(ctx: SkillContext) -> bool:
 		{"zoom": 1.5, "at": ctx.origin + ctx.aim * 90.0, "lead": 0.5, "time": 0.10, "hold": SingleCut.HOLD - 0.08, "shake": 2.0},
 		{"zoom": 1.0, "at": ctx.origin + ctx.aim * 90.0, "lead": 0.6, "time": 0.10, "hold": 0.15, "shake": 6.0, "slow": [150, 0.12]},
 	])
-	ctx.sfx("coat_open", 0.03, -6.0)
+	ctx.sfx("sk_onecut", 0.02, -6.0)
 	return true
 
 
@@ -255,5 +255,5 @@ static func step(ctx: SkillContext) -> bool:
 	ctx.deploy(s, ctx.player.global_position)
 	ctx.player.reset_dash()
 	VfxForge.play("sigil", ctx.player.global_position, {"ramp": "jade", "radius": 30.0, "life": 0.4, "ground": true})
-	ctx.sfx("ninja_clone", 0.10, -6.0)
+	ctx.sfx("sk_step", 0.05, -6.0)
 	return true

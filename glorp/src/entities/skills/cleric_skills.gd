@@ -34,7 +34,7 @@ static func _open(ctx: SkillContext, pose: String, time: float, squash: Vector2)
 
 static func aegis(ctx: SkillContext) -> bool:
 	var mastered: bool = _open(ctx, "cast", 0.36, Vector2(0.88, 1.18))
-	ctx.sfx("cleric_heal", 0.05, -6.5)
+	ctx.sfx("sk_aegis", 0.05, -6.5)
 	GameState.add_shield((20.0 + float(ctx.rank) * 10.0 + ctx.attr("white_magic") * 1.6) * ctx.power)
 	var here: Vector2 = ctx.player.global_position
 	var radius: float = ctx.node.range_px
@@ -48,6 +48,7 @@ static func aegis(ctx: SkillContext) -> bool:
 		var nova_dmg: float = (18.0 + ctx.stats.white_damage * 1.35) * ctx.scale * (1.0 + 0.30 * float(nova_rank - 1))
 		ctx.hit_area(here, radius * 1.15, nova_dmg, WHITE)
 		VfxArcane.play(ctx.player, "holy_nova", here, {"radius": radius * 1.15})
+		ctx.sfx("sk_aegis_nova", 0.05, -10.0)
 		# Maestría de Consagración: con el escudo al tope, la nova se repite.
 		if GameState.is_mastered("cleric_consecration") and _shield_full(ctx):
 			var again := DelayedStrike.new()
@@ -56,7 +57,7 @@ static func aegis(ctx: SkillContext) -> bool:
 			again.radius = radius * 1.15
 			again.damage = nova_dmg
 			again.damage_type = WHITE
-			again.impact_sfx = "holy_smite"
+			again.impact_sfx = "sk_aegis_nova"
 			ctx.deploy(again, here)
 	return true
 
@@ -77,7 +78,7 @@ static func _shield_full(ctx: SkillContext) -> bool:
 
 static func hammer(ctx: SkillContext) -> bool:
 	var mastered: bool = _open(ctx, "slam", 0.34, Vector2(1.12, 0.90))
-	ctx.sfx("cleric_heal", 0.12, -8.0)
+	ctx.sfx("sk_hammer", 0.06, -8.0)
 	var dmg: float = (ctx.stats.white_damage * 1.15 + ctx.phys() * 0.55) * ctx.scale
 	var crit: bool = ctx.roll_crit()
 	var proj: Projectile = ctx.player.spawn_projectile(ctx.origin + ctx.aim * 9.0, ctx.aim, 195.0, dmg * (ctx.stats.crit_multiplier if crit else 1.0), WHITE, "proj_holy", 0.85, false, crit, ctx.stats.life_leech)
@@ -92,6 +93,7 @@ static func hammer(ctx: SkillContext) -> bool:
 
 
 static func _hammer_splash(player: Player, struck: Node2D, dmg: float) -> void:
+	SoundManager.play_sfx("sk_hammer_hit", 0.08, -8.0)
 	Scenery.area(struck.global_position, 28.0)
 	for enemy: Node2D in SkillContext.enemies_in(player.get_tree(), struck.global_position, 28.0):
 		if enemy != struck:
@@ -108,7 +110,7 @@ static func judgment(ctx: SkillContext) -> bool:
 			var at: Vector2 = center + Vector2.from_angle(PI * 0.5 * float(i)) * Vector2(48.0, 40.0)
 			if ctx.player.last_walkable_between(center, at).distance_to(at) < 6.0:
 				ctx.deploy(_pillar(ctx, 0.70, 20.0, 0.5, true), at)
-	ctx.sfx("cleric_heal", 0.05, -9.0)
+	ctx.sfx("sk_judgment", 0.04, -7.0)
 	return true
 
 
@@ -121,7 +123,7 @@ static func _pillar(ctx: SkillContext, delay: float, radius: float, share: float
 	strike.damage_type = WHITE
 	strike.color = LIGHT
 	strike.freeze_time = 0.8
-	strike.impact_sfx = "holy_smite"
+	strike.impact_sfx = "sk_judgment_land" if share >= 1.0 else "sk_judgment_small"
 	strike.mastered = mastered
 	return strike
 
@@ -140,7 +142,7 @@ static func sanctuary(ctx: SkillContext) -> bool:
 	zone.follow_speed = 45.0 if mastered else 0.0
 	ctx.deploy(zone, ctx.player.global_position)
 	VfxArcane.play(ctx.player, "aegis", ctx.player.global_position, {"radius": zone.radius, "mastered": mastered})
-	ctx.sfx("cleric_heal", 0.03, -5.5)
+	ctx.sfx("sk_sanctuary", 0.03, -5.5)
 	return true
 
 
@@ -152,7 +154,7 @@ static func guard(ctx: SkillContext) -> bool:
 	g.damage = (16.0 + ctx.stats.white_damage * 1.5) * ctx.scale
 	g.shield_ratio = ctx.by_rank([0.04, 0.05, 0.06]) * ctx.power
 	ctx.deploy(g, ctx.player.global_position)
-	ctx.sfx("cleric_heal", 0.10, -8.0)
+	ctx.sfx("sk_guard", 0.05, -8.0)
 	return true
 
 
@@ -174,7 +176,7 @@ static func chains(ctx: SkillContext) -> bool:
 	c.rehooks = 4 if mastered else 0
 	c.bind(pool)
 	ctx.deploy(c, ctx.player.global_position, true)
-	ctx.sfx("holy_smite", 0.05, -6.0)
+	ctx.sfx("sk_chains", 0.05, -6.0)
 	ctx.shake(2.0)
 	return true
 
@@ -194,7 +196,7 @@ static func bell(ctx: SkillContext) -> bool:
 		{"zoom": 1.0, "at": at + Vector2(0.0, -70.0), "lead": 0.5, "time": 0.40},
 		{"zoom": 1.25, "at": at, "lead": 0.6, "time": 0.15, "hold": 0.55, "shake": 7.0, "slow": [90, 0.30]},
 	])
-	ctx.sfx("cleric_heal", 0.03, -7.0)
+	ctx.sfx("sk_bell", 0.03, -7.0)
 	return true
 
 
@@ -208,5 +210,5 @@ static func choir(ctx: SkillContext) -> bool:
 	c.ratio = ctx.by_rank([0.03, 0.04, 0.05])
 	c.mastered = _open(ctx, "cast", 0.40, Vector2(0.90, 1.16))
 	ctx.deploy(c, ctx.player.global_position)
-	ctx.sfx("choir", 0.02, -6.0)
+	ctx.sfx("sk_choir", 0.0, -6.0)
 	return true

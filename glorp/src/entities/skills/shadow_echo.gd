@@ -25,7 +25,7 @@ func _finish() -> void:
 		VfxForge.play("cross", enemy.global_position + up, {"ramp": "violet", "radius": 14.0, "aim": (global_position - line_to).normalized(), "life": 0.32})
 		player.apply_leech(strike_direct(enemy, damage, GameEnums.DamageType.PHYSICAL) * GameState.computed_stats.life_leech)
 	shake(1.6)
-	SoundManager.play_sfx("blade_flurry", 0.12, -9.0)
+	SoundManager.play_sfx("sk_rush_echo", 0.08, -7.5)
 
 
 func _draw() -> void:

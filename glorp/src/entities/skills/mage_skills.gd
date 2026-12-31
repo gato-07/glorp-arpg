@@ -33,7 +33,7 @@ static func _open(ctx: SkillContext, pose: String, time: float, squash: Vector2,
 
 static func bolt(ctx: SkillContext) -> bool:
 	var mastered: bool = _open(ctx, "thrust", 0.26, Vector2(1.14, 0.90))
-	ctx.sfx("mage_cast", 0.08, -7.0)
+	ctx.sfx("sk_bolt", 0.08, -7.0)
 	var dmg: float = (ctx.attr("intelligence") * 2.4 + ctx.stats.white_damage * 0.5 + 10.0) * ctx.scale
 	var crit: bool = ctx.roll_crit()
 	var proj: Projectile = ctx.player.spawn_projectile(ctx.origin + ctx.aim * 9.0, ctx.aim, 265.0, dmg * (ctx.stats.crit_multiplier if crit else 1.0), WHITE, "proj_arcane", 0.80, false, crit, ctx.stats.life_leech)
@@ -55,6 +55,7 @@ static func _split(player: Player, struck_id: int, at: Vector2, aim: Vector2, dm
 	var others: Array[Node2D] = SkillContext.enemies_in(player.get_tree(), at, SPLIT_RANGE)
 	others = others.filter(func(e: Node2D) -> bool: return e.get_instance_id() != struck_id)
 	others.sort_custom(func(a: Node2D, b: Node2D) -> bool: return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
+	SoundManager.play_sfx("sk_bolt_split", 0.08, -8.0)
 	for i: int in range(2):
 		var dir: Vector2 = aim.rotated(0.6 if i == 0 else -0.6)
 		if i < others.size():
@@ -69,7 +70,7 @@ static func _split(player: Player, struck_id: int, at: Vector2, aim: Vector2, dm
 
 static func nova(ctx: SkillContext) -> bool:
 	var mastered: bool = _open(ctx, "cast", 0.38, Vector2(0.86, 1.20))
-	ctx.sfx("mage_cast", 0.04, -5.5)
+	ctx.sfx("sk_nova", 0.04, -5.5)
 	var radius: float = ctx.node.range_px
 	var here: Vector2 = ctx.player.global_position
 	var dmg: float = (18.0 + ctx.attr("intelligence") * 2.2 + ctx.stats.white_damage) * ctx.scale
@@ -85,7 +86,7 @@ static func nova(ctx: SkillContext) -> bool:
 		back.damage = dmg * 0.5
 		back.damage_type = WHITE
 		back.pull = true
-		back.impact_sfx = "mage_cast"
+		back.impact_sfx = "sk_nova_back"
 		ctx.deploy(back, here)
 	return true
 
@@ -104,11 +105,11 @@ static func meteor(ctx: SkillContext) -> bool:
 	strike.dot_dps = dmg * 0.40 / 3.0
 	strike.dot_time = 3.0
 	strike.knockback = 40.0
-	strike.impact_sfx = "fire_blast"
+	strike.impact_sfx = "sk_meteor_land"
 	strike.mastered = mastered
 	strike.crater_time = 4.0 if mastered else 0.0
 	ctx.deploy(strike, ctx.target_point())
-	ctx.sfx("mage_cast", 0.03, -7.0)
+	ctx.sfx("sk_meteor", 0.03, -7.0)
 	return true
 
 
@@ -125,7 +126,7 @@ static func blizzard(ctx: SkillContext) -> bool:
 	zone.mastered = mastered
 	zone.freeze_after = 2.5 if mastered else 0.0
 	ctx.deploy(zone, ctx.target_point())
-	ctx.sfx("frost", 0.05, -5.5)
+	ctx.sfx("sk_blizzard", 0.05, -5.5)
 	return true
 
 
@@ -144,7 +145,7 @@ static func blink(ctx: SkillContext) -> bool:
 	var to: Vector2 = ctx.player.last_walkable_towards(from + offset, true)
 	jump(ctx.player, to, echo.flip, echo.mastered)
 	_open(ctx, "attack_up", 0.30, Vector2(0.70, 1.35))
-	ctx.sfx("portal", 0.15, -9.0)
+	ctx.sfx("sk_blink", 0.06, -8.0)
 	return true
 
 
@@ -162,8 +163,7 @@ static func singularity(ctx: SkillContext) -> bool:
 	s.tick_damage = (4.0 + ctx.attr("intelligence") * 0.4 + ctx.stats.white_damage * 0.12) * ctx.scale
 	s.damage = (24.0 + ctx.attr("intelligence") * 2.8 + ctx.stats.white_damage * 0.7) * ctx.scale
 	ctx.deploy(s, ctx.target_point())
-	ctx.sfx("void_summon", 0.03, -7.0)
-	ctx.sfx("mage_cast", 0.03, -8.0)
+	ctx.sfx("sk_singularity", 0.03, -5.5)
 	return true
 
 
@@ -182,7 +182,7 @@ static func prism(ctx: SkillContext) -> bool:
 		{"zoom": 1.0, "at": ctx.player.global_position + ctx.aim * 150.0, "lead": 0.45, "time": 0.30, "hold": 1.3, "shake": 5.0},
 	])
 	LightField.flash(ctx.player, ctx.origin, 120.0, VfxArcane.ASTRAL[1], 0.3)
-	ctx.sfx("mage_cast", 0.02, -4.0)
+	ctx.sfx("sk_prism", 0.02, -4.0)
 	return true
 
 
@@ -196,5 +196,5 @@ static func twin(ctx: SkillContext) -> bool:
 	t.mastered = _open(ctx, "cast", 0.38, Vector2(0.80, 1.24))
 	ctx.deploy(t, ctx.player.global_position)
 	VfxArcane.play(ctx.player, "blink_in", ctx.player.global_position, {"mastered": t.mastered})
-	ctx.sfx("portal", 0.05, -8.0)
+	ctx.sfx("sk_twin", 0.04, -8.0)
 	return true

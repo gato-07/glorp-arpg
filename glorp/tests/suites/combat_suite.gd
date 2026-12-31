@@ -142,7 +142,7 @@ func _test_catalog() -> void:
 		_ok(kinds.has(kind), "hay algún arma de tipo %s" % kind)
 		var gun: Dictionary = ProjectileTuning.FIREARMS[kind]
 		_ok(ProjectileTuning.is_bullet(gun["sprite"]) and ProjectileTuning.is_known(gun["sprite"]), "%s dispara balas, no orbes" % kind)
-		_ok(SoundManager._streams.has(gun["sfx"]) if "_streams" in SoundManager else true, "%s suena" % kind)
+		_ok(SoundManager.has_sfx(gun["sfx"]), "%s suena" % kind)
 	_ok(ItemDatabase.get_item_data("tuning_fork_2h").firearm == "" and ItemDatabase.get_item_data("arcane_staff_2h").firearm == "", "diapasón y bastón no son armas de fuego")
 
 

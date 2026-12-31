@@ -225,7 +225,7 @@ func _coil_arc(enemy: Node2D) -> void:
 	if coil_cd > 0.0 or not GameState.is_mastered("eng_coil"):
 		return
 	coil_cd = 5.0
-	SoundManager.play_sfx("tesla_zap", 0.12, -9.0)
+	SoundManager.play_sfx("sk_coil", 0.08, -8.0)
 	_player.trigger_chain_lightning(enemy, 10.0 + GameState.computed_stats.tech_damage * 0.9, 3)
 
 
@@ -298,7 +298,7 @@ func _grudge_break(here: Vector2, tree: SceneTree) -> void:
 		return
 	grudge_cd = 12.0
 	GameState.add_shield(GameState.computed_stats.max_hp * 0.10)
-	SoundManager.play_sfx("heavy_slam", 0.10, -9.0)
+	SoundManager.play_sfx("sk_grudge", 0.06, -7.5)
 	VfxForge.play("roar", here, {"ramp": "blood", "radius": 60.0, "life": 0.4})
 	VfxForge.play("plates", here, {"follow": _player, "amount": 6, "gold": true, "life": 0.5})
 	for enemy: Node2D in SkillContext.enemies_in(tree, here, 60.0):
@@ -509,7 +509,7 @@ func after_damaged(shield_before: float) -> void:
 		var target: Node2D = SkillContext.nearest_enemy(tree, here, 90.0)
 		if target != null:
 			plating_cd = 1.5
-			SoundManager.play_sfx("tesla_zap", 0.12, -9.0)
+			SoundManager.play_sfx("sk_plating", 0.10, -8.5)
 			EngineerSkills.plating_arc(_player, target, (8.0 + stats.tech_damage * 0.9) * (1.0 + 0.25 * float(pr - 1)))
 
 

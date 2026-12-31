@@ -69,7 +69,7 @@ func _sing() -> void:
 
 
 func _chord() -> void:
-	SoundManager.play_sfx("choir", 0.0, -6.0, KEYS[(_waves - 1) % KEYS.size()])
+	SoundManager.play_sfx("sk_choir_wave", 0.0, -6.0, KEYS[(_waves - 1) % KEYS.size()])
 
 
 func _ghost_step(delta: float) -> void:

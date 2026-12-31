@@ -1204,11 +1204,18 @@ func _strike() -> void:
 	var origin: Vector2 = global_position + Vector2(0.0, -6.0)
 	var wr: Node = _get_world_root()
 	if weapon != null and ProjectileTuning.FIREARMS.has(weapon.firearm):
+		AttackSound.weapon(weapon.id, family, w_dmg_type, flair.pitch, flair.second)
 		_fire_gun(weapon.firearm, origin, aim, w_dmg_type, push, code)
 		WeaponFx.play(self, family, origin + aim * float(ProjectileTuning.FIREARMS[weapon.firearm]["muzzle"]), aim, 24.0, w_dmg_type, false, code)
 		return
-	WeaponFamily.play_sound(family, w_dmg_type, flair.pitch)
+	AttackSound.weapon(weapon.id if weapon != null else "", family, w_dmg_type, flair.pitch, flair.second)
+	AttackSound.blow = AttackSound.blow_of(family)
+	_deal(attack_style, weapon, family, w_icon_id, origin, aim, push, stats, w_dmg_type, code, flair, wr)
+	AttackSound.blow = ""
 
+
+## Reparte el golpe según el estilo del arma.
+func _deal(attack_style: int, weapon: ItemData, family: String, w_icon_id: String, origin: Vector2, aim: Vector2, push: float, stats: ComputedStats, w_dmg_type: int, code: int, flair: WeaponFlair, wr: Node) -> void:
 	match attack_style:
 		GameEnums.WeaponAttackStyle.THRUST:
 			_squash_scale = Vector2(1.24, 0.84)
@@ -1437,7 +1444,6 @@ func _fire_gun(kind: String, origin: Vector2, aim: Vector2, dmg_type: int, push:
 	var gun: Dictionary = ProjectileTuning.FIREARMS[kind]
 	var count: int = int(gun["count"])
 	var spread: float = deg_to_rad(float(gun["spread"]))
-	SoundManager.play_sfx(str(gun["sfx"]), 0.05, -6.5, WeaponFamily.type_pitch(dmg_type) * WeaponFlair.of(code, dmg_type).pitch)
 	# La boca no asoma al otro lado de un muro ni de quien esté pegado
 	var tip: Vector2 = last_walkable_between(global_position, global_position + aim * float(gun["muzzle"])) + (origin - global_position)
 	for enemy: Node2D in SkillContext.enemies_in(get_tree(), global_position, float(gun["muzzle"])):
@@ -1903,7 +1909,7 @@ func _do_whirlwind_pulse() -> void:
 	var d1: Vector2 = Vector2(cos(_whirlwind_angle), sin(_whirlwind_angle))
 	VfxForge.play("dust", global_position, {"ramp": "dust", "radius": _whirlwind_radius * 0.9, "amount": 7, "life": 0.36, "ground": true})
 	if _whirlwind_hits_left < 3:
-		SoundManager.play_sfx("swing", 0.14, -9.5)
+		SoundManager.play_sfx("sk_whirl_spin", 0.10, -8.0)
 
 	var stats: ComputedStats = GameState.computed_stats
 	var phys_mult: float = get_phys_damage_mult()
@@ -1947,6 +1953,8 @@ func trigger_chain_lightning(origin_target: Node2D, dmg: float, max_jumps: int) 
 	visited[origin_target.get_instance_id()] = true
 	var cur_pos: Vector2 = origin_target.global_position
 
+	var blow: String = AttackSound.blow
+	AttackSound.blow = "" # el arco suena a arco aunque salte de un golpe de arma
 	var enemies: Array[Node] = get_tree().get_nodes_in_group("enemies")
 	for _jump: int in range(max_jumps):
 		var best: Node2D = null
@@ -1968,6 +1976,7 @@ func trigger_chain_lightning(origin_target: Node2D, dmg: float, max_jumps: int) 
 		cur_pos = best.global_position
 		struck.append(best)
 		best.call("take_damage", dmg, GameEnums.DamageType.BIZARRE_TECH, false)
+	AttackSound.blow = blow
 
 	EngineerSkills.arc_fx(points)
 	passives.on_tesla_arc(points.size() - 1)

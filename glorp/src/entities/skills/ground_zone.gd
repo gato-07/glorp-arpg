@@ -45,9 +45,13 @@ func _step(delta: float) -> void:
 		EventBus.floating_text_requested.emit(player.global_position + Vector2(0.0, -20.0), "+%d" % int(_heal_shown), Color("#7CFF9E"))
 		_heal_shown = 0.0
 	var inside: Dictionary = {}
+	var frozen: bool = false
 	if damage > 0.0:
 		Scenery.area(global_position, radius)
-	for enemy: Node2D in enemies_around(global_position, radius):
+	var caught: Array[Node2D] = enemies_around(global_position, radius)
+	if damage > 0.0 and not caught.is_empty():
+		SoundManager.play_sfx("sk_blizzard_tick" if kind == "blizzard" else "sk_sanctuary_tick", 0.12, -7.0)
+	for enemy: Node2D in caught:
 		var status: StatusEffects = enemy.get("status") as StatusEffects
 		if slow > 0.0:
 			status.apply_slow(slow, 0.8)
@@ -59,6 +63,7 @@ func _step(delta: float) -> void:
 			if float(inside[id]) >= freeze_after:
 				inside[id] = 0.0
 				status.apply_freeze(FROZEN_FOR)
+				frozen = true
 				VfxArcane.play(self, "shatter", enemy.global_position, {"radius": 16.0})
 		if damage > 0.0:
 			# La zona no empuja: quien está dentro sigue dentro.
@@ -67,11 +72,14 @@ func _step(delta: float) -> void:
 			if SkillContext.is_alive(enemy):
 				drag(enemy, push)
 	_chill = inside
+	if frozen:
+		SoundManager.play_sfx("sk_blizzard_freeze", 0.08, -7.0)
 
 
 func _finish() -> void:
 	if kind == "sanctuary":
 		VfxArcane.play(self, "holy_nova", global_position, {"radius": radius * 0.8, "mastered": mastered})
+		SoundManager.play_sfx("sk_sanctuary_end", 0.03, -7.0)
 
 
 func _shown() -> float:

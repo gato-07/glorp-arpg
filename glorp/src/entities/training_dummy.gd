@@ -119,7 +119,7 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 	_shove(push.x, 1.5 if is_crit else 1.0)
 	_flash = 0.12
 	_squash = 1.0
-	SoundManager.play_sfx("crit" if is_crit else "hit", 0.12, -8.5)
+	AttackSound.hit(damage_type, is_crit, false, -8.5, source)
 	_show_damage(amount, color, is_crit)
 	var wr: WorldRoot = get_tree().get_first_node_in_group("world_root") as WorldRoot
 	if wr != null:

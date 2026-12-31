@@ -35,7 +35,7 @@ func _shatter() -> void:
 		strike_direct(enemy, damage, GameEnums.DamageType.WHITE_MAGIC)
 	VfxArcane.play(self, "shatter", global_position, {"radius": radius, "mastered": mastered})
 	shake(2.2)
-	SoundManager.play_sfx("frost", 0.08, -4.5)
+	SoundManager.play_sfx("sk_blink_shatter", 0.08, -4.5)
 
 
 ## Segunda activación: el jugador vuelve al espejo.
@@ -44,7 +44,7 @@ func recast() -> void:
 	if player == null or _used:
 		return
 	_used = true
-	SoundManager.play_sfx("portal", 0.10, -9.0)
+	SoundManager.play_sfx("sk_blink_return", 0.05, -8.0)
 	MageSkills.jump(player, global_position, flip, true)
 	if _burst:
 		queue_free()

@@ -3,16 +3,16 @@ extends RefCounted
 ## Tipo de ataque de un arma, sacado de los datos que ya tiene. De él salen el gesto, el movimiento
 ## del arma (WeaponMotion), la estela (WeaponFx) y el sonido.
 
-## Gestos de HeroMotion (si hay dos, se alternan) y sonido: [efecto, volumen, tono]. Las armas de
-## fuego suenan según ProjectileTuning.FIREARMS.
+## Gestos de HeroMotion (si hay dos, se alternan) y sonido: [efecto, volumen, tono]. El sonido es
+## el de reserva: cada arma del catálogo tiene el suyo (AttackSound.weapon).
 const SPECS: Dictionary = {
 	"light": {"gestures": ["attack", "attack_up"], "sound": ["swing", -7.5, 1.18]},
 	"heavy": {"gestures": ["sweep"], "sound": ["swing", -4.5, 0.66]},
 	"stab": {"gestures": ["stab"], "sound": ["thrust", -7.0, 1.28]},
 	"lance": {"gestures": ["thrust"], "sound": ["thrust", -5.5, 0.80]},
 	"slam": {"gestures": ["slam"], "sound": ["slam", -5.5, 0.92]},
-	"pistol": {"gestures": ["pistol"], "sound": ["shoot", -7.0, 1.0]},
-	"rifle": {"gestures": ["shoot"], "sound": ["thrust", -6.0, 1.45]},
+	"pistol": {"gestures": ["pistol"], "sound": ["gunshot", -6.5, 1.0]},
+	"rifle": {"gestures": ["shoot"], "sound": ["gunshot", -6.0, 0.86]},
 	"blast": {"gestures": ["blast"], "sound": ["shotgun", -6.5, 1.0]},
 	"throw": {"gestures": ["throw"], "sound": ["shuriken", -7.0, 1.08]},
 	"boomerang": {"gestures": ["toss"], "sound": ["boomerang", -6.5, 0.92]},

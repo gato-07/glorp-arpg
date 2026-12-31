@@ -38,7 +38,10 @@ func _step(delta: float) -> void:
 	if _tick <= 0.0:
 		_tick += TICK
 		Scenery.area(global_position, radius)
-		for enemy: Node2D in enemies_around(global_position, radius):
+		var caught: Array[Node2D] = enemies_around(global_position, radius)
+		if not caught.is_empty():
+			SoundManager.play_sfx("sk_singularity_tick", 0.08, -7.0)
+		for enemy: Node2D in caught:
 			strike(enemy, tick_damage, GameEnums.DamageType.WHITE_MAGIC, false)
 
 
@@ -48,7 +51,7 @@ func _finish() -> void:
 		strike_direct(enemy, dmg, GameEnums.DamageType.WHITE_MAGIC)
 	VfxArcane.play(self, "implode", global_position, {"radius": CORE, "mastered": mastered})
 	shake(5.0)
-	SoundManager.play_sfx("explosion", 0.05, -4.0)
+	SoundManager.play_sfx("sk_singularity_implode", 0.04, -4.0)
 
 
 func draw_under(ci: CanvasItem) -> void:

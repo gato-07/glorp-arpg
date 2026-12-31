@@ -79,7 +79,7 @@ func sacrifice(player: Player) -> bool:
 	VfxForge.play("paper", player.global_position + Vector2(0.0, -8.0), {"radius": 24.0, "amount": 5, "life": 0.6})
 	VfxForge.play("smoke", global_position + Vector2(0.0, -7.0), {"ramp": "jade", "radius": 13.0, "amount": 6, "life": 0.4})
 	EventBus.floating_text_requested.emit(player.global_position + Vector2(0.0, -20.0), "¡Señuelo!", Color("#48E59B"))
-	SoundManager.play_sfx("ninja_clone", 0.10, -8.0)
+	SoundManager.play_sfx("sk_clone_decoy", 0.08, -7.0)
 	queue_free()
 	return true
 
@@ -206,7 +206,7 @@ func _perform_slash(target: Node2D, dir: Vector2) -> void:
 	_slashes += 1
 	VfxForge.play("slash", global_position + Vector2(0.0, -7.0), {"aim": dir, "radius": 21.0, "ramp": "violet" if _slashes % 2 == 0 else "jade", "life": 0.2})
 
-	SoundManager.play_sfx("swing", 0.14, -13.0)
+	SoundManager.play_sfx("sk_clone_slash", 0.12, -12.0)
 
 	if is_instance_valid(target) and target.has_method("take_damage"):
 		target.call("take_damage", _damage, GameEnums.DamageType.DARK_MAGIC, false, PlayerPassives.SRC_INDIRECT)

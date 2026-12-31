@@ -46,7 +46,7 @@ func note_dash(player: Player) -> void:
 	_last = player.global_position
 	player.hasten_dash(RECHARGE)
 	NinjaSkills.shade(player, player.global_position, "jade")
-	SoundManager.play_sfx("dash", 0.2, -10.0)
+	SoundManager.play_sfx("sk_step_dash", 0.12, -8.0)
 
 
 func _step(_delta: float) -> void:
@@ -94,7 +94,7 @@ func _finish() -> void:
 			counts.append(int(_marks[id]["count"]))
 	if struck.is_empty():
 		return
-	SoundManager.play_sfx("blade_flurry", 0.06, -5.0)
+	SoundManager.play_sfx("sk_step_end", 0.05, -5.0)
 	shake(3.0)
 	for i: int in range(struck.size()):
 		if not SkillContext.is_alive(struck[i]):

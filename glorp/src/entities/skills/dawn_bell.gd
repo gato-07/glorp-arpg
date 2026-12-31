@@ -71,7 +71,7 @@ func _land() -> void:
 		strike_direct(enemy, damage, GameEnums.DamageType.WHITE_MAGIC)
 	VfxArcane.play(self, "hammer_hit", global_position, {"radius": 46.0, "mastered": mastered})
 	VfxForge.play("dust", global_position, {"ramp": "dust", "radius": 44.0, "amount": 14, "life": 0.5, "ground": true})
-	SoundManager.play_sfx("heavy_slam", 0.05, -4.0)
+	SoundManager.play_sfx("sk_bell_land", 0.05, -4.0)
 	LightField.flash(self, global_position, 130.0, VfxArcane.HOLY[1], 0.35)
 
 
@@ -79,7 +79,8 @@ func _toll() -> void:
 	_rung += 1
 	_hit.append({})
 	_bless()
-	SoundManager.play_sfx("bell_toll", 0.02, -3.0)
+	# El cuarto, el de la maestría, suena más grave y más fuerte
+	SoundManager.play_sfx("sk_bell_toll", 0.02, -3.0 if _rung < 4 else -1.5, 1.0 if _rung < 4 else 0.84)
 	shake(3.4 if _rung < 4 else 5.5)
 	LightField.flash(self, global_position + Vector2(0.0, -20.0), 110.0, VfxArcane.HOLY[0], 0.28)
 

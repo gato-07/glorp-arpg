@@ -254,11 +254,11 @@ const CONSUMABLES: Array = [
 	["elixir_hunter", "Suero del Cazador", "Los puntos débiles empiezan a brillar.", "buff", 0.0, 0.0, 10, 0.6, 18,
 		{"id": "hunter", "duration": 45.0, "bonuses": {"dexterity": 4, "crit_chance_bonus": 0.14}}],
 	["bomb_fire", "Bomba de Brea", "Mecha corta, consecuencias largas.", "bomb", 0.0, 0.0, 20, 0.9, 8,
-		{"damage": 42.0, "per_level": 9.0, "radius": 46.0, "damage_type": PHYS, "status": "burn", "color": Color("#FF8A2E"), "sfx": "explosion"}],
+		{"damage": 42.0, "per_level": 9.0, "radius": 46.0, "damage_type": PHYS, "status": "burn", "color": Color("#FF8A2E"), "sfx": "sk_bomb_fire"}],
 	["bomb_frost", "Prisma de Escarcha", "Encierra un enero entero.", "bomb", 0.0, 0.0, 20, 0.8, 9,
-		{"damage": 26.0, "per_level": 6.0, "radius": 54.0, "damage_type": WHITE, "status": "freeze", "color": Color("#A3E2FB"), "sfx": "frost"}],
+		{"damage": 26.0, "per_level": 6.0, "radius": 54.0, "damage_type": WHITE, "status": "freeze", "color": Color("#A3E2FB"), "sfx": "sk_bomb_frost"}],
 	["bomb_tesla", "Pila Inestable", "El polo negativo está de mal humor.", "bomb", 0.0, 0.0, 20, 0.8, 9,
-		{"damage": 34.0, "per_level": 8.0, "radius": 60.0, "damage_type": TECH, "status": "slow", "color": Color("#42F5E6"), "sfx": "tesla_zap"}],
+		{"damage": 34.0, "per_level": 8.0, "radius": 60.0, "damage_type": TECH, "status": "slow", "color": Color("#42F5E6"), "sfx": "sk_bomb_tesla"}],
 	["scroll_return", "Pergamino de Regreso", "Huele a lumbre y a taberna.", "return", 0.0, 0.0, 10, 0.9, 6, {}],
 	["scroll_aegis", "Pergamino de Égida", "Léase en voz alta y con prisa.", "shield", 0.0, 0.0, 10, 0.8, 12, {"ratio": 0.45}],
 	# La comida comparte id: solo se disfruta un plato a la vez.
@@ -276,7 +276,7 @@ const CONSUMABLES: Array = [
 	["bizarre_glorp_cola", "Refresco de Glorp 2711", "Lata presurizada de antes de las guerras. Sabe a limón, cobre y prisa ilegal.", "buff", 40.0, 40.0, 5, 0.0, 38,
 		{"id": "glorp_cola", "duration": 60.0, "bonuses": {"attack_speed_bonus": 0.24, "move_speed_bonus": 28.0, "crit_chance_bonus": 0.10, "cooldown_reduction_bonus": 0.10}}],
 	["bizarre_tax_bomb", "Sobre de Inspección Fiscal", "Al abrirse liquida intereses de demora en cinco metros a la redonda.", "bomb", 0.0, 0.0, 10, 0.0, 30,
-		{"damage": 75.0, "per_level": 14.0, "radius": 68.0, "damage_type": DARK, "status": "slow", "color": Color("#B46BFF"), "sfx": "explosion"}],
+		{"damage": 75.0, "per_level": 14.0, "radius": 68.0, "damage_type": DARK, "status": "slow", "color": Color("#B46BFF"), "sfx": "sk_bomb_tax"}],
 ]
 
 ## Objetos que solo salen en el Mercado bizarro (excluidos del botín normal en ItemDatabase).

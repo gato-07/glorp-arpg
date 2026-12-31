@@ -46,7 +46,7 @@ func _step(delta: float) -> void:
 		if _prey != null:
 			_leap = 0.0
 			_leap_from = global_position
-			SoundManager.play_sfx("mine_beep", 0.15, -9.0)
+			SoundManager.play_sfx("sk_mine_trigger", 0.10, -8.0)
 			VfxForge.play("spark", global_position, {"ramp": "gold", "radius": 8.0, "amount": 5, "life": 0.2})
 	elif not enemies_around(global_position, TRIGGER_RADIUS).is_empty():
 		_explode()
@@ -67,7 +67,7 @@ func _explode() -> void:
 	VfxForge.play("blast", global_position + Vector2(0.0, -5.0), {"ramp": "forge", "radius": blast_radius * 0.75, "amount": 7, "life": 0.45})
 	VfxForge.play("gears", global_position, {"radius": blast_radius * 0.8, "amount": 5, "life": 0.6, "gold": hunter})
 	shake(2.4)
-	SoundManager.play_sfx("explosion", 0.10, -5.5)
+	SoundManager.play_sfx("sk_mine_blast", 0.10, -5.5)
 	queue_free()
 
 

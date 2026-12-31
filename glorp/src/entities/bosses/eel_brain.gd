@@ -22,6 +22,7 @@ var _dive_from: Vector2 = Vector2.ZERO
 var _dive_to: Vector2 = Vector2.ZERO
 var _sweep_time: float = 0.0
 var _sweep_dir: float = 0.0
+var _bolt_at: float = -9.0
 
 
 func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
@@ -31,6 +32,7 @@ func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 			_chase()
 		"tail":
 			_sweep_dir = dir.angle()
+			boss.sfx("boss_eel_coil", -7.0)
 			boss._add_hazard(boss.global_position, TAIL_RADIUS, 0.62, hit(2.5), GameEnums.DamageType.PHYSICAL, Color("#5CF2E0"), {"shape": "cone", "dir": _sweep_dir, "spread": TAIL_SPREAD, "shake": 3.2})
 			if boss._phase2 or boss.global_position.distance_to(player_pos) > TAIL_RADIUS:
 				# La cola levanta una ola de chispas para quien se queda lejos
@@ -38,8 +40,10 @@ func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 					var a: float = _sweep_dir + (float(i) - (2.0 if boss._phase2 else 1.0)) * 0.30
 					boss.queue_proj(0.62, Vector2.from_angle(a), 118.0, hit(1.0), GameEnums.DamageType.BIZARRE_TECH, "proj_tech")
 		"flood":
+			boss.sfx("boss_eel_flood", -7.0)
 			_electrify(player_pos, 6 if boss._phase2 else 4, 0.95)
 		"chain":
+			boss.sfx("boss_eel_charge", -7.0)
 			_chain(dir.angle(), player_pos)
 			if boss._phase2:
 				_chain(dir.angle() + (0.75 if randf() < 0.5 else -0.75), player_pos)
@@ -80,12 +84,13 @@ func tick(delta: float, player: Node2D) -> void:
 
 
 func on_blast(blown: Array[Dictionary]) -> void:
+	var zapped: bool = false
 	for h: Dictionary in blown:
 		if h.has("emerge"):
 			boss.global_position = _dive_to
 			_stage = ""
 			_submerged = 0.25
-			boss.sfx("boss_dive", -2.0)
+			boss.sfx("boss_eel_emerge", -3.0)
 			_electrify_ring(_dive_to, 4 if boss._phase2 else 2)
 			if _dives_left > 0:
 				_chase()
@@ -94,11 +99,20 @@ func on_blast(blown: Array[Dictionary]) -> void:
 				boss.release_now()
 		elif str(h["shape"]) == "cone":
 			_sweep_time = 0.30
-			boss.sfx("swing", -4.0)
+			boss.sfx("boss_eel_tail", -5.0)
 		elif str(h["shape"]) == "line":
 			var d := Vector2.from_angle(float(h["dir"]))
 			boss.lightning([h["pos"] as Vector2, (h["pos"] as Vector2) + d * float(h["len"])] as Array[Vector2])
-	boss.sfx("tesla_zap", -9.0)
+			# El primer tramo es el rayo; los demás, chispazos detrás
+			if _time - _bolt_at > 0.6:
+				_bolt_at = _time
+				boss.sfx("boss_eel_bolt", -7.0)
+			else:
+				zapped = true
+		else:
+			zapped = true
+	if zapped:
+		boss.sfx("boss_eel_zap", -9.0)
 
 
 func _pool(at: Vector2, radius: float, fuse: float, linger: float) -> void:

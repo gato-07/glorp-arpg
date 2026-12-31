@@ -586,12 +586,12 @@ func _test_choir() -> void:
 	c.position = _base
 	_player.get_parent().add_child(c)
 	await _steps(2)
-	sm._recent.erase("choir")
+	sm._recent.erase("sk_choir_wave")
 	await _steps(2)
-	_ok(not sm._recent.has("choir"), "sin onda no hay acorde")
+	_ok(not sm._recent.has("sk_choir_wave"), "sin onda no hay acorde")
 	c._waves = 1
 	await _steps(2)
-	_ok(sm._recent.has("choir"), "los demás oyen el acorde de la onda")
+	_ok(sm._recent.has("sk_choir_wave"), "los demás oyen el acorde de la onda")
 	sm.muted = was_muted
 	c.queue_free()
 

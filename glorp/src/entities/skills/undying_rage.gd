@@ -78,7 +78,7 @@ func _finish() -> void:
 	VfxForge.play("dust", global_position, {"ramp": "dust", "radius": radius, "amount": 16, "life": 0.5, "ground": true})
 	VfxForge.play("drops", global_position + Vector2(0.0, -8.0), {"ramp": "blood", "radius": 40.0, "amount": 14, "aim": Vector2.UP, "life": 0.5})
 	shake(6.0)
-	SoundManager.play_sfx("orc_warcry", 0.05, -3.5)
+	SoundManager.play_sfx("sk_undying_roar", 0.03, -3.5)
 
 
 func _draw() -> void:

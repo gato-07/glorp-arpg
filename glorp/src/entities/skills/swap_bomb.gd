@@ -15,7 +15,7 @@ func _finish() -> void:
 	VfxForge.play("blast", global_position + Vector2(0.0, -6.0), {"ramp": "forge", "radius": radius * 0.75, "amount": 8, "life": 0.45})
 	VfxForge.play("paper", global_position + Vector2(0.0, -8.0), {"radius": radius, "amount": 8, "life": 0.7})
 	shake(3.0)
-	SoundManager.play_sfx("explosion", 0.12, -5.0)
+	SoundManager.play_sfx("sk_swap_bomb", 0.08, -5.0)
 
 
 func _draw() -> void:

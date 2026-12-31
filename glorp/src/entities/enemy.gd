@@ -47,6 +47,18 @@ const GUARDIAN_MOVES: Dictionary = {
 ## Orden de _state en las fotos de la sala.
 const NET_STATES: Array[String] = ["", "swim", "wind", "air", "flop", "guard", "strike", "open", "crawl", "roll", "hover", "dive", "away", "shut", "glide"]
 
+## Ataques que se oyen al empezar un estado; los golpes del suelo suenan al caer (_step_hazards).
+const STATE_SFX: Dictionary = {
+	"volt_leech": {"air": "foe_volt_leech_leap"},
+	"amber_wasp": {"dive": "foe_amber_wasp_dive"},
+	"ink_tome": {"strike": "foe_ink_tome_atk", "glide": "foe_ink_tome_glide"},
+}
+## Estos van bajos, solo si el jugador está cerca y nunca dos a la vez: hay cavernas con 60 enemigos.
+const NEAR_SFX: float = 210.0
+const NEAR_SFX_GAP_MS: int = 70
+
+static var _near_sfx_ms: int = -1000
+
 var enemy_type: String = "spore_crawler"
 var is_champion: bool = false
 var enemy_level: int = 1
@@ -635,13 +647,13 @@ func _guardian_step(delta: float) -> void:
 	var tell: Color = _look_colors.get("tell", GUARDIAN_GOLD)
 	match move:
 		"nova":
-			_tell(global_position, 50.0, fuse, tell, {})
+			_tell(global_position, 50.0, fuse, tell, {"guardian": true})
 		"fan":
-			_tell(global_position, 62.0, fuse, tell, {"shape": "cone", "dir": _move_dir.angle(), "spread": 0.5})
+			_tell(global_position, 62.0, fuse, tell, {"shape": "cone", "dir": _move_dir.angle(), "spread": 0.5, "guardian": true})
 		"mortar":
 			var side: Vector2 = _move_dir.orthogonal() * 34.0
 			for i: int in range(3):
-				_tell(_target.global_position + [Vector2.ZERO, side, -side][i], 24.0, fuse + 0.22 * float(i), tell, {})
+				_tell(_target.global_position + [Vector2.ZERO, side, -side][i], 24.0, fuse + 0.22 * float(i), tell, {"guardian": true})
 	if int(GUARDIAN_MOVES[move]["shots"]) > 0:
 		_move_fuse = fuse
 	_squash = Vector2(0.86, 1.16)
@@ -671,7 +683,28 @@ func _tell(at: Vector2, radius: float, fuse: float, color: Color, extra: Diction
 	Net.world.foe_event(self, "hazard", [at, radius, fuse, hit, attack_type, color, extra])
 
 
+func _attack_id() -> String:
+	return "foe_%s_atk" % enemy_type
+
+
+func _near_sfx(id: String) -> void:
+	var me: Node2D = Targets.local(get_tree()) if is_inside_tree() else null
+	if id == "" or me == null:
+		return
+	var far: float = me.global_position.distance_to(global_position) / NEAR_SFX
+	var now: int = Time.get_ticks_msec()
+	if far > 1.0 or now - _near_sfx_ms < NEAR_SFX_GAP_MS:
+		return
+	_near_sfx_ms = now
+	SoundManager.play_sfx(id, 0.12, -14.0 - 8.0 * far)
+
+
+func _state_sfx(state: String) -> void:
+	_near_sfx(str((STATE_SFX.get(enemy_type, {}) as Dictionary).get(state, "")))
+
+
 func _enter(state: String, duration: float) -> void:
+	_state_sfx(state)
 	_state = state
 	_state_time = duration
 
@@ -710,13 +743,14 @@ func _step_hazards(delta: float) -> void:
 	if _layer == null:
 		return
 	for h: Dictionary in _layer.advance(delta, Targets.local(get_tree())):
-		if float(h["damage"]) <= 0.0 or enemy_type == "amber_wasp":
-			SoundManager.play_sfx("dash" if enemy_type == "glass_scarab" else "thrust", 0.12, -12.0)
+		var mine: bool = not h.has("guardian")
+		if mine and (float(h["damage"]) <= 0.0 or enemy_type == "amber_wasp"):
+			SoundManager.play_sfx(_attack_id(), 0.12, -12.0)
 			continue
 		var wr: Node = get_tree().get_first_node_in_group("world_root")
 		if wr != null and wr.has_method("add_shake"):
 			wr.call("add_shake", 1.6)
-		SoundManager.play_sfx("tesla_zap" if enemy_type == "volt_leech" else "slam", 0.12, -10.0)
+		SoundManager.play_sfx(_attack_id() if mine else "foe_guardian_atk", 0.12, -10.0)
 
 
 func _leech_step(dir: Vector2, dist: float, hunting: bool, player_node: Node2D) -> Vector2:
@@ -830,6 +864,7 @@ func _death_color() -> Color:
 
 
 func _start_release(duration: float) -> void:
+	_near_sfx(_attack_id())
 	_action_anim_total = duration
 	_action_anim_timer = duration
 	_squash = Vector2(1.16, 0.86)
@@ -866,7 +901,7 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 			_recoil = push_dir * (5.5 if is_crit else 3.4)
 	var num_color: Color = Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type)
 	_react(is_crit, blocked, final_dmg, push_dir, Color("#D8C8A8") if blocked else num_color)
-	SoundManager.play_sfx("crit" if is_crit else "hit", 0.12, -13.0 if blocked else -8.5)
+	AttackSound.hit(damage_type, is_crit, blocked, -8.5, source)
 
 	_show_damage(final_dmg, Color("#B09A80") if blocked else num_color, is_crit and not blocked)
 	if passives != null:
@@ -1004,6 +1039,9 @@ func net_read(buf: StreamPeerBuffer) -> void:
 	var anim: int = buf.get_u8()
 	var frame: int = buf.get_u8()
 	if _has_texture and anim < _anim_names.size():
+		# Mordisco o disparo sin estado propio: se nota en que el gesto pasa a soltarse
+		if _state == "" and _anim_names[anim] == "act" and frame >= CreatureArt.RELEASE_FRAME and not (_shown_anim == "act" and _shown_frame >= CreatureArt.RELEASE_FRAME):
+			_near_sfx(_attack_id())
 		_show_frame(_anim_names[anim], frame)
 	var bits: int = buf.get_u8()
 	_sprite.flip_h = (bits & 1) != 0
@@ -1014,7 +1052,10 @@ func net_read(buf: StreamPeerBuffer) -> void:
 	_height = float(buf.get_u8()) / 4.0
 	_guard_dir = Vector2.from_angle(float(buf.get_u8()) / 255.0 * TAU)
 	var tail: int = buf.get_u8()
-	_state = NET_STATES[mini(tail >> 4, NET_STATES.size() - 1)]
+	var next: String = NET_STATES[mini(tail >> 4, NET_STATES.size() - 1)]
+	if next != _state:
+		_state = next
+		_state_sfx(next)
 	_glow = float(tail & 15) / 15.0
 
 

@@ -51,7 +51,7 @@ func _finish() -> void:
 		strike_direct(enemy, dmg, GameEnums.DamageType.DARK_MAGIC, false)
 	VfxArcane.play(self, "debt_pay", global_position, {"radius": radius})
 	shake(3.0)
-	SoundManager.play_sfx("void_summon", 0.10, -4.5)
+	SoundManager.play_sfx("sk_debt_pay", 0.06, -4.5)
 	if defaulted and jumps > 0:
 		_pass_on()
 

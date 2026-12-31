@@ -53,7 +53,7 @@ func on_block() -> void:
 		player_node().passives.prime_ambush(RIPOSTE_TIME, RIPOSTE_BONUS)
 	VfxArcane.play(self, "guard_block", global_position, {"radius": radius, "mastered": mastered})
 	shake(2.6)
-	SoundManager.play_sfx("holy_smite", 0.08, -5.0)
+	SoundManager.play_sfx("sk_guard_block", 0.08, -5.0)
 	EventBus.floating_text_requested.emit(global_position + Vector2(0.0, -26.0), "¡Contragolpe!" if mastered else "¡Bloqueo!", LIGHT)
 
 

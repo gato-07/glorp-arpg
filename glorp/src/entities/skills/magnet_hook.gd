@@ -83,7 +83,7 @@ func _fly(player: Player, delta: float) -> void:
 		if hit == null or enemy.global_position.distance_squared_to(global_position) < hit.global_position.distance_squared_to(global_position):
 			hit = enemy
 	if hit != null:
-		SoundManager.play_sfx("tesla_zap", 0.08, -7.0)
+		SoundManager.play_sfx("sk_hook_catch", 0.08, -6.0)
 		shake(1.8)
 		VfxForge.play("cross", hit.global_position + Vector2(0.0, -7.0), {"ramp": "gold" if max_catch > 1 else "tesla", "radius": 10.0, "aim": dir})
 		VfxForge.play("gears", hit.global_position, {"radius": 14.0, "amount": 3, "life": 0.4})
@@ -103,7 +103,7 @@ func _fly(player: Player, delta: float) -> void:
 	if free.distance_to(next) > 1.0:
 		VfxForge.play("spark", global_position + Vector2(0.0, -7.0), {"ramp": "forge", "radius": 11.0})
 		VfxForge.play("rocks", global_position, {"radius": 14.0, "amount": 4, "life": 0.5})
-		SoundManager.play_sfx("hit", 0.10, -8.0)
+		SoundManager.play_sfx("sk_hook_wall", 0.08, -7.0)
 		if _caught.is_empty():
 			_pull_player(player, global_position)
 		else:

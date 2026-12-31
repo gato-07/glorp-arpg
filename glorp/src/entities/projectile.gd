@@ -4,6 +4,11 @@ extends Area2D
 ## Tramo máximo sin comprobar choques; menor que el radio de un enemigo o media casilla.
 const MAX_STEP: float = 6.0
 const BOSS_LIFE: float = 2.5
+## El choque contra la piedra: solo cerca del jugador y sin que una ráfaga suene a granizo.
+const WALL_HEAR: float = 260.0
+const WALL_GAP_MS: int = 70
+
+static var _last_wall_ms: int = -WALL_GAP_MS
 
 var _dir: Vector2 = Vector2.RIGHT
 var _speed: float = 180.0
@@ -32,6 +37,8 @@ var _lit: bool = false
 var light_tone: Color = Color.TRANSPARENT
 ## Firma del arma que lo lanza (WeaponFlair.code_of); 0 = ninguna. Se pone con wear(), antes de setup().
 var flair: int = 0
+## Cómo golpea esa arma (AttackSound.blow_of); "" = habilidad o aparato.
+var _blow: String = ""
 ## Disparo enemigo con el aspecto de su zona: [dibujo, color]. No cambia vuelo ni tamaño. Los de los
 ## jefes conservan el suyo: se les reconoce porque duran más.
 var _look: Array = []
@@ -110,8 +117,11 @@ static func tuned_speed_for(raw: float, from_player: bool, sprite_id: String) ->
 ## Firma del arma que lo lanza: dibujo, rastro, impacto y luz. No cambia vuelo ni choques.
 func wear(code: int) -> void:
 	flair = code
+	_blow = ""
 	if code != 0:
-		light_tone = WeaponFlair.of(code).ink[1]
+		var f: WeaponFlair = WeaponFlair.of(code)
+		light_tone = f.ink[1]
+		_blow = AttackSound.blow_of(WeaponFamily.of(ItemDatabase.get_item_data(f.id)))
 
 
 func _flair() -> WeaponFlair:
@@ -265,6 +275,8 @@ func _physics_process(delta: float) -> void:
 			var to_owner: Vector2 = owner_pos - global_position
 			var dist_to_owner: float = to_owner.length()
 			if dist_to_owner <= 12.0:
+				if flair != 0 and not ghost:
+					SoundManager.play_sfx("boomerang_catch", 0.06, -8.0)
 				queue_free()
 				return
 			var desired_dir: Vector2 = to_owner / dist_to_owner
@@ -298,6 +310,7 @@ func _advance(motion: Vector2) -> bool:
 			return false
 		if world_zone != null and _is_blocked_by_zone(global_position):
 			if not _is_boomerang:
+				_wall_sound()
 				_impact(true)
 				return false
 			_bounce_back()
@@ -312,6 +325,20 @@ func _struck() -> void:
 		_impact(true)
 	else:
 		_spark()
+
+
+# Un arma del jugador da contra la piedra. La bala de cañón ya estalla.
+func _wall_sound() -> void:
+	if flair == 0 or ghost or blast_radius > 0.0:
+		return
+	var now: int = Time.get_ticks_msec()
+	if now - _last_wall_ms < WALL_GAP_MS:
+		return
+	var player: Node2D = get_tree().get_first_node_in_group("player") as Node2D
+	if player == null or player.global_position.distance_to(global_position) > WALL_HEAR:
+		return
+	_last_wall_ms = now
+	SoundManager.play_sfx("imp_wall", 0.10, -10.0)
 
 
 # Impacto a la vista. Las balas llevan el suyo; el resto de armas, la marca de su firma.
@@ -335,11 +362,14 @@ func _impact(hit: bool) -> void:
 	Scenery.area(global_position, blast_radius)
 	for enemy: Node2D in SkillContext.enemies_in(get_tree(), global_position, blast_radius):
 		if not _hit_ids.has(enemy.get_instance_id()):
+			AttackSound.blow = _blow
 			enemy.call("take_damage", _damage * 0.5, _damage_type, false, PlayerPassives.SRC_INDIRECT)
+			AttackSound.blow = ""
 
 
 func _bounce_back() -> void:
 	if not _returning:
+		_wall_sound()
 		_returning = true
 		_hit_ids.clear()
 		_dir = -_dir
@@ -381,6 +411,7 @@ func _on_body_entered(body: Node2D) -> void:
 		if _is_boomerang:
 			_bounce_back()
 		else:
+			_wall_sound()
 			_impact(true)
 		return
 
@@ -390,7 +421,9 @@ func _on_body_entered(body: Node2D) -> void:
 			if ghost:
 				_struck()
 				return
+			AttackSound.blow = _blow
 			var dealt: float = float(body.call("take_damage", _damage, _damage_type, _is_crit, hit_source))
+			AttackSound.blow = ""
 			if _life_leech > 0.0 and dealt > 0.0:
 				var player_node: Node = get_tree().get_first_node_in_group("player")
 				if player_node != null and player_node.has_method("apply_leech"):

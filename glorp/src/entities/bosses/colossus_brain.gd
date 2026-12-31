@@ -20,7 +20,7 @@ func cast(pattern: String, dir: Vector2, player_pos: Vector2) -> void:
 			# Un brazo de la cruz siempre va hacia el jugador; en fase 2 son seis
 			var arms: int = 6 if boss._phase2 else 4
 			boss.shake(2.2)
-			boss.sfx("heavy_slam", -7.0)
+			boss.sfx("boss_colossus_cross", -6.0)
 			for arm: int in range(arms):
 				var d: Vector2 = dir.rotated(TAU / float(arms) * float(arm))
 				for k: int in range(3):
@@ -33,7 +33,7 @@ func _leap_to(at: Vector2) -> void:
 	var spot: Vector2 = boss.safe_spot(at)
 	boss._add_hazard(spot, LEAP_RADIUS, LEAP_TIME, hit(2.75), GameEnums.DamageType.PHYSICAL, Color("#FF6B2E"), {"shake": 5.0})
 	boss.start_leap(spot, LEAP_TIME, 58.0)
-	boss.sfx("orc_whirlwind", -9.0)
+	boss.sfx("boss_colossus_leap", -7.0)
 
 
 func run_action(act: Dictionary, player: Node2D) -> void:
@@ -41,12 +41,12 @@ func run_action(act: Dictionary, player: Node2D) -> void:
 	var aim: float = boss.aim_at(player).angle()
 	for k: int in range(3):
 		boss._spawn_proj(Vector2.from_angle(aim + (float(k) - 1.0) * 0.28), float(act["speed"]), float(act["damage"]), GameEnums.DamageType.PHYSICAL, "proj_magma")
-	boss.sfx("fire_blast", -13.0)
+	boss.sfx("boss_colossus_magma", -9.0)
 
 
 func on_blast(blown: Array[Dictionary]) -> void:
 	if float(blown[0]["radius"]) >= LEAP_RADIUS:
-		boss.sfx("slam", -4.0)
+		boss.sfx("boss_colossus_slam", -4.0)
 		# El golpe salpica
 		ring_of(8 if boss._phase2 else 6, randf() * TAU, 104.0, hit(1.0), GameEnums.DamageType.PHYSICAL, "proj_magma")
 		var target: Node2D = boss.get_player()
@@ -54,6 +54,8 @@ func on_blast(blown: Array[Dictionary]) -> void:
 			_leaps_left -= 1
 			_leap_to(target.global_position)
 			boss.hold_gesture(LEAP_TIME)
+	else:
+		boss.sfx("boss_colossus_erupt", -7.0)
 
 
 func on_phase_two() -> void:

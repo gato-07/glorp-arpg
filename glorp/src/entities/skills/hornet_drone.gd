@@ -78,7 +78,7 @@ func _step(delta: float) -> void:
 	var proj: Projectile = player.spawn_projectile(muzzle, dir, 230.0, damage * (stats.crit_multiplier if crit else 1.0), GameEnums.DamageType.BIZARRE_TECH, "proj_tech", 0.9, false, crit, 0.0)
 	if proj != null:
 		proj.hit_source = PlayerPassives.SRC_INDIRECT
-	SoundManager.play_sfx("shoot", 0.18, -14.0)
+	SoundManager.play_sfx("sk_drone_shot", 0.12, -12.0)
 
 
 ## Derriba el proyectil enemigo más cercano al jugador. True si había alguno.
@@ -99,7 +99,7 @@ func _intercept(player: Player) -> bool:
 	_beam_to = best.global_position
 	_beam_time = 0.16
 	VfxForge.play("spark", _beam_to, {"ramp": "gold", "radius": 11.0, "amount": 7})
-	SoundManager.play_sfx("tesla_zap", 0.18, -11.0)
+	SoundManager.play_sfx("sk_drone_intercept", 0.10, -10.0)
 	best.queue_free()
 	return true
 

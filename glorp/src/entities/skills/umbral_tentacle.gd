@@ -50,7 +50,7 @@ func _step(delta: float) -> void:
 		(enemy.get("status") as StatusEffects).apply_slow(0.30, 1.2)
 		VfxArcane.play(self, "lance_hit", enemy.global_position + Vector2(0.0, -6.0), {"dir": (enemy.global_position - global_position).normalized(), "mastered": mastered})
 		strike(enemy, damage, GameEnums.DamageType.DARK_MAGIC)
-	SoundManager.play_sfx("swing", 0.20, -8.0 if _sweeping else -11.0)
+	SoundManager.play_sfx("sk_tentacle_sweep" if _sweeping else "sk_tentacle_lash", 0.12, -7.0 if _sweeping else -8.0)
 
 
 func _finish() -> void:

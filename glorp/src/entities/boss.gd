@@ -234,6 +234,11 @@ func sfx(id: String, volume_db: float) -> void:
 	SoundManager.play_sfx(id, 0.08, volume_db)
 
 
+## Cada jefe ruge con lo suyo.
+func roar_id() -> String:
+	return "boss_roar_" + boss_type.trim_prefix("boss_")
+
+
 func burst(at: Vector2, color: Color, radius: float) -> void:
 	var wr: Node = _get_world_root()
 	if wr != null and wr.has_method("spawn_burst"):
@@ -341,7 +346,6 @@ func start_lunge(dir: Vector2, speed: float, duration: float, dmg: float, dmg_ty
 	_lunge_damage = dmg
 	_lunge_type = dmg_type
 	_lunge_hit = false
-	sfx("dash", -6.0)
 
 
 func start_leap(to: Vector2, duration: float, height: float) -> void:
@@ -556,7 +560,7 @@ func _physics_process(delta: float) -> void:
 		_wake_timer = maxf(0.0, _wake_timer - delta)
 		# El rugido coincide con el cuadro en que se yergue
 		if before > WAKE_TIME * 0.42 and _wake_timer <= WAKE_TIME * 0.42:
-			sfx("boss_roar", -4.0)
+			sfx(roar_id(), -4.0)
 			wave(_aura_color, 54.0)
 			shake(3.4)
 		_stand(delta)
@@ -723,7 +727,7 @@ func _tick_phase(delta: float) -> void:
 		# El cuerpo se rompe: cambia de aspecto, ruge y llegan los refuerzos
 		_second_look = true
 		_flash_timer = 0.10
-		sfx("boss_roar", -3.5)
+		sfx(roar_id(), -3.5)
 		burst(global_position + Vector2(0.0, -10.0), _phase2_color, 38.0)
 		wave(_phase2_color, 72.0)
 		shake(4.8)
@@ -847,7 +851,7 @@ func take_damage(amount: float, damage_type: int, is_crit: bool = false, source:
 	var push_dir: Vector2 = (global_position - hitter.global_position).normalized() if hitter != null else Vector2.RIGHT
 	var hit_color: Color = Color("#FFD94A") if is_crit else GameEnums.damage_type_color(damage_type)
 	_react(final_dmg, push_dir, hit_color, is_crit)
-	SoundManager.play_sfx("crit" if is_crit else "hit", 0.10, -7.5)
+	AttackSound.hit(damage_type, is_crit, false, -7.5, source)
 	if passives != null:
 		passives.on_hit_landed(is_crit, source)
 		if hp > final_dmg:
