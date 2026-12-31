@@ -53,7 +53,7 @@ func _ready() -> void:
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
-	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, Color(0.050, 0.046, 0.082, 0.97), 8, 6))
+	FolkPanelKit.frame(self, NpcSpeechStrip.accent(NpcDialogue.MERCHANT), 8, 6)
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, UiTheme.VOID_VIOLET)
 	_build()
 	EventBus.merchant_stock_changed.connect(_refresh_if_visible)
@@ -200,7 +200,7 @@ func _build() -> void:
 	close_btn.pressed.connect(close_panel)
 	header.add_child(close_btn)
 
-	root.add_child(UiTheme.make_divider())
+	root.add_child(FolkPanelKit.rule(NpcSpeechStrip.accent(NpcDialogue.MERCHANT)))
 
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -246,6 +246,7 @@ func _build() -> void:
 	# Hueco fijo para la barra: si al salir estrecha el texto y le añade una línea, aparece y desaparece
 	# sin fin y el juego se cuelga.
 	_detail_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	FolkPanelKit.style_scroll(_detail_scroll)
 	right.add_child(_detail_scroll)
 
 	var detail_pad := MarginContainer.new()
@@ -271,7 +272,7 @@ func _build() -> void:
 	_action_btn = Button.new()
 	_action_btn.custom_minimum_size = Vector2(0.0, 24.0)
 	_action_btn.add_theme_font_size_override("font_size", 10)
-	UiTheme.style_button(_action_btn, UiTheme.BRASS_BRIGHT, true, 6, 2)
+	FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.IMPORTANT, UiTheme.BRASS_BRIGHT, 6, 2)
 	_action_btn.pressed.connect(_on_action_pressed)
 	right.add_child(_action_btn)
 
@@ -316,7 +317,7 @@ func _style_tabs() -> void:
 	for i: int in range(_tab_btns.size()):
 		var active: bool = i == _tab
 		var accent: Color = UiTheme.VOID_VIOLET if i == Tab.BIZARRE else UiTheme.BRASS_BRIGHT
-		UiTheme.style_button(_tab_btns[i], accent, active, 6, 1)
+		UiTheme.skin_tab(_tab_btns[i], active, accent, 7, 2)
 		if i == Tab.BIZARRE:
 			_tab_btns[i].text = "Mercado bizarro" if unlocked else "M. bizarro (Cerrado)"
 
@@ -341,6 +342,7 @@ func _refresh_buy_tab() -> void:
 	scroll.custom_minimum_size = Vector2(LEFT_WIDTH, CONTENT_HEIGHT)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	FolkPanelKit.style_scroll(scroll)
 	_left_content.add_child(scroll)
 
 	var vbox := VBoxContainer.new()
@@ -386,7 +388,7 @@ func _refresh_buy_tab() -> void:
 
 
 func _refresh_buy_detail(offers: Array[MerchantStock.Offer]) -> void:
-	UiTheme.style_button(_action_btn, UiTheme.BRASS_BRIGHT, true, 6, 2)
+	FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.IMPORTANT, UiTheme.BRASS_BRIGHT, 6, 2)
 	if _buy_order.is_empty():
 		_detail_name.text = "Sin mercancía"
 		_action_btn.disabled = true
@@ -452,7 +454,7 @@ func _refresh_sell_tab() -> void:
 	var bag_btn := Button.new()
 	bag_btn.text = "Mochila"
 	bag_btn.add_theme_font_size_override("font_size", 8)
-	UiTheme.style_button(bag_btn, UiTheme.BRASS_BRIGHT, not _sell_sub_buyback, 5, 0)
+	UiTheme.skin_tab(bag_btn, not _sell_sub_buyback, UiTheme.BRASS_BRIGHT, 6, 1)
 	bag_btn.pressed.connect(func() -> void:
 		SoundManager.play_sfx("ui_click")
 		_sell_sub_buyback = false
@@ -465,7 +467,7 @@ func _refresh_sell_tab() -> void:
 	var bb_btn := Button.new()
 	bb_btn.text = "Recompra (%d/%d)" % [bb_list.size(), MerchantStock.BUYBACK_LIMIT]
 	bb_btn.add_theme_font_size_override("font_size", 8)
-	UiTheme.style_button(bb_btn, UiTheme.TESLA_CYAN, _sell_sub_buyback, 5, 0)
+	UiTheme.skin_tab(bb_btn, _sell_sub_buyback, UiTheme.TESLA_CYAN, 6, 1)
 	bb_btn.pressed.connect(func() -> void:
 		SoundManager.play_sfx("ui_click")
 		_sell_sub_buyback = true
@@ -486,10 +488,10 @@ func _refresh_sell_tab() -> void:
 		bulk_btn.disabled = bulk_count <= 0
 		if _confirm_bulk:
 			bulk_btn.text = "Confirmar: %d (+◆%d)" % [bulk_count, bulk_total]
-			UiTheme.style_button(bulk_btn, Color("#E65C6C"), true, 5, 0)
+			UiTheme.skin_button(bulk_btn, UiTheme.ButtonLevel.NORMAL, Color("#E65C6C"), 6, 1)
 		else:
 			bulk_btn.text = "Vender com./mág."
-			UiTheme.style_button(bulk_btn, UiTheme.BRASS_BORDER, false, 5, 0)
+			UiTheme.skin_button(bulk_btn, UiTheme.ButtonLevel.NORMAL, UiTheme.BRASS_BORDER, 6, 1)
 		bulk_btn.tooltip_text = "Vende comunes y mágicos fuera del cinturón (0-3). Sin tocar consumibles, raros, únicos ni encargos."
 		bulk_btn.pressed.connect(_on_bulk_sell_pressed)
 		bar.add_child(bulk_btn)
@@ -497,7 +499,7 @@ func _refresh_sell_tab() -> void:
 			var cancel_btn := Button.new()
 			cancel_btn.text = "No"
 			cancel_btn.add_theme_font_size_override("font_size", 8)
-			UiTheme.style_button(cancel_btn, UiTheme.TEXT_MUTED, false, 4, 0)
+			UiTheme.skin_button(cancel_btn, UiTheme.ButtonLevel.QUIET, UiTheme.TEXT_MUTED, 5, 1)
 			cancel_btn.pressed.connect(func() -> void:
 				_confirm_bulk = false
 				_reset_status()
@@ -561,7 +563,7 @@ func _build_buyback_view(bb_list: Array[MerchantStock.BuybackEntry]) -> void:
 
 
 func _refresh_sell_detail() -> void:
-	UiTheme.style_button(_action_btn, UiTheme.BRASS_BRIGHT, true, 6, 2)
+	FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.IMPORTANT, UiTheme.BRASS_BRIGHT, 6, 2)
 	var item: ItemInstance = GameState.inventory.get_item(_sell_slot)
 	if item == null:
 		_detail_name.text = "Ranura vacía"
@@ -595,7 +597,7 @@ func _refresh_sell_detail() -> void:
 	if unit <= 0:
 		_action_btn.disabled = false
 		_action_btn.text = "Bibb no lo compra (0 ◆)"
-		UiTheme.style_button(_action_btn, UiTheme.TEXT_MUTED, false, 6, 2)
+		FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.NORMAL, UiTheme.TEXT_MUTED, 6, 2)
 		return
 
 	if item.is_stackable() and item.quantity > 1:
@@ -604,7 +606,7 @@ func _refresh_sell_detail() -> void:
 	var total: int = unit * _sell_qty
 	_action_btn.disabled = false
 	if _confirm_sell_slot == _sell_slot:
-		UiTheme.style_button(_action_btn, Color("#E65C6C"), true, 6, 2)
+		FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.IMPORTANT, Color("#E65C6C"), 6, 2)
 		_action_btn.text = "¿Confirmar venta? +◆ %d" % total
 	elif item.is_stackable() and item.quantity > 1:
 		_action_btn.text = "Vender %d  +◆ %d" % [_sell_qty, total]
@@ -618,7 +620,7 @@ func _build_qty_selector(max_qty: int) -> void:
 	minus.text = "-"
 	minus.custom_minimum_size = Vector2(20.0, 18.0)
 	minus.add_theme_font_size_override("font_size", 9)
-	UiTheme.style_button(minus, UiTheme.BRASS_BORDER, false, 2, 0)
+	UiTheme.skin_button(minus, UiTheme.ButtonLevel.QUIET, UiTheme.BRASS_BORDER, 2, 0)
 	minus.disabled = _sell_qty <= 1
 	minus.pressed.connect(func() -> void:
 		_sell_qty = maxi(1, _sell_qty - 1)
@@ -636,7 +638,7 @@ func _build_qty_selector(max_qty: int) -> void:
 	plus.text = "+"
 	plus.custom_minimum_size = Vector2(20.0, 18.0)
 	plus.add_theme_font_size_override("font_size", 9)
-	UiTheme.style_button(plus, UiTheme.BRASS_BORDER, false, 2, 0)
+	UiTheme.skin_button(plus, UiTheme.ButtonLevel.QUIET, UiTheme.BRASS_BORDER, 2, 0)
 	plus.disabled = _sell_qty >= max_qty
 	plus.pressed.connect(func() -> void:
 		_sell_qty = mini(max_qty, _sell_qty + 1)
@@ -648,7 +650,7 @@ func _build_qty_selector(max_qty: int) -> void:
 	var all_btn := Button.new()
 	all_btn.text = "Todo"
 	all_btn.add_theme_font_size_override("font_size", 8)
-	UiTheme.style_button(all_btn, UiTheme.TESLA_CYAN, false, 4, 0)
+	UiTheme.skin_button(all_btn, UiTheme.ButtonLevel.QUIET, UiTheme.TESLA_CYAN, 4, 0)
 	all_btn.disabled = _sell_qty == max_qty
 	all_btn.pressed.connect(func() -> void:
 		_sell_qty = max_qty
@@ -659,7 +661,7 @@ func _build_qty_selector(max_qty: int) -> void:
 
 
 func _refresh_buyback_detail(bb_list: Array[MerchantStock.BuybackEntry]) -> void:
-	UiTheme.style_button(_action_btn, UiTheme.TESLA_CYAN, true, 6, 2)
+	FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.IMPORTANT, UiTheme.TESLA_CYAN, 6, 2)
 	if bb_list.is_empty():
 		_detail_name.text = "Recompra vacía"
 		_detail_name.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
@@ -795,13 +797,13 @@ func _build_bizarre_locked() -> void:
 	)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_lines.add_child(desc)
-	UiTheme.style_button(_action_btn, UiTheme.VOID_VIOLET, false, 6, 2)
+	FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.NORMAL, UiTheme.VOID_VIOLET, 6, 2)
 	_action_btn.disabled = true
 	_action_btn.text = "Cerrado (derrota 1 jefe)"
 
 
 func _refresh_bizarre_detail(offers: Array[BizarreMarket.Offer]) -> void:
-	UiTheme.style_button(_action_btn, UiTheme.VOID_VIOLET, true, 6, 2)
+	FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.IMPORTANT, UiTheme.VOID_VIOLET, 6, 2)
 	if offers.is_empty():
 		_detail_name.text = "Sin ofertas bizarras"
 		_action_btn.disabled = true
@@ -895,7 +897,7 @@ func _build_rare_selector(rare_slots: Array[int]) -> void:
 	prev.text = "◄"
 	prev.custom_minimum_size = Vector2(20.0, 18.0)
 	prev.add_theme_font_size_override("font_size", 8)
-	UiTheme.style_button(prev, UiTheme.BRASS_BORDER, false, 2, 0)
+	UiTheme.skin_button(prev, UiTheme.ButtonLevel.QUIET, UiTheme.BRASS_BORDER, 2, 0)
 	prev.disabled = rare_slots.size() <= 1
 	prev.pressed.connect(func() -> void:
 		_rare_pick_idx = posmod(_rare_pick_idx - 1, rare_slots.size())
@@ -915,7 +917,7 @@ func _build_rare_selector(rare_slots: Array[int]) -> void:
 	nxt.text = "►"
 	nxt.custom_minimum_size = Vector2(20.0, 18.0)
 	nxt.add_theme_font_size_override("font_size", 8)
-	UiTheme.style_button(nxt, UiTheme.BRASS_BORDER, false, 2, 0)
+	UiTheme.skin_button(nxt, UiTheme.ButtonLevel.QUIET, UiTheme.BRASS_BORDER, 2, 0)
 	nxt.disabled = rare_slots.size() <= 1
 	nxt.pressed.connect(func() -> void:
 		_rare_pick_idx = posmod(_rare_pick_idx + 1, rare_slots.size())

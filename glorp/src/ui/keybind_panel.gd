@@ -46,7 +46,7 @@ func _ready() -> void:
 	add_child(center)
 	_card = PanelContainer.new()
 	_card.add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, Color(UiTheme.PANEL_BG, 1.0), 14, 10))
-	UiTheme.attach_corner_rivets(_card)
+	UiTheme.attach_corner_rivets(_card, UiTheme.BRASS_BRIGHT, UiTheme.TESLA_CYAN, "KeybindPanel")
 	center.add_child(_card)
 
 	var box := VBoxContainer.new()
@@ -135,6 +135,16 @@ static func _label(font_size: int, color: Color) -> Label:
 ## Botón del tema que además se puede recorrer con el teclado.
 static func style(btn: Button, accent: Color, primary: bool, pad_h: int, pad_v: int) -> void:
 	UiTheme.style_button(btn, accent, primary, pad_h, pad_v)
+	_ring(btn)
+
+
+## Lo mismo para una opción que se elige o se enciende.
+static func style_choice(btn: Button, on: bool) -> void:
+	UiTheme.skin_tab(btn, on, UiTheme.BRASS_BORDER, 4, 2)
+	_ring(btn)
+
+
+static func _ring(btn: Button) -> void:
 	btn.focus_mode = Control.FOCUS_ALL
 	var ring := StyleBoxFlat.new()
 	ring.draw_center = false
@@ -196,7 +206,7 @@ func refresh() -> void:
 func _style_key(i: int) -> void:
 	var on: bool = i == _waiting
 	key_buttons[i].text = WAITING if on else SkillKeys.long_label(i)
-	style(key_buttons[i], UiTheme.AETHER_GOLD if on else UiTheme.BRASS_BORDER, on, 4, 2)
+	style_choice(key_buttons[i], on)
 
 
 func _say(text: String, color: Color) -> void:

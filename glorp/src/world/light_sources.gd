@@ -71,6 +71,9 @@ const PROPS: Dictionary = {
 	"prop_amber_block": [62.0, Color("#ff9a28"), 0.44, 0.55, "crystal", 0.50],
 	"prop_paper_lantern": [100.0, Color("#ffc878"), 0.64, 0.60, "lamp", 0.60],
 	"prop_ink_well": [46.0, Color("#6a80ff"), 0.26, 0.40, "crystal", 0.55],
+	"prop_casino_lamp": [104.0, Color("#ffb070"), 0.72, 0.65, "lamp", 0.72],
+	"prop_casino_sign": [92.0, Color("#ff7ac0"), 0.50, 0.60, "signal", 0.45],
+	"prop_casino_cage": [54.0, WARM, 0.36, 0.40, "lamp", 0.72],
 	"prop_arch": [66.0, Color("#b48cff"), 0.28, 0.45, "arch", 0.80],
 }
 
@@ -122,6 +125,8 @@ static func of_interactable(n: Node2D, dark: bool) -> Source:
 			return make(at, 52.0, Color("#7ce8c4"), 0.34, 0.40, "signal", phase)
 		WorldInteractable.Kind.SLOT:
 			return make(at + Vector2(0.0, -10.0), 54.0, Color("#ffcf7a"), 0.36, 0.40, "signal", phase)
+		WorldInteractable.Kind.BLACKJACK, WorldInteractable.Kind.ROULETTE:
+			return make(at + Vector2(0.0, -10.0), 84.0, Color("#ffdca0"), 0.46, 0.45, "lamp", phase)
 		WorldInteractable.Kind.CHEST:
 			return make(at, 60.0 if dark else 40.0, Color("#ffd98c"), 0.60 if dark else 0.26, 0.25, "lamp", phase)
 	return make(at, 58.0, Color("#ffe8c8"), 0.55, 0.0, "lamp", phase) if dark else null

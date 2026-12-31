@@ -56,19 +56,48 @@ const RAIL_SIG_L: Color = Color("#e0fff4")
 
 
 static func has_sprite(sprite_id: String) -> bool:
-	return FRAMES.has(sprite_id) or FarProps.FRAMES.has(sprite_id)
+	return FRAMES.has(sprite_id) or FarProps.FRAMES.has(sprite_id) or CasinoRoomArt.has_sprite(sprite_id)
 
 
 static func fps_of(sprite_id: String, other: float) -> float:
-	return float(FPS.get(sprite_id, FarProps.FPS.get(sprite_id, other)))
+	return float(FPS.get(sprite_id, FarProps.FPS.get(sprite_id, CasinoRoomArt.FPS.get(sprite_id, other))))
 
 
 static func build_animation(sprite_id: String) -> Array[Image]:
 	var out: Array[Image] = []
+	if CasinoRoomArt.has_sprite(sprite_id):
+		for i: int in range(int(CasinoRoomArt.FRAMES[sprite_id])):
+			out.append(CasinoRoomArt.draw(sprite_id, i))
+		return out
 	var far: bool = FarProps.FRAMES.has(sprite_id)
 	for i: int in range(int(FarProps.FRAMES[sprite_id] if far else FRAMES[sprite_id])):
 		out.append(FarProps.draw(sprite_id, i) if far else _draw(sprite_id, i))
 	return out
+
+
+## Cuántos dibujos distintos tiene el prop (1 = solo el base). Los módulos biome_art_*.gd los dibujan.
+static func variant_count(sprite_id: String) -> int:
+	return maxi(1, _variant_module_count(sprite_id))
+
+
+## Fotogramas de la variante `v` (0 = base). Mismo número de fotogramas que el base.
+static func build_variant(sprite_id: String, v: int) -> Array[Image]:
+	var n: int = variant_count(sprite_id)
+	if n <= 1 or v <= 0:
+		return build_animation(sprite_id)
+	var out: Array[Image] = []
+	var count: int = int(FarProps.FRAMES[sprite_id] if FarProps.FRAMES.has(sprite_id) else FRAMES[sprite_id])
+	for i: int in range(count):
+		out.append(_variant_draw(sprite_id, mini(v, n - 1), i))
+	return out
+
+
+static func _variant_module_count(id: String) -> int:
+	return 0
+
+
+static func _variant_draw(id: String, v: int, f: int) -> Image:
+	return _draw(id, f)
 
 
 static func _draw(id: String, f: int) -> Image:

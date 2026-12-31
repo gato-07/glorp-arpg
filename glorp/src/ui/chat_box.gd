@@ -25,6 +25,7 @@ static var _active: ChatBox = null
 var hud: HUD = null
 
 var _typing: bool = false
+var _back: StyleBox
 var _edit: LineEdit = null
 var _hint: String = ""
 var _hint_left: float = 0.0
@@ -60,15 +61,8 @@ func _ready() -> void:
 	_edit.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
 	_edit.add_theme_color_override("font_placeholder_color", UiTheme.TEXT_MUTED)
 	_edit.add_theme_color_override("caret_color", UiTheme.TESLA_CYAN)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.03, 0.03, 0.06, 0.94)
-	box.border_color = UiTheme.BRASS_BORDER
-	box.set_border_width_all(1)
-	box.content_margin_left = 4.0
-	box.content_margin_right = 4.0
-	box.content_margin_top = 1.0
-	box.content_margin_bottom = 1.0
-	_edit.add_theme_stylebox_override("normal", box)
+	_edit.add_theme_stylebox_override("normal", UiTheme.make_field(false, 4, 1))
+	_back = UiTheme.make_glass(UiTheme.BRASS_BORDER, 0.86)
 	_edit.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	add_child(_edit)
 	_edit.position = FIELD.position
@@ -311,8 +305,7 @@ func _draw() -> void:
 	var rows: Array[Dictionary] = _shown_rows()
 	if _typing:
 		var h: float = LINE * float(ROWS_OPEN) + 3.0
-		draw_rect(Rect2(LEFT, BASE - h, WIDTH, h), Color(0.03, 0.03, 0.06, 0.80))
-		draw_rect(Rect2(LEFT + 0.5, BASE - h + 0.5, WIDTH - 1.0, h - 1.0), Color(UiTheme.BRASS_BORDER, 0.45), false, 1.0)
+		draw_style_box(_back, Rect2(LEFT, BASE - h, WIDTH, h))
 		if _rows.size() > ROWS_OPEN:
 			var part: float = maxf(8.0, roundf((h - 4.0) * float(ROWS_OPEN) / float(_rows.size())))
 			var up: float = float(_scroll) / float(_rows.size() - ROWS_OPEN)

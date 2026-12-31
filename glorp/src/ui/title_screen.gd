@@ -189,6 +189,7 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	SoundManager.warm(SOUNDS)
+	PropVariants.prepare()
 	SaveManager.release_current()
 
 	backdrop = TitleBackdrop.new()

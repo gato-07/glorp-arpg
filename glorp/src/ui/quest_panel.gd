@@ -7,7 +7,6 @@ signal closed()
 
 const PANEL_SIZE: Vector2 = Vector2(520.0, 266.0)
 const LEFT_W: float = 186.0
-const JUAN_BG: Color = Color(0.056, 0.048, 0.046, 0.97)
 const SUB_BG: Color = Color(0.068, 0.060, 0.058, 0.94)
 const READY_COL: Color = Color("#7CFF9E")
 
@@ -42,9 +41,8 @@ func _ready() -> void:
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
-	clip_contents = true
 	var accent: Color = NpcSpeechStrip.accent(NpcDialogue.JUAN)
-	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, JUAN_BG, 8, 6))
+	FolkPanelKit.frame(self, accent, 9, 7)
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, accent)
 	_build()
 	EventBus.quests_changed.connect(_refresh_if_visible)
@@ -118,7 +116,7 @@ func _build() -> void:
 		close_panel()
 	)
 	header.add_child(close_btn)
-	root.add_child(UiTheme.make_divider())
+	root.add_child(FolkPanelKit.rule(NpcSpeechStrip.accent(NpcDialogue.JUAN)))
 
 	# Cuerpo: lista izquierda | detalle derecha
 	var body := HBoxContainer.new()
@@ -131,6 +129,7 @@ func _build() -> void:
 	scroll.custom_minimum_size = Vector2(LEFT_W, 0.0)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	FolkPanelKit.style_scroll(scroll)
 	body.add_child(scroll)
 
 	_list_box = VBoxContainer.new()
@@ -225,14 +224,15 @@ func _build() -> void:
 	actions.add_theme_constant_override("separation", 6)
 	_detail_body.add_child(actions)
 	_action_btn = Button.new()
-	_action_btn.custom_minimum_size = Vector2(138.0, 21.0)
+	_action_btn.custom_minimum_size = Vector2(150.0, 23.0)
 	_action_btn.add_theme_font_size_override("font_size", 9)
 	_action_btn.pressed.connect(_on_action_pressed)
 	actions.add_child(_action_btn)
 
 	_abandon_btn = Button.new()
 	_abandon_btn.text = "Dejar encargo"
-	_abandon_btn.custom_minimum_size = Vector2(92.0, 21.0)
+	_abandon_btn.custom_minimum_size = Vector2(92.0, 19.0)
+	_abandon_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_abandon_btn.add_theme_font_size_override("font_size", 8)
 	UiTheme.style_button(_abandon_btn, Color("#B04654"), false, 4, 1)
 	_abandon_btn.pressed.connect(_on_abandon_pressed)
@@ -286,7 +286,9 @@ func _rebuild_list() -> void:
 		btn.custom_minimum_size = Vector2(0.0, 22.0)
 		btn.add_theme_font_size_override("font_size", 8)
 		var col: Color = READY_COL if ready else (accent if is_active else UiTheme.BRASS_BORDER)
-		UiTheme.style_button(btn, col, i == _selected_idx, 5, 2)
+		FolkPanelKit.skin_row(btn, i == _selected_idx, col, 7, 2)
+		if ready or is_active:
+			btn.add_theme_color_override("font_color", col)
 		btn.pressed.connect(select_quest.bind(i))
 		_list_box.add_child(btn)
 		_list_buttons.append(btn)
@@ -356,15 +358,15 @@ func _render_detail() -> void:
 	if ready:
 		_action_btn.text = "Entregar encargo"
 		_action_btn.disabled = false
-		UiTheme.style_button(_action_btn, READY_COL, true, 6, 2)
+		FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.IMPORTANT, READY_COL, 6, 2)
 	elif is_active:
 		_action_btn.text = "Falta el objeto"
 		_action_btn.disabled = true
-		UiTheme.style_button(_action_btn, UiTheme.IRON_MID, false, 6, 2)
+		FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.NORMAL, UiTheme.IRON_MID, 6, 2)
 	else:
 		_action_btn.text = "Cambiar encargo" if ql.has_active() else "Aceptar encargo"
 		_action_btn.disabled = false
-		UiTheme.style_button(_action_btn, NpcSpeechStrip.accent(NpcDialogue.JUAN), true, 6, 2)
+		FolkPanelKit.skin(_action_btn, UiTheme.ButtonLevel.IMPORTANT, NpcSpeechStrip.accent(NpcDialogue.JUAN), 6, 2)
 
 
 func _rebuild_reward_choices(q: Dictionary) -> void:
@@ -385,18 +387,13 @@ func _rebuild_reward_choices(q: Dictionary) -> void:
 		var it: ItemInstance = _choice_items[i]
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.custom_minimum_size = Vector2(0.0, 26.0)
+		card.custom_minimum_size = Vector2(0.0, 34.0)
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		var selected: bool = i == _chosen_reward
-		var cstyle: StyleBoxFlat = UiTheme.make_slot_style(
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var cstyle: StyleBox = FolkPanelKit.row_box(
 			UiTheme.AETHER_GOLD if selected else GameEnums.rarity_color(it.rarity).darkened(0.25),
-			Color(0.14, 0.12, 0.08, 0.96) if selected else SUB_BG,
-			1
-		)
-		cstyle.content_margin_left = 4.0
-		cstyle.content_margin_right = 4.0
-		cstyle.content_margin_top = 2.0
-		cstyle.content_margin_bottom = 2.0
+			Color(0.22, 0.17, 0.08) if selected else SUB_BG, selected, 5, 3)
 		card.add_theme_stylebox_override("panel", cstyle)
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -412,8 +409,10 @@ func _rebuild_reward_choices(q: Dictionary) -> void:
 		row.add_child(ico)
 		var nm := _lbl(it.display_name, 7, GameEnums.rarity_color(it.rarity))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		nm.clip_text = true
+		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nm.max_lines_visible = 3
+		nm.add_theme_constant_override("line_spacing", -1)
 		row.add_child(nm)
 
 		card.gui_input.connect(_on_choice_input.bind(i))

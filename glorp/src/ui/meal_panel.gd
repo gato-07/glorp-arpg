@@ -14,7 +14,6 @@ const LEFT_WIDTH: float = 186.0
 const MID_WIDTH: float = 180.0
 const RIGHT_WIDTH: float = 152.0
 
-const COOK_BG: Color = Color(0.052, 0.056, 0.050, 0.97)
 const SUB_BG: Color = Color(0.058, 0.064, 0.062, 0.94)
 const CELL_BG: Color = Color(0.055, 0.062, 0.064, 0.95)
 const CELL_BG_PICKED: Color = Color(0.118, 0.140, 0.106, 0.98)
@@ -67,9 +66,8 @@ func _ready() -> void:
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
-	clip_contents = true
 	var accent: Color = NpcSpeechStrip.accent(NpcDialogue.COOK)
-	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, COOK_BG, 8, 6))
+	FolkPanelKit.frame(self, accent, 8, 6)
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, accent)
 	_build()
 	if not EventBus.player_level_changed.is_connected(_on_level_changed):
@@ -167,7 +165,7 @@ func _build() -> void:
 		close_panel()
 	)
 	header.add_child(close_btn)
-	root.add_child(UiTheme.make_divider())
+	root.add_child(FolkPanelKit.rule(NpcSpeechStrip.accent(NpcDialogue.COOK)))
 
 	# Cuerpo en tres columnas: Despensa | Mezcla + Vista previa | Platos de la carta
 	var body := HBoxContainer.new()
@@ -390,12 +388,7 @@ func _build_mix_column(parent: HBoxContainer) -> void:
 	var dish_well := PanelContainer.new()
 	dish_well.custom_minimum_size = Vector2(36.0, 36.0)
 	dish_well.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var well_sb: StyleBoxFlat = UiTheme.make_slot_style(UiTheme.BRASS_DARK, Color(0.036, 0.040, 0.044, 0.96), 1)
-	well_sb.content_margin_left = 2.0
-	well_sb.content_margin_right = 2.0
-	well_sb.content_margin_top = 2.0
-	well_sb.content_margin_bottom = 2.0
-	dish_well.add_theme_stylebox_override("panel", well_sb)
+	dish_well.add_theme_stylebox_override("panel", FolkPanelKit.row_box(UiTheme.BRASS_DARK, Color(0.036, 0.040, 0.044), false, 2, 2))
 	dish_top.add_child(dish_well)
 
 	_dish_icon = TextureRect.new()
@@ -435,6 +428,7 @@ func _build_mix_column(parent: HBoxContainer) -> void:
 	_bonus_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_bonus_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_bonus_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	FolkPanelKit.style_scroll(_bonus_scroll)
 	prev_box.add_child(_bonus_scroll)
 
 	_bonus_grid = GridContainer.new()
@@ -498,6 +492,7 @@ func _build_recipes_column(parent: HBoxContainer) -> void:
 	_recipe_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_recipe_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_recipe_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	FolkPanelKit.style_scroll(_recipe_scroll)
 	col.add_child(_recipe_scroll)
 
 	var list := VBoxContainer.new()
@@ -707,12 +702,7 @@ func _refresh_recipes(lvl: int) -> void:
 		var bg: Color = CELL_BG_PICKED if active else (CELL_BG if unlocked else CELL_BG_LOCKED)
 		if focused:
 			bg = bg.lightened(0.08)
-		var sb: StyleBoxFlat = UiTheme.make_slot_style(border, bg, 2 if (focused or active) else 1)
-		sb.content_margin_left = 4.0
-		sb.content_margin_right = 4.0
-		sb.content_margin_top = 2.0
-		sb.content_margin_bottom = 2.0
-		(row["panel"] as PanelContainer).add_theme_stylebox_override("panel", sb)
+		(row["panel"] as PanelContainer).add_theme_stylebox_override("panel", FolkPanelKit.row_box(border, bg, focused or active, 5, 2))
 
 	_recipe_count_lbl.text = "%d/%d" % [avail_count, MealCatalog.RECIPES.size()]
 
@@ -728,13 +718,18 @@ func _refresh_actions() -> void:
 	_style_action_button(_order_btn, UiTheme.BRASS_BRIGHT, true, order_focus)
 
 
+# Con el teclado encima, el botón se queda con su marco encendido y un aro Tesla
 func _style_action_button(btn: Button, accent: Color, is_primary: bool, focused: bool) -> void:
-	UiTheme.style_button(btn, FOCUS_COLOR if focused else accent, is_primary, 6, 2)
-	if focused:
-		var sb: StyleBoxFlat = btn.get_theme_stylebox("disabled" if btn.disabled else "normal").duplicate() as StyleBoxFlat
-		sb.border_color = FOCUS_COLOR
-		sb.set_border_width_all(2)
-		btn.add_theme_stylebox_override("disabled" if btn.disabled else "normal", sb)
+	UiTheme.skin_button(btn, UiTheme.ButtonLevel.IMPORTANT if is_primary else UiTheme.ButtonLevel.NORMAL, FOCUS_COLOR if focused else accent, 6, 2)
+	var ring: Control = btn.get_node_or_null("FocusRing") as Control
+	if ring == null:
+		ring = Panel.new()
+		ring.name = "FocusRing"
+		ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ring.add_theme_stylebox_override("panel", UiTheme.make_flat_slot(FOCUS_COLOR, Color.TRANSPARENT))
+		btn.add_child(ring)
+	ring.visible = focused
 
 
 func _refresh_inspector(lvl: int) -> void:

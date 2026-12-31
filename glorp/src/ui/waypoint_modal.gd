@@ -167,19 +167,20 @@ func refresh() -> void:
 			btn.modulate = Color(1.0, 1.0, 1.0, 1.0)
 			status_lbl.text = "Aquí"
 			status_lbl.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT)
-			UiTheme.style_button(btn, UiTheme.BRASS_BRIGHT, true, 4, 2)
+			UiTheme.skin_button(btn, UiTheme.ButtonLevel.QUIET, UiTheme.BRASS_BRIGHT, 4, 2)
+			btn.add_theme_stylebox_override("normal", UiTheme.make_slot_style(UiTheme.BRASS_BRIGHT, Color(0.17, 0.13, 0.07, 0.96), 2))
 		elif discovered:
 			btn.disabled = false
 			btn.modulate = Color(1.0, 1.0, 1.0, 1.0)
 			status_lbl.text = "Ir"
 			status_lbl.add_theme_color_override("font_color", zaccent)
-			UiTheme.style_button(btn, UiTheme.BRASS_BORDER, false, 4, 2)
+			UiTheme.skin_button(btn, UiTheme.ButtonLevel.QUIET, UiTheme.BRASS_BORDER, 4, 2)
 		else:
 			btn.disabled = true
-			btn.modulate = Color(0.64, 0.66, 0.72, 0.72)
+			btn.modulate = Color(0.80, 0.82, 0.88, 0.85)
 			status_lbl.text = "Sin descubrir"
 			status_lbl.add_theme_color_override("font_color", Color("#7A8092"))
-			UiTheme.style_button(btn, Color(0.28, 0.30, 0.36, 0.65), false, 4, 2)
+			UiTheme.skin_button(btn, UiTheme.ButtonLevel.QUIET, UiTheme.IRON_MID, 4, 2)
 
 
 func _on_zone_pressed(zone_id: String) -> void:

@@ -215,6 +215,7 @@ func _ready() -> void:
 	header.add_child(_shards_label)
 	var sort_btn := Button.new()
 	sort_btn.text = "Ordenar"
+	sort_btn.custom_minimum_size = Vector2(0.0, 18.0)
 	sort_btn.add_theme_font_size_override("font_size", 9)
 	sort_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UiTheme.style_button(sort_btn, UiTheme.BRASS_BORDER, false, 7, 0)

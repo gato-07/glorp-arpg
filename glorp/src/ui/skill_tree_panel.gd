@@ -263,13 +263,8 @@ func _build_ui() -> void:
 	header.add_theme_constant_override("separation", 6)
 	root.add_child(header)
 
-	var title := Label.new()
-	title.text = "HABILIDADES"
-	title.add_theme_font_size_override("font_size", 11)
-	title.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT)
-	title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
-	title.add_theme_constant_override("shadow_offset_x", 1)
-	title.add_theme_constant_override("shadow_offset_y", 1)
+	var title: Label = UiTheme.make_title("Habilidades")
+	title.size_flags_horizontal = Control.SIZE_FILL
 	header.add_child(title)
 
 	_tabs_row = HBoxContainer.new()
@@ -859,17 +854,9 @@ func _rebuild_tabs() -> void:
 		var tid: String = tree.id
 		var is_sel: bool = (tid == _selected_tree_id)
 		var spent: int = st.get_tree_points(tid) if st != null else 0
-		var accent: Color = tree.theme_color if is_sel else Color(tree.theme_color.r * 0.65, tree.theme_color.g * 0.65, tree.theme_color.b * 0.65, 0.62)
-
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(72.0, 20.0)
-		var bg: Color = Color(0.12, 0.13, 0.19, 0.98) if is_sel else Color(0.058, 0.066, 0.098, 0.90)
-		var sb_norm := _flat_box(accent, bg, 2 if is_sel else 1, 2)
-		var sb_hov := _flat_box(tree.theme_color.lightened(0.18), bg.lightened(0.12), 2 if is_sel else 1, 2)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.add_theme_stylebox_override("normal", sb_norm)
-		btn.add_theme_stylebox_override("hover", sb_hov)
-		btn.add_theme_stylebox_override("pressed", sb_hov)
+		UiTheme.skin_tab(btn, is_sel, tree.theme_color, 0, 0)
 
 		var inner := HBoxContainer.new()
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE

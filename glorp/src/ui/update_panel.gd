@@ -44,7 +44,7 @@ var _last_has_update: bool = false
 func _ready() -> void:
 	visible = false
 	custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
-	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, UiTheme.PANEL_BG, 14, 9))
+	FolkPanelKit.frame(self, UiTheme.TESLA_CYAN, 14, 9)
 	UiTheme.attach_corner_rivets(self)
 
 	var root := VBoxContainer.new()
@@ -65,7 +65,7 @@ func _ready() -> void:
 		close_panel()
 	)
 	header.add_child(_close_btn)
-	root.add_child(UiTheme.make_divider())
+	root.add_child(FolkPanelKit.rule(UiTheme.TESLA_CYAN))
 
 	_headline_lbl = _make_single_label(11, UiTheme.TEXT_PARCHMENT)
 	root.add_child(_headline_lbl)
@@ -90,7 +90,7 @@ func _ready() -> void:
 	_notes_rtl.custom_minimum_size = Vector2(0.0, 82.0)
 	_notes_rtl.add_theme_font_size_override("normal_font_size", 9)
 	_notes_rtl.add_theme_color_override("default_color", UiTheme.TEXT_PARCHMENT)
-	_style_scrollbar(_notes_rtl.get_v_scroll_bar())
+	FolkPanelKit.style_scroll(_notes_rtl)
 	_notes_frame.add_child(_notes_rtl)
 
 	_progress_box = VBoxContainer.new()
@@ -104,7 +104,7 @@ func _ready() -> void:
 	_progress_bar.show_percentage = false
 	_progress_bar.custom_minimum_size = Vector2(0.0, 12.0)
 	_progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_progress_bar.add_theme_stylebox_override("background", UiTheme.make_bar_style(Color(0.06, 0.07, 0.11, 0.96), UiTheme.BRASS_DARK))
+	_progress_bar.add_theme_stylebox_override("background", UiTheme.make_field(false, 0, 0))
 	_progress_bar.add_theme_stylebox_override("fill", UiTheme.make_bar_style(UiTheme.TESLA_CYAN.darkened(0.14), Color(0.0, 0.0, 0.0, 0.0)))
 	_progress_box.add_child(_progress_bar)
 
@@ -365,7 +365,10 @@ func _set_actions(specs: Array[Dictionary]) -> void:
 	for spec: Dictionary in specs:
 		var is_primary: bool = bool(spec["primary"])
 		var btn: Button = TitleScreen.make_button(str(spec["label"]), is_primary, spec["cb"] as Callable, 0.0, 10)
-		btn.custom_minimum_size = Vector2(maxf(86.0, btn.get_combined_minimum_size().x + 12.0), 22.0 if is_primary else 20.0)
+		btn.custom_minimum_size = Vector2(maxf(86.0, btn.get_combined_minimum_size().x + 12.0), 24.0 if is_primary else 20.0)
+		if is_primary: # ya con su alto, para el marco completo
+			UiTheme.skin_button(btn, UiTheme.ButtonLevel.IMPORTANT, UiTheme.BRASS_BRIGHT, 8, 2)
+			btn.focus_mode = Control.FOCUS_ALL
 		_actions_row.add_child(btn)
 		if _primary_btn == null or is_primary:
 			if _primary_btn == null:
@@ -473,10 +476,11 @@ func _make_checkbox(text: String) -> CheckBox:
 	cb.add_theme_color_override("font_hover_pressed_color", Color("#FFFFFF"))
 	cb.add_theme_color_override("font_focus_color", UiTheme.BRASS_BRIGHT)
 	cb.add_theme_constant_override("h_separation", 6)
+	cb.add_theme_constant_override("check_v_offset", 2)
 	var empty := StyleBoxEmpty.new()
 	for st_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		cb.add_theme_stylebox_override(st_name, empty)
-	var focus_sb: StyleBoxFlat = UiTheme.make_slot_style(UiTheme.TESLA_CYAN, Color.TRANSPARENT, 1)
+	var focus_sb: StyleBoxFlat = UiTheme.make_flat_slot(UiTheme.TESLA_CYAN, Color.TRANSPARENT, 1)
 	focus_sb.draw_center = false
 	focus_sb.set_corner_radius_all(0)
 	cb.add_theme_stylebox_override("focus", focus_sb)
@@ -497,22 +501,3 @@ static func _make_check_icon(checked: bool) -> Texture2D:
 		]:
 			UiArt.px(im, pt.x, pt.y, UiTheme.TESLA_CYAN)
 	return ImageTexture.create_from_image(im)
-
-
-static func _style_scrollbar(sb: VScrollBar) -> void:
-	if sb == null:
-		return
-	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.05, 0.06, 0.09, 0.85)
-	track.content_margin_left = 3.0
-	track.content_margin_right = 3.0
-	var grabber := StyleBoxFlat.new()
-	grabber.bg_color = UiTheme.BRASS_DARK
-	grabber.border_color = UiTheme.BRASS_BORDER
-	grabber.set_border_width_all(1)
-	var grabber_hi := grabber.duplicate() as StyleBoxFlat
-	grabber_hi.bg_color = UiTheme.BRASS_BORDER
-	sb.add_theme_stylebox_override("scroll", track)
-	sb.add_theme_stylebox_override("grabber", grabber)
-	sb.add_theme_stylebox_override("grabber_highlight", grabber_hi)
-	sb.add_theme_stylebox_override("grabber_pressed", grabber_hi)

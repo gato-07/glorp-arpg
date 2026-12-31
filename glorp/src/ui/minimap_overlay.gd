@@ -26,6 +26,7 @@ var memory: ZoneMemory = null
 
 var _timer: float = 0.0
 var _pulse: float = 0.0
+var _frame: StyleBox
 var _title_label: Label
 var _goal_label: Label
 var _large: bool = false
@@ -38,6 +39,9 @@ var _map_version: int = -1
 
 
 func _ready() -> void:
+	# El marco va sin fondo: debajo se sigue viendo la zona
+	_frame = PanelFrameArt.panel_box()
+	(_frame as StyleBoxTexture).draw_center = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(MAP_WIDTH, MAP_HEIGHT)
 	size = Vector2(MAP_WIDTH, MAP_HEIGHT)
@@ -132,9 +136,8 @@ func _update_title() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size).grow(1.0), Color(0.03, 0.025, 0.045, 0.85))
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.036, 0.040, 0.066, 0.80))
-	draw_rect(Rect2(Vector2(0.5, 0.5), size - Vector2.ONE), UiTheme.BRASS_BORDER, false, 1.0)
+	draw_style_box(_frame, Rect2(Vector2.ZERO, size))
 
 	if zone_ref == null:
 		return

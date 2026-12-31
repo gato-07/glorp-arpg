@@ -9,6 +9,8 @@ const DOWN: Color = Color("#FF6B73")
 const TRADE: Vector2 = Vector2(13.0, 13.0)
 
 var _shown: Array[Dictionary] = []
+var _row_box: StyleBox
+var _trade_box: StyleBox
 
 
 func _init() -> void:
@@ -16,6 +18,8 @@ func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	custom_minimum_size = Vector2(ROW.x + 3.0 + TRADE.x, ROW.y * 3.0)
 	size = custom_minimum_size
+	_row_box = UiTheme.make_glass(UiTheme.BRASS_DARK, 0.84)
+	_trade_box = UiTheme.make_glass(UiTheme.BRASS_BORDER, 0.92)
 
 
 ## Lo que ocupan de verdad las filas.
@@ -72,8 +76,8 @@ func _draw() -> void:
 		var y: float = ROW.y * float(i)
 		var side: String = "Caído" if m["down"] else "Nv. %d" % int(m["level"])
 		var side_w: float = font.get_string_size(side, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE).x
-		draw_rect(Rect2(0.0, y, ROW.x, ROW.y - 2.0), Color(0.03, 0.03, 0.06, 0.72))
-		draw_rect(Rect2(0.0, y, 2.0, ROW.y - 2.0), m["color"])
+		draw_style_box(_row_box, Rect2(0.0, y, ROW.x, ROW.y - 2.0))
+		draw_rect(Rect2(1.0, y + 1.0, 2.0, ROW.y - 4.0), m["color"])
 		_text(font, Vector2(5.0, y + 9.0), _clip(font, m["name"], ROW.x - side_w - 12.0), Color("#F2EAD8") if not m["down"] else Color("#A9A3B5"))
 		_text(font, Vector2(ROW.x - side_w - 3.0, y + 9.0), side, DOWN if m["down"] else Color("#A9A3B5"))
 		draw_rect(Rect2(5.0, y + 12.0, ROW.x - 8.0, 3.0), Color(0.12, 0.11, 0.16))
@@ -83,8 +87,7 @@ func _draw() -> void:
 
 # Dos flechas que se cruzan.
 func _draw_trade(r: Rect2, color: Color) -> void:
-	draw_rect(r, Color(0.03, 0.03, 0.06, 0.80))
-	draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), Color(color, 0.6), false, 1.0)
+	draw_style_box(_trade_box, r)
 	for k: int in range(2):
 		var y: float = r.position.y + (4.0 if k == 0 else 8.0)
 		draw_rect(Rect2(r.position.x + 3.0, y, 7.0, 1.0), color)

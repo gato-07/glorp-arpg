@@ -50,7 +50,7 @@ func _init() -> void:
 func _ready() -> void:
 	if party == null:
 		party = Net.trade.party
-	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, UiTheme.PANEL_BG, 11, 7))
+	FolkPanelKit.frame(self, UiTheme.BRASS_BORDER, 11, 7)
 	UiTheme.attach_corner_rivets(self)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 3)
@@ -67,7 +67,7 @@ func _ready() -> void:
 	var close_btn: Button = UiTheme.make_close_button()
 	close_btn.pressed.connect(close_panel)
 	header.add_child(close_btn)
-	root.add_child(UiTheme.make_divider())
+	root.add_child(FolkPanelKit.rule())
 
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 7)
@@ -187,8 +187,8 @@ func _build_side(parent: Control, zone: int) -> Dictionary:
 		_shard_edit.text = "0"
 		_shard_edit.custom_minimum_size = Vector2(58.0, 15.0)
 		_shard_edit.add_theme_font_size_override("font_size", 9)
-		_shard_edit.add_theme_stylebox_override("normal", UiTheme.make_slot_style(Color("#2c6f73")))
-		_shard_edit.add_theme_stylebox_override("focus", UiTheme.make_slot_style(UiTheme.TESLA_CYAN))
+		_shard_edit.add_theme_stylebox_override("normal", UiTheme.make_field(false, 5, 0))
+		_shard_edit.add_theme_stylebox_override("focus", UiTheme.make_field(true, 5, 0))
 		_shard_edit.tooltip_text = "Esquirlas que ofreces"
 		_shard_edit.text_submitted.connect(func(_t: String) -> void: _shard_edit.release_focus())
 		_shard_edit.text_changed.connect(_on_shards_typed)
@@ -199,7 +199,7 @@ func _build_side(parent: Control, zone: int) -> Dictionary:
 			b.text = "Nada" if step == 0 else "+%d" % step
 			b.custom_minimum_size = Vector2(30.0, 15.0)
 			b.add_theme_font_size_override("font_size", 8)
-			UiTheme.style_button(b, UiTheme.BRASS_BORDER, false, 3, 0)
+			UiTheme.skin_button(b, UiTheme.ButtonLevel.QUIET, UiTheme.BRASS_BORDER, 3, 0)
 			b.pressed.connect(_on_shard_step.bind(step))
 			money.add_child(b)
 	else:
@@ -555,9 +555,10 @@ func _on_shards_typed(text: String) -> void:
 class Notice:
 	extends PanelContainer
 
-	const SIZE := Vector2(196.0, 34.0)
+	const SIZE := Vector2(252.0, 34.0)
 	var _who: Label
 	var _shown_for: int = -1
+	var _bar: float = -1.0
 
 	func _init() -> void:
 		visible = false
@@ -583,7 +584,7 @@ class Notice:
 			b.custom_minimum_size = Vector2(44.0 if yes else 26.0, 17.0)
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.add_theme_font_size_override("font_size", 8)
-			UiTheme.style_button(b, UiTheme.BRASS_BRIGHT if yes else Color("#B04654"), yes, 4, 0)
+			UiTheme.skin_button(b, UiTheme.ButtonLevel.NORMAL if yes else UiTheme.ButtonLevel.QUIET, UiTheme.BRASS_BRIGHT if yes else Color("#D2505F"), 4, 0)
 			b.pressed.connect(func() -> void:
 				SoundManager.play_sfx("ui_click")
 				Net.trade.answer(yes))
@@ -595,10 +596,14 @@ class Notice:
 		if peer != _shown_for:
 			_shown_for = peer
 			_who.text = "%s quiere comerciar" % Net.member_name(peer) if peer != 0 else ""
-		if visible:
+		var bar: float = _bar_width()
+		if visible and bar != _bar:
+			_bar = bar
 			queue_redraw()
+
+	func _bar_width() -> float:
+		return roundf((size.x - 2.0) * clampf(Net.trade.ask_left / TradeArbiter.ASK_LIFE, 0.0, 1.0))
 
 	# Lo que le queda, en una raya al pie.
 	func _draw() -> void:
-		var k: float = clampf(Net.trade.ask_left / TradeArbiter.ASK_LIFE, 0.0, 1.0)
-		draw_rect(Rect2(1.0, size.y - 3.0, roundf((size.x - 2.0) * k), 2.0), UiTheme.BRASS_BRIGHT)
+		draw_rect(Rect2(1.0, size.y - 3.0, _bar_width(), 2.0), UiTheme.BRASS_BRIGHT)

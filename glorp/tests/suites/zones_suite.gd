@@ -168,7 +168,7 @@ func _layouts() -> void:
 		_check.call(a.tiles == b.tiles and a.chests == b.chests and a.enemy_packs == b.enemy_packs and a.props == b.props and a.cave_tile == b.cave_tile, "%s: misma semilla, mismo mapa" % zid)
 
 	var hub: ZoneData = ZoneGenerator.generate_zone("hub", 5)
-	_check.call(hub.width * hub.height <= 48 * 32, "El lobby no crece")
+	_check.call(hub.width <= 48 + ZoneGenerator.CASINO_WIDTH and hub.height <= 32, "El lobby solo crece por el salón de juego")
 	for t: Vector2i in [hub.codex_tile, hub.merchant_tile, hub.trainer_tile, hub.waypoint_tile, hub.dispenser_tile]:
 		_check.call(ZoneGenerator.is_reachable(hub, hub.spawns["default"] as Vector2i, t), "Lobby: se llega a %s" % t)
 

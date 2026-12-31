@@ -1,7 +1,7 @@
 class_name WorldInteractable
 extends Area2D
 
-enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM, COOK, TABLE, JUAN, SLOT }
+enum Kind { WAYPOINT, PORTAL, FOUNTAIN, DISPENSER, CHEST, MERCHANT, TRAINER, CODEX, ROOM, COOK, TABLE, JUAN, SLOT, BLACKJACK, ROULETTE }
 
 signal interacted(interactable: WorldInteractable)
 
@@ -45,6 +45,10 @@ var _bark_left: float = 0.0
 var _codex_body: StaticBody2D = null
 var _room_body: StaticBody2D = null
 var _table_body: StaticBody2D = null
+## Bibb detrás de la mesa de blackjack (solo se ve con el jugador en el salón).
+var _dealer: Sprite2D = null
+## 1 = a la vista. Bibb no puede estar a la vez en el puesto y en la mesa.
+var _presence: float = 1.0
 var _room_sig: String = ""
 var _room_active: bool = false
 ## Permite inyectar un doble de Net en las pruebas sin alterar el autoload.
@@ -275,7 +279,7 @@ func _process_npc(delta: float, player_node: Node2D) -> void:
 		# La viñeta ya habla por él
 		_bark_left = 0.0
 		_bark_wait = maxf(_bark_wait, 8.0)
-	elif dist <= BARK_DIST and _bark_wait <= 0.0:
+	elif dist <= BARK_DIST and _bark_wait <= 0.0 and _presence >= 1.0:
 		_bark()
 	_bark_panel.modulate.a = move_toward(_bark_panel.modulate.a, 1.0 if _bark_left > 0.0 else 0.0, delta * 6.0)
 	queue_redraw()
@@ -301,6 +305,8 @@ func _apply_visuals() -> void:
 		_setup_table()
 	elif kind == Kind.SLOT:
 		_setup_slot()
+	elif is_game_table():
+		_setup_game_table()
 
 	_prompt_label.text = "[E] " + ("Hablar" if is_npc() else label_text)
 	_prompt_panel.reset_size()
@@ -311,8 +317,10 @@ func _apply_visuals() -> void:
 		_prompt_panel.position.y = -float(_sprite.texture.get_height()) - 12.0 - panel_size.y
 	elif kind == Kind.SLOT and tex != null: # más bajo: encima habla Bibb
 		_prompt_panel.position.y = -float(tex.get_height()) + 2.0 - panel_size.y
-	elif (kind == Kind.CODEX or kind == Kind.ROOM or kind == Kind.TABLE) and tex != null:
+	elif (kind == Kind.CODEX or kind == Kind.ROOM or kind == Kind.TABLE or is_game_table()) and tex != null:
 		_prompt_panel.position.y = -float(tex.get_height()) - 4.0 - panel_size.y
+		if kind == Kind.BLACKJACK: # por encima de la cabeza de Bibb
+			_prompt_panel.position.y = -78.0 - panel_size.y
 	queue_redraw()
 
 
@@ -368,6 +376,49 @@ func _setup_slot() -> void:
 	col.position = Vector2(-1.0, -3.0)
 	body.add_child(col)
 	add_child(body)
+
+
+func is_game_table() -> bool:
+	return kind == Kind.BLACKJACK or kind == Kind.ROULETTE
+
+
+func _setup_game_table() -> void:
+	_anims["idle"] = PixelArtFactory.get_animation_frames(_sprite_id, "idle")
+	var half: float = float(_sprite.texture.get_width()) * 0.5 - 6.0
+	(_collision.shape as CircleShape2D).radius = 24.0
+	_collision.position = Vector2(0.0, -20.0)
+	if has_node("GameTableBody"):
+		return
+	var body := StaticBody2D.new()
+	body.name = "GameTableBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var col := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(half * 2.0, 24.0)
+	col.shape = shape
+	col.position = Vector2(0.0, -14.0)
+	body.add_child(col)
+	add_child(body)
+	if kind == Kind.BLACKJACK:
+		_dealer = Sprite2D.new()
+		_dealer.name = "Dealer"
+		_dealer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_dealer.position = Vector2(-4.0, -52.0)
+		_dealer.modulate.a = 0.0
+		add_child(_dealer)
+		move_child(_dealer, 0)
+		_anims["dealer"] = PixelArtFactory.get_animation_frames("npc_merchant", "idle")
+
+
+## Lo llama WorldRoot: quién ve a Bibb, el bazar o el salón. Solo cambia el dibujo de este jugador.
+func set_present(on: bool, delta: float) -> void:
+	_presence = move_toward(_presence, 1.0 if on else 0.0, delta * 5.0)
+	if kind == Kind.BLACKJACK:
+		if _dealer != null:
+			_dealer.modulate.a = _presence
+	else:
+		modulate.a = _presence
 
 
 func _net() -> Node:
@@ -450,6 +501,9 @@ func _draw() -> void:
 		draw_set_transform(Vector2(0.0, -2.0), 0.0, Vector2(1.0, 0.36))
 		draw_circle(Vector2.ZERO, 27.0, Color(0.0, 0.0, 0.0, 0.34))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	elif is_game_table():
+		var hw: float = float(_sprite.texture.get_width()) * 0.5 - 4.0
+		draw_rect(Rect2(-hw, -6.0, hw * 2.0, 9.0), Color(0.0, 0.0, 0.0, 0.34))
 	elif kind == Kind.SLOT:
 		draw_rect(Rect2(-15.0, -3.0, 28.0, 5.0), Color(0.0, 0.0, 0.0, 0.34))
 	elif not (kind == Kind.CHEST and opened):
@@ -551,7 +605,7 @@ func _accent_color() -> Color:
 			return Color("#52F2C8")
 		Kind.COOK, Kind.TABLE:
 			return NpcSpeechStrip.accent(NpcDialogue.COOK)
-		Kind.SLOT:
+		Kind.SLOT, Kind.BLACKJACK, Kind.ROULETTE:
 			return NpcSpeechStrip.accent(NpcDialogue.MERCHANT)
 		Kind.JUAN:
 			return NpcSpeechStrip.accent(NpcDialogue.JUAN)
@@ -565,11 +619,15 @@ func _process(delta: float) -> void:
 	var used: bool = kind == Kind.CHEST and opened
 	if is_npc():
 		_process_npc(delta, player_node)
-	elif (kind == Kind.CODEX or kind == Kind.SLOT) and _sprite != null:
+	elif (kind == Kind.CODEX or kind == Kind.SLOT or is_game_table()) and _sprite != null:
 		var frames: Array = _anims.get("idle", [])
 		if not frames.is_empty():
 			_anim_time += delta
-			_sprite.texture = frames[int(_anim_time * 6.0) % frames.size()]
+			_sprite.texture = frames[int(_anim_time * (4.0 if is_game_table() else 6.0)) % frames.size()]
+		if _dealer != null and _presence > 0.0:
+			var stand: Array = _anims["dealer"]
+			_dealer.texture = stand[int(_anim_time * 6.0) % stand.size()]
+			_dealer.flip_h = player_node != null and player_node.global_position.x < global_position.x - 8.0
 		_sprite.scale = Vector2.ONE
 		queue_redraw()
 	elif kind == Kind.ROOM and _sprite != null:
@@ -679,6 +737,12 @@ func activate(_player: Node2D) -> void:
 		Kind.SLOT:
 			SoundManager.play_sfx("ui_click", 0.06, -8.0)
 			EventBus.slot_machine_requested.emit()
+		Kind.BLACKJACK:
+			SoundManager.play_sfx("ui_click", 0.06, -8.0)
+			EventBus.blackjack_requested.emit()
+		Kind.ROULETTE:
+			SoundManager.play_sfx("ui_click", 0.06, -8.0)
+			EventBus.roulette_requested.emit()
 		Kind.TABLE:
 			EventBus.meal_requested.emit()
 		Kind.CHEST:

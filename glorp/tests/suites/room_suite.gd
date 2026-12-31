@@ -91,13 +91,14 @@ func run(tree: SceneTree, check: Callable) -> void:
 
 func _test_hub_layout() -> void:
 	var hub: ZoneData = ZoneGenerator.generate_zone("hub", 100)
-	_check.call(hub.room_tile.x >= 30 and hub.room_tile.x <= 38 and hub.room_tile.y >= 3 and hub.room_tile.y <= 7,
+	var west: int = ZoneGenerator.CASINO_WIDTH # el salón de juego corre el resto del Bastión
+	_check.call(hub.room_tile.x >= west + 30 and hub.room_tile.x <= west + 38 and hub.room_tile.y >= 3 and hub.room_tile.y <= 7,
 		"Hub: room_tile en la cámara noreste (%s)" % str(hub.room_tile))
 	_check.call(hub.is_walkable(hub.room_tile.x, hub.room_tile.y), "Hub: room_tile es transitable")
 
 	# Separada del patio de armas al sur (fila y = 8 debe ser muro bajo la cámara)
 	var separated: bool = true
-	for x: int in range(30, 39):
+	for x: int in range(west + 30, west + 39):
 		if hub.is_walkable(x, 8):
 			separated = false
 	_check.call(separated, "Hub: la cámara cooperativa está separada del patio de armas")

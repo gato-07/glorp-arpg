@@ -26,7 +26,7 @@ func _test_room() -> void:
 	for t: Vector2i in hub.dummy_tiles:
 		_check.call(ZoneGenerator.is_reachable(hub, spawn, t), "Se llega al muñeco de %s" % t)
 		_check.call(not hub.props.any(func(p: Dictionary) -> bool: return p["tile"] == t and p.has("solid")), "Nada encima del muñeco de %s" % t)
-	_check.call(not hub.is_walkable(36, 23), "La sala tiene su propio muro al norte")
+	_check.call(not hub.is_walkable(ZoneGenerator.CASINO_WIDTH + 36, 23), "La sala tiene su propio muro al norte")
 	for id: String in ["overworld", "ashfrost_pass", "overworld_cave"]:
 		_check.call(ZoneGenerator.generate_zone(id, 5).dummy_tiles.is_empty(), "%s no lleva muñecos" % id)
 

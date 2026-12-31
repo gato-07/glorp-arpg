@@ -214,7 +214,10 @@ func _test_hub() -> void:
 	_check.call(ZoneGenerator.is_reachable(hub, start, at + Vector2i(0, 1)), "Se llega delante de la máquina")
 	for t: Vector2i in [hub.merchant_tile, hub.dispenser_tile, hub.trainer_tile, hub.cook_tile, hub.codex_tile] + hub.dummy_tiles:
 		_check.call(t != at and ZoneGenerator.is_reachable(hub, start, t), "Con la máquina puesta se sigue llegando a %s" % t)
-	_check.call(at.distance_to(hub.merchant_tile) <= 4.0 and at.distance_to(hub.merchant_tile) >= 2.0 and at.distance_to(hub.dispenser_tile) >= 2.0, "Junto a Bibb, sin taparlo ni a él ni al dispensador")
+	_check.call(hub.casino_rect.has_point(at), "La máquina está en el salón de juego")
+	_check.call(hub.casino_rect.end.x <= hub.merchant_tile.x and hub.merchant_tile.x - hub.casino_rect.end.x <= 12, "El salón queda a la izquierda del puesto de Bibb")
+	for t: Vector2i in [hub.blackjack_tile, hub.roulette_tile]:
+		_check.call(hub.casino_rect.has_point(t) and ZoneGenerator.is_reachable(hub, start, t + Vector2i(0, 1)), "Se llega a la mesa de %s" % t)
 
 
 func _test_art_and_sound() -> void:

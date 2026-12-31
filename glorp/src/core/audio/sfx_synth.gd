@@ -109,6 +109,19 @@ const IDS: Array[String] = [
 	"ui_play",
 	"ui_goo",
 	"ui_gate",
+	# Ruleta: los pide su panel al abrirse
+	"roulette_chip",
+	"roulette_roll",
+	"roulette_hop",
+	"roulette_drop",
+	"roulette_win",
+	"roulette_lose",
+	# Blackjack: los pide su panel al abrirse
+	"bj_card",
+	"bj_flip",
+	"bj_chip",
+	"bj_win",
+	"bj_lose",
 ]
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -682,6 +695,85 @@ func _samples_for(sfx_id: String) -> PackedFloat32Array:
 			return _layer([
 				[_make_sweep(0.12, 233.0, 208.0, 0.26, 0.0, "triangle"), 0.0, 0.8],
 				[_make_sweep(0.20, 185.0, 139.0, 0.28, 0.0, "triangle"), 0.13, 0.8],
+			])
+		"roulette_chip":
+			# Hueso contra fieltro, con un segundo toque al asentarse
+			return _layer([
+				[_clack(1250.0), 0.0, 0.7],
+				[_clack(1580.0), 0.035, 0.45],
+				[_boom(0.05, 210.0, 120.0, 0.5), 0.0, 0.5],
+			])
+		"roulette_roll":
+			# Un cuarto de segundo de marfil sobre madera; el panel lo repite y baja el tono
+			return _layer([
+				[_noise(0.26, 0.30, 1500.0, 1300.0, 0.4), 0.0, 0.8],
+				[_make_sweep(0.26, 96.0, 90.0, 0.20, 0.35, "triangle"), 0.0, 0.7],
+				[_clack(700.0), 0.04, 0.10],
+				[_clack(760.0), 0.15, 0.10],
+			])
+		"roulette_hop":
+			return _layer([
+				[_clack(1050.0), 0.0, 1.0],
+				[_metal(0.07, [1864.0, 3120.0], 0.28, 3.2), 0.0, 0.6],
+			])
+		"roulette_drop":
+			# La bola encaja en su casilla
+			return _layer([
+				[_clack(620.0), 0.0, 1.0],
+				[_boom(0.12, 180.0, 74.0, 0.8), 0.0, 0.8],
+				[_clack(780.0), 0.07, 0.4],
+				[_metal(0.16, [987.8, 1975.5], 0.26, 2.8), 0.01, 0.6],
+			])
+		"roulette_win":
+			# Fichas que se apilan y tres notas de latón
+			return _layer([
+				[_clack(1250.0), 0.0, 0.6],
+				[_clack(1400.0), 0.06, 0.6],
+				[_clack(1580.0), 0.12, 0.6],
+				[_metal(0.34, [587.33, 1174.7, 1760.0], 0.40, 2.2), 0.10, 0.8],
+				[_metal(0.34, [739.99, 1480.0, 2217.5], 0.40, 2.2), 0.21, 0.8],
+				[_metal(0.60, [880.0, 1760.0, 2637.0], 0.42, 1.9), 0.32, 0.9],
+			])
+		"roulette_lose":
+			# La raqueta barre el fieltro
+			return _layer([
+				[_noise(0.26, 0.30, 900.0, 2100.0, 1.0), 0.0, 0.7],
+				[_clack(900.0), 0.10, 0.35],
+				[_clack(820.0), 0.16, 0.35],
+				[_make_sweep(0.22, 174.6, 130.8, 0.26, 0.0, "triangle"), 0.12, 0.7],
+			])
+		"bj_card":
+			# Roce del cartón y golpecito en el tapete
+			return _layer([
+				[_noise(0.07, 0.42, 5200.0, 1500.0, 1.3), 0.0, 0.8],
+				[_boom(0.05, 210.0, 120.0, 0.5), 0.05, 0.6],
+				[_noise(0.03, 0.40, 3000.0, 900.0, 2.2), 0.05, 0.7],
+			])
+		"bj_flip":
+			return _layer([
+				[_noise(0.05, 0.36, 2600.0, 5200.0, 1.2), 0.0, 0.8],
+				[_clack(1500.0), 0.05, 0.35],
+				[_noise(0.05, 0.45, 4200.0, 1100.0, 2.0), 0.06, 0.8],
+			])
+		"bj_chip":
+			return _layer([
+				[_clack(1900.0), 0.0, 0.7],
+				[_metal(0.09, [2637.0, 3951.0], 0.20, 3.2), 0.0, 0.6],
+				[_clack(1650.0), 0.045, 0.45],
+			])
+		"bj_win":
+			return _layer([
+				[_clack(1900.0), 0.0, 0.6],
+				[_clack(2050.0), 0.07, 0.6],
+				[_clack(2200.0), 0.14, 0.6],
+				[_make_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.08, 0.28, "triangle"), 0.04, 0.8],
+				[_metal(0.30, [2093.0, 3136.0], 0.24, 2.4), 0.28, 0.6],
+			])
+		"bj_lose":
+			return _layer([
+				[_noise(0.16, 0.30, 1800.0, 700.0, 1.0), 0.0, 0.7],
+				[_make_sweep(0.14, 220.0, 196.0, 0.26, 0.0, "triangle"), 0.05, 0.8],
+				[_make_sweep(0.24, 165.0, 123.0, 0.28, 0.0, "triangle"), 0.20, 0.8],
 			])
 		_:
 			return PackedFloat32Array([0.0])

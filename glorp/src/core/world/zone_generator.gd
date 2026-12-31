@@ -151,7 +151,6 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 	zone.cook_tile = Vector2i(9, 26)
 	zone.table_tile = Vector2i(13, 27)
 	zone.juan_tile = Vector2i(21, 21)
-	zone.slot_tile = Vector2i(12, 14) # entre el puesto de Bibb y el dispensador, sin pisar la calzada
 	# Uno solo para medir y una pareja para probar golpes de área; y los tres del patio
 	zone.dummy_tiles = [Vector2i(36, 26), Vector2i(40, 26), Vector2i(42, 27), Vector2i(33, 15), Vector2i(41, 15), Vector2i(41, 19)]
 
@@ -174,7 +173,6 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		zone.cook_tile,
 		zone.table_tile,
 		zone.juan_tile,
-		zone.slot_tile,
 		portal_tile,
 	]
 	var blocked: Array[Vector2i] = key_tiles.duplicate()
@@ -219,7 +217,7 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		{"tile": Vector2i(20, 20), "prop_id": "prop_folding_chair", "solid": Vector2(14.0, 6.0)},
 		{"tile": Vector2i(18, 22), "prop_id": "prop_tree"},
 		{"tile": Vector2i(28, 24), "prop_id": "prop_tree"},
-		{"tile": Vector2i(19, 26), "prop_id": "prop_tree"},
+		{"tile": Vector2i(18, 26), "prop_id": "prop_tree"},
 		{"tile": Vector2i(27, 27), "prop_id": "prop_obelisk"},
 		{"tile": Vector2i(20, 24), "prop_id": "prop_brazier"},
 		{"tile": Vector2i(26, 24), "prop_id": "prop_brazier"},
@@ -259,6 +257,58 @@ static func _generate_hub(seed_value: int) -> ZoneData:
 		if not zone.is_walkable((p["tile"] as Vector2i).x, (p["tile"] as Vector2i).y) or blocked.has(p["tile"]):
 			continue
 		zone.props.append(p)
+	return _add_casino(zone)
+
+
+## Casillas que ocupa el salón de juego por el oeste; el resto del Bastión se corre a la derecha.
+const CASINO_WIDTH: int = 18
+
+
+## Salón de juego de Bibb: al oeste del bazar, con un paso ancho enfrente de su puesto.
+static func _add_casino(old: ZoneData) -> ZoneData:
+	var by := Vector2i(CASINO_WIDTH, 0)
+	var zone := old
+	var tiles: PackedInt32Array = old.tiles.duplicate()
+	var w: int = old.width
+	zone.init_buffers(w + CASINO_WIDTH, old.height, ZoneData.TileType.WALL)
+	for y: int in range(zone.height):
+		for x: int in range(w):
+			zone.set_tile(x + CASINO_WIDTH, y, tiles[y * w + x])
+	for tag: String in zone.spawns:
+		zone.spawns[tag] = (zone.spawns[tag] as Vector2i) + by
+	for field: String in ["waypoint_tile", "fountain_tile", "dispenser_tile", "merchant_tile", "trainer_tile", "codex_tile", "room_tile", "cook_tile", "table_tile", "juan_tile"]:
+		zone.set(field, (zone.get(field) as Vector2i) + by)
+	for i: int in range(zone.dummy_tiles.size()):
+		zone.dummy_tiles[i] += by
+	for p: Dictionary in zone.props + zone.portals:
+		p["tile"] = (p["tile"] as Vector2i) + by
+
+	zone.casino_rect = Rect2i(2, 9, 16, 14)
+	_carve_rect(zone, zone.casino_rect, ZoneData.TileType.FLOOR)
+	_carve_rect(zone, Rect2i(18, 15, 13, 3), ZoneData.TileType.PATH)
+	for t: Vector2i in [Vector2i(2, 9), Vector2i(17, 9), Vector2i(2, 22), Vector2i(17, 22)]:
+		zone.set_tile(t.x, t.y, ZoneData.TileType.WALL)
+	zone.slot_tile = Vector2i(5, 12)
+	zone.blackjack_tile = Vector2i(13, 15)
+	zone.roulette_tile = Vector2i(6, 19)
+	zone.props.append_array([
+		{"tile": Vector2i(9, 15), "prop_id": "decal_casino_rug"},
+		{"tile": Vector2i(7, 9), "prop_id": "prop_casino_sign"},
+		{"tile": Vector2i(3, 9), "prop_id": "prop_casino_drape"},
+		{"tile": Vector2i(3, 11), "prop_id": "prop_casino_lamp"},
+		{"tile": Vector2i(16, 11), "prop_id": "prop_casino_lamp"},
+		{"tile": Vector2i(7, 12), "prop_id": "prop_casino_chips", "solid": Vector2(20.0, 8.0)},
+		{"tile": Vector2i(13, 10), "prop_id": "prop_casino_bar", "solid": Vector2(68.0, 12.0)},
+		{"tile": Vector2i(5, 13), "prop_id": "prop_casino_stool"},
+		{"tile": Vector2i(3, 15), "prop_id": "prop_casino_cage", "solid": Vector2(24.0, 10.0)},
+		{"tile": Vector2i(3, 22), "prop_id": "prop_casino_dice", "solid": Vector2(24.0, 8.0)},
+		{"tile": Vector2i(10, 22), "prop_id": "prop_casino_lamp"},
+		{"tile": Vector2i(16, 19), "prop_id": "prop_casino_rope"},
+		{"tile": Vector2i(11, 17), "prop_id": "prop_casino_stool"},
+		{"tile": Vector2i(15, 17), "prop_id": "prop_casino_stool"},
+		{"tile": Vector2i(8, 21), "prop_id": "prop_casino_stool"},
+		{"tile": Vector2i(15, 21), "prop_id": "prop_casino_chips", "solid": Vector2(20.0, 8.0)},
+	] as Array[Dictionary])
 	return zone
 
 

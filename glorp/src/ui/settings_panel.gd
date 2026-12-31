@@ -185,13 +185,13 @@ func refresh() -> void:
 		(_value_labels[bus] as Label).text = "%d%%" % int(v)
 	for q: int in light_buttons:
 		var on: bool = q == LightField.quality()
-		KeybindPanel.style(light_buttons[q] as Button, UiTheme.BRASS_BRIGHT if on else UiTheme.BRASS_BORDER, on, 4, 2)
+		KeybindPanel.style_choice(light_buttons[q] as Button, on)
 	var moves: bool = CameraDirector.is_enabled()
 	camera_button.text = "Sí" if moves else "No"
-	KeybindPanel.style(camera_button, UiTheme.BRASS_BRIGHT if moves else UiTheme.BRASS_BORDER, moves, 4, 2)
+	KeybindPanel.style_choice(camera_button, moves)
 	var extra: bool = SkillKeys.extra_enabled()
 	extra_button.text = "Sí" if extra else "No"
-	KeybindPanel.style(extra_button, UiTheme.BRASS_BRIGHT if extra else UiTheme.BRASS_BORDER, extra, 4, 2)
+	KeybindPanel.style_choice(extra_button, extra)
 	KeybindPanel.style(keys_button, UiTheme.BRASS_BORDER, false, 6, 2)
 	var muted: bool = SoundManager.muted
 	_mute_btn.text = "Activar sonido" if muted else "Silenciar todo"

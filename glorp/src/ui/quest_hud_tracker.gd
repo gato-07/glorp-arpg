@@ -118,5 +118,5 @@ func update_layout(modal_open: bool, minimap: MinimapOverlay) -> void:
 	visible = has_active and not modal_open and not map_large
 	if not visible:
 		return
-	var y: float = 152.0 if (minimap != null and minimap.visible) else 40.0
+	var y: float = 156.0 if (minimap != null and minimap.visible) else 40.0
 	position = Vector2(634.0 - WIDTH, y)

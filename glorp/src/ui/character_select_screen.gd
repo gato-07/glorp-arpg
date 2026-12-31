@@ -39,9 +39,9 @@ func _ready() -> void:
 	_scroll.follow_focus = true
 	add_child(_scroll)
 	var bar: HScrollBar = _scroll.get_h_scroll_bar()
-	bar.add_theme_stylebox_override("scroll", UiTheme.make_slot_style(UiTheme.BRASS_DARK, Color("#0a0810")))
+	bar.add_theme_stylebox_override("scroll", UiTheme.make_flat_slot(UiTheme.BRASS_DARK, Color("#0a0810")))
 	for s: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		var g: StyleBoxFlat = UiTheme.make_slot_style(UiTheme.BRASS_BRIGHT, UiTheme.BRASS_BORDER)
+		var g: StyleBoxFlat = UiTheme.make_flat_slot(UiTheme.BRASS_BRIGHT, UiTheme.BRASS_BORDER)
 		g.content_margin_top = 3.0
 		g.content_margin_bottom = 3.0
 		bar.add_theme_stylebox_override(s, g)
@@ -164,7 +164,7 @@ static func _style_card(card: Button, on: bool) -> void:
 	var edge: Color = UiTheme.BRASS_BRIGHT if on else Color("#5a4a34")
 	var bg: Color = Color(0.105, 0.075, 0.135, 0.94) if on else Color(0.05, 0.045, 0.085, 0.88)
 	for s: String in ["normal", "hover", "pressed", "focus"]:
-		var sb: StyleBoxFlat = UiTheme.make_slot_style(edge, bg, 1)
+		var sb: StyleBoxFlat = UiTheme.make_flat_slot(edge, bg, 1)
 		sb.set_corner_radius_all(0)
 		sb.shadow_color = Color(UiTheme.BRASS_BRIGHT, 0.22) if on else Color(0.02, 0.015, 0.04, 0.8)
 		sb.shadow_size = 3 if on else 2

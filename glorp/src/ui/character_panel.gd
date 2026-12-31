@@ -180,7 +180,7 @@ func refresh() -> void:
 	_set_value("crit", "%.1f%% ×%.2f" % [s.crit_chance * 100.0, s.crit_multiplier])
 	_set_value("aspeed", "%.2f" % s.attack_speed)
 	_set_value("tech_proc", "%.1f%%" % (s.tech_proc_chance * 100.0))
-	_set_value("cdr", "-%.1f%%" % (s.cooldown_reduction * 100.0))
+	_set_value("cdr", "%.1f%%" % -(s.cooldown_reduction * 100.0) if s.cooldown_reduction > 0.0 else "0.0%")
 	_set_value("hp", str(roundi(s.max_hp)))
 	_set_value("mana", str(roundi(s.max_mana)))
 	_set_value("regen", "%.1f / %.1f" % [s.hp_regen, s.mana_regen])

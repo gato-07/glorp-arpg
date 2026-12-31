@@ -149,6 +149,87 @@ const LINES: Dictionary = {
 		"slot_full": [
 			"Haz sitio en el petate. Si salen las tres bolsas, no pienso guardártelo yo.",
 		],
+		"bj_open": [
+			"Siéntate, forastero. Reparto yo. Las cartas no tienen la culpa de nada.",
+			"Seis barajas, un tapete y ninguna silla. Las sillas invitan a pensar.",
+			"Me planto en diecisiete. Es una norma de la casa y también de mi espalda.",
+		],
+		"bj_blackjack": [
+			"Blackjack. Tres a dos. Socio, no mires.",
+			"Veintiuno de salida. Eso no se hace en casa ajena, forastero.",
+			"As y figura. Voy a contar las barajas en cuanto te vayas.",
+		],
+		"bj_win": [
+			"Tuyas. Las empujo despacio, a ver si cambias de idea.",
+			"Ganas. Lo apunto en la bolsa de las desgracias.",
+			"Bien jugado. Lo digo sin mover la cara, que es lo difícil.",
+		],
+		"bj_dealer_bust": [
+			"Me he pasado. Con tres ojos y no la he visto venir.",
+			"Demasiadas. Me ocurre también con las bolsas.",
+		],
+		"bj_lose": [
+			"Para la casa. La casa soy yo, y te lo agradece.",
+			"Jeh. Faltó poco. Poco es lo que me da de comer.",
+			"Recojo. No es nada personal: es aritmética.",
+		],
+		"bj_bank_natural": [
+			"Veintiuno. Yo también me he sorprendido, solo que por dentro.",
+			"Blackjack de la casa. Por eso miro antes: para no hacerte sufrir.",
+		],
+		"bj_bust": [
+			"Te has pasado. El veintiuno era ahí atrás.",
+			"Una carta de más. Siempre es la última.",
+			"Reventado. Limpio el tapete y aquí no ha pasado nada.",
+		],
+		"bj_push": [
+			"Empate. Nadie gana, nadie llora, nadie cena.",
+			"Iguales. Coge lo tuyo y hagamos como que no nos hemos visto.",
+		],
+		"bj_poor": [
+			"Con eso no llegas, forastero. El tapete no fía.",
+			"Te faltan esquirlas. Acepto disculpas, pero no como pago.",
+		],
+		"bj_double": [
+			"El doble y una sola carta. Así se hacen las leyendas y las deudas.",
+			"Doblas. Socio ha dejado de masticar.",
+		],
+		"bj_split": [
+			"Dos manos. Yo también tengo dos y mira dónde estoy.",
+			"Separadas. Ahora puedes equivocarte por partida doble.",
+		],
+		"roulette_open": [
+			"Treinta y siete casillas, forastero. La bola solo necesita una. Tú también.",
+			"Pon las fichas donde quieras. La bola no mira el tapete. Se lo tengo prohibido.",
+			"La rueda está nivelada. Le puse un papel doblado debajo.",
+		],
+		"roulette_spin": [
+			"No va más. Tampoco iba menos.",
+			"Ahí va la bola. No la distraigas.",
+			"Gira. Es lo único que le pido.",
+		],
+		"roulette_win": [
+			"Ha caído en lo tuyo. Que conste en acta.",
+			"Paga la mesa. La mesa soy yo. Jeh.",
+			"Has acertado. Lo cuento dos veces, para que duela una.",
+		],
+		"roulette_straight": [
+			"¡Pleno! Treinta y cinco a uno. Voy a necesitar la otra mano para contar.",
+			"¡Pleno! Luego hablaré con la bola. A solas.",
+		],
+		"roulette_lose": [
+			"Ha caído al lado. Al lado es un sitio muy amplio.",
+			"Nada. La bola lo siente. Las fichas se quedan.",
+			"Esa casilla no la tenías. Había treinta y siete, no te culpo.",
+		],
+		"roulette_poor": [
+			"Sin esquirlas no hay fichas, y sin fichas esto es una rueda.",
+			"La mesa no fía, forastero. Lo pone en la mesa. Por debajo.",
+		],
+		"roulette_zero": [
+			"Cero. Ni rojo, ni negro, ni tuyo.",
+			"El cero. Es un número muy educado: no molesta a nadie y cobro yo.",
+		],
 		"leave": [
 			"Vuelve pronto… o vuelve, sin más.",
 			"Que no te maten sin pasar antes por aquí, ¿eh?",

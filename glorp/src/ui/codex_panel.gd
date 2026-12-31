@@ -360,10 +360,7 @@ func _ready() -> void:
 	visible = false
 	custom_minimum_size = Vector2(PANEL_WIDTH, PANEL_HEIGHT)
 	size = Vector2(PANEL_WIDTH, PANEL_HEIGHT)
-	add_theme_stylebox_override(
-		"panel",
-		UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, Color(0.044, 0.048, 0.078, 0.98), 8, 5)
-	)
+	FolkPanelKit.frame(self, CODEX_BLUE, 8, 5)
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, CODEX_BLUE)
 
 	if not CodexData.CATEGORIES.is_empty():
@@ -458,7 +455,7 @@ func _build_ui() -> void:
 	)
 	header.add_child(close_btn)
 
-	root.add_child(UiTheme.make_divider(Color(0.72, 0.57, 0.27, 0.52)))
+	root.add_child(FolkPanelKit.rule(CODEX_BLUE))
 
 	# Libro abierto: página izquierda + lomo + página derecha
 	var spread := HBoxContainer.new()
@@ -493,6 +490,7 @@ func _build_ui() -> void:
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	FolkPanelKit.style_scroll(_scroll)
 	left_box.add_child(_scroll)
 
 	_cards_grid = GridContainer.new()
@@ -605,7 +603,7 @@ static func _make_new_badge() -> PanelContainer:
 	var badge := PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var sb := UiTheme.make_slot_style(UiTheme.AETHER_GOLD, Color(0.18, 0.14, 0.05, 0.96), 1)
+	var sb := UiTheme.make_flat_slot(UiTheme.AETHER_GOLD, Color(0.18, 0.14, 0.05, 0.96), 1)
 	sb.content_margin_left = 3.0
 	sb.content_margin_right = 3.0
 	sb.content_margin_top = 0.0
@@ -752,7 +750,7 @@ func _rebuild_tabs() -> void:
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.custom_minimum_size = Vector2(0.0, 20.0)
 		btn.add_theme_font_size_override("font_size", 7)
-		UiTheme.style_button(btn, CODEX_BLUE if is_sel else UiTheme.BRASS_BORDER, is_sel, 2, 1)
+		UiTheme.skin_tab(btn, is_sel, CODEX_BLUE if is_sel else UiTheme.BRASS_BORDER, 2, 1)
 		if is_sel:
 			btn.add_theme_color_override("font_color", CODEX_BLUE_SOFT)
 		var cat_copy: String = cat
@@ -792,12 +790,8 @@ func _rebuild_grid(entries: Array[Dictionary]) -> void:
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		var border: Color = CODEX_BLUE if sel else (UiTheme.BRASS_BORDER if disc else Color(0.24, 0.27, 0.36, 0.78))
 		var bg: Color = CARD_BG_SEL if sel else (CARD_BG_OPEN if disc else CARD_BG_LOCKED)
-		var sb: StyleBoxFlat = UiTheme.make_slot_style(border, bg, 2 if sel else 1)
-		sb.content_margin_left = 4.0
-		sb.content_margin_right = 4.0
-		sb.content_margin_top = 3.0
-		sb.content_margin_bottom = 3.0
-		card.add_theme_stylebox_override("panel", sb)
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		card.add_theme_stylebox_override("panel", FolkPanelKit.row_box(border, bg, sel, 5, 3))
 
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -808,7 +802,7 @@ func _rebuild_grid(entries: Array[Dictionary]) -> void:
 		thumb_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		thumb_frame.custom_minimum_size = Vector2(36.0, 36.0)
 		thumb_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var t_sb: StyleBoxFlat = UiTheme.make_slot_style(
+		var t_sb: StyleBoxFlat = UiTheme.make_flat_slot(
 			Color(CODEX_BLUE, 0.7) if sel else (Color(UiTheme.BRASS_DARK, 0.9) if disc else Color(0.20, 0.23, 0.31, 0.8)),
 			Color(0.032, 0.038, 0.062, 0.96),
 			1

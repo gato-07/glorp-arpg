@@ -96,6 +96,7 @@ static func make_buy_cell(
 	if blocked and not offer.sold:
 		var req := make_outlined_badge("N%d" % item.required_level(), 7, COL_LEVEL_RED)
 		req.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		req.clip_text = true
 		req.position = Vector2(26.0, 0.0)
 		req.size = Vector2(24.0, 10.0)
 		cell.add_child(req)
@@ -170,6 +171,7 @@ static func make_sell_cell(
 		elif blocked:
 			var req := make_outlined_badge("N%d" % item.required_level(), 7, COL_LEVEL_RED)
 			req.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			req.clip_text = true
 			req.position = Vector2(17.0, -1.0)
 			req.size = Vector2(21.0, 10.0)
 			cell.add_child(req)

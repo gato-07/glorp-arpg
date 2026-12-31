@@ -244,6 +244,8 @@ func _process(delta: float) -> void:
 		if ptile != _last_reveal_tile:
 			_last_reveal_tile = ptile
 			current_zone.reveal_around(ptile, 9)
+		if current_zone.casino_rect.has_area():
+			_place_bibb(current_zone.casino_rect.has_point(ptile), delta)
 
 	_sleep_timer -= delta
 	if _sleep_timer <= 0.0:
@@ -253,6 +255,14 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 	if _ambient_particles != null and _camera != null:
 		_ambient_particles.set_view(_camera.global_position, get_viewport_rect().size)
+
+
+## Bibb atiende la mesa de blackjack mientras el jugador está en el salón, y su puesto el resto del tiempo.
+func _place_bibb(at_table: bool, delta: float) -> void:
+	for n: Node in _dynamic_entities:
+		var inter: WorldInteractable = n as WorldInteractable if is_instance_valid(n) else null
+		if inter != null and (inter.kind == WorldInteractable.Kind.MERCHANT or inter.kind == WorldInteractable.Kind.BLACKJACK):
+			inter.set_present(at_table == (inter.kind == WorldInteractable.Kind.BLACKJACK), delta)
 
 
 ## Apaga a los enemigos lejanos y enciende a los que se acercan. Los jefes no duermen; tampoco quien
@@ -735,6 +745,10 @@ func _spawn_interactables(zone: ZoneData) -> void:
 
 	if zone.slot_tile.x >= 0:
 		_add_interactable(WorldInteractable.Kind.SLOT, "Tragaperras de Bibb", "slot_machine", zone.tile_to_world(zone.slot_tile))
+	if zone.blackjack_tile.x >= 0:
+		_add_interactable(WorldInteractable.Kind.BLACKJACK, "Blackjack de Bibb", "blackjack_table", zone.tile_to_world(zone.blackjack_tile))
+	if zone.roulette_tile.x >= 0:
+		_add_interactable(WorldInteractable.Kind.ROULETTE, "Ruleta", "roulette_table", zone.tile_to_world(zone.roulette_tile))
 
 	for t: Vector2i in zone.dummy_tiles:
 		var dummy := TrainingDummy.new()

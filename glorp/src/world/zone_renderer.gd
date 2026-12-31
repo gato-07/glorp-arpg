@@ -71,6 +71,14 @@ class _AnimatedPropEntry:
 ## Margen alrededor de la pantalla en el que los props siguen visibles y animados
 const VIEW_MARGIN: float = 96.0
 const VIEW_CHECK: float = 0.25
+## Los altos apoyan el pie muy por debajo de la pantalla y aún asoman la copa.
+const VIEW_BELOW: float = 24.0
+## Transparencia de un prop alto que tapa a un jugador, o a un enemigo o botín.
+const VEIL_PLAYER: float = 0.38
+const VEIL_FOE: float = 0.60
+const VEIL_CHECK: float = 0.08
+const VEIL_SPEED: float = 3.2
+const SWAY: Shader = preload("res://src/render/tree_sway.gdshader")
 
 var _floor_sprite: Sprite2D = null
 var _wall_body: StaticBody2D = null
@@ -103,6 +111,21 @@ class _Flame:
 	var phase: float = 0.0
 
 
+## Prop alto que se vuelve translúcido cuando hay alguien detrás.
+class _Tall:
+	extends RefCounted
+
+	var sprite: Sprite2D = null
+	var cover: Rect2 = Rect2()
+	var goal: float = 1.0
+
+
+static var _sway_material: ShaderMaterial = null
+
+var _talls: Array[_Tall] = []
+var _active_talls: Array[_Tall] = []
+var _veil_timer: float = 0.0
+var _collecting: bool = false
 var _flames: Array[_Flame] = []
 var _active_flames: Array[_Flame] = []
 
@@ -112,12 +135,15 @@ func light_sources() -> Array[LightSources.Source]:
 
 
 func _process(delta: float) -> void:
-	if _animated_props.is_empty() and _glow_nodes.is_empty() and _flames.is_empty():
+	if _spawned_props.is_empty():
 		return
 
+	if _collecting:
+		_collecting = PropVariants.collect()
 	_anim_time += delta
 	_view_timer -= delta
 	_update_view()
+	_update_veils(delta)
 
 	for entry: _AnimatedPropEntry in _active_props:
 		if entry.sprite == null or not is_instance_valid(entry.sprite):
@@ -162,7 +188,7 @@ func _update_view() -> void:
 		return
 	_view_timer = VIEW_CHECK
 	_view_center = center
-	view = view.grow(VIEW_MARGIN)
+	view = view.grow(VIEW_MARGIN).grow_side(SIDE_BOTTOM, VIEW_BELOW)
 	for prop: Node2D in _spawned_props:
 		if is_instance_valid(prop):
 			prop.visible = view.has_point(prop.position)
@@ -174,6 +200,10 @@ func _update_view() -> void:
 	for flame: _Flame in _flames:
 		if is_instance_valid(flame.sprite) and flame.sprite.is_visible_in_tree():
 			_active_flames.append(flame)
+	_active_talls.clear()
+	for tall: _Tall in _talls:
+		if is_instance_valid(tall.sprite) and tall.sprite.visible:
+			_active_talls.append(tall)
 	# Los halos pintados solo quedan para quien apaga la capa de luz
 	_active_glows.clear()
 	var painted: bool = LightField.quality() == LightField.OFF
@@ -182,6 +212,33 @@ func _update_view() -> void:
 			glow.visible = painted
 			if painted and (glow.get_parent() as Node2D).visible:
 				_active_glows.append(glow)
+
+
+func _update_veils(delta: float) -> void:
+	_veil_timer -= delta
+	if _veil_timer <= 0.0:
+		_veil_timer = VEIL_CHECK
+		for tall: _Tall in _active_talls:
+			tall.goal = 1.0
+		if not _active_talls.is_empty():
+			for group: String in ["enemies", "loot_drops"]:
+				_veil_for(group, VEIL_FOE)
+			for group: String in ["player", "remote_players"]:
+				_veil_for(group, VEIL_PLAYER)
+	for tall: _Tall in _active_talls:
+		if is_instance_valid(tall.sprite) and tall.sprite.modulate.a != tall.goal:
+			tall.sprite.modulate.a = move_toward(tall.sprite.modulate.a, tall.goal, delta * VEIL_SPEED)
+
+
+func _veil_for(group: String, alpha: float) -> void:
+	for n: Node in get_tree().get_nodes_in_group(group):
+		var body: Node2D = n as Node2D
+		if body == null or not body.visible:
+			continue
+		var at: Vector2 = body.global_position
+		for tall: _Tall in _active_talls:
+			if tall.cover.has_point(at) and is_instance_valid(tall.sprite) and at.y < tall.sprite.global_position.y:
+				tall.goal = minf(tall.goal, alpha)
 
 
 func build_zone(zone: ZoneData, props_container: Node2D) -> void:
@@ -202,6 +259,13 @@ func build_zone(zone: ZoneData, props_container: Node2D) -> void:
 
 	_build_wall_colliders(zone)
 	_spawn_props(zone, props_container)
+	if DisplayServer.get_name() != "headless":
+		PropVariants.warm_rest()
+		_collecting = true
+
+
+func _exit_tree() -> void:
+	PropVariants.finish()
 
 
 func _clear() -> void:
@@ -212,6 +276,8 @@ func _clear() -> void:
 	_active_glows.clear()
 	_flames.clear()
 	_active_flames.clear()
+	_talls.clear()
+	_active_talls.clear()
 	_sources = []
 	_view_timer = 0.0
 
@@ -337,11 +403,18 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 
 	var shadow_tex: Texture2D = PixelArtFactory.get_sprite("shadow")
 
-	for entry: Dictionary in zone.props:
+	var picks: Array[PropVariants.Pick] = PropVariants.assign(zone)
+	PropVariants.warm(picks)
+
+	for i: int in range(zone.props.size()):
+		var entry: Dictionary = zone.props[i]
+		var pick: PropVariants.Pick = picks[i]
 		var tile: Vector2i = entry.get("tile", Vector2i.ZERO) as Vector2i
 		var prop_id: String = str(entry.get("prop_id", "prop_crystal"))
+		var own: bool = PropVariants.has(prop_id)
 		var is_animated_type: bool = (
-			prop_id == "prop_brazier"
+			own
+			or prop_id == "prop_brazier"
 			or prop_id == "prop_pylon"
 			or prop_id == "prop_forge"
 			or prop_id == "prop_ice_spire"
@@ -353,7 +426,7 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 		var tex: Texture2D = null
 
 		if is_animated_type:
-			frames = PixelArtFactory.get_animation_frames(prop_id, "idle")
+			frames = PixelArtFactory.get_animation_frames(pick.sprite_id(), "idle")
 			if not frames.is_empty():
 				tex = frames[0]
 
@@ -376,6 +449,11 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 			"prop_ice_spire":
 				offset_ratio = 0.46
 		prop_sprite.offset = Vector2(0.0, -float(tex.get_height()) * offset_ratio)
+		if own:
+			var foot: float = float(PropVariants.option(prop_id, pick.variant, "foot", float(tex.get_height()) * (0.5 - offset_ratio)))
+			prop_sprite.offset.y = foot - float(tex.get_height()) * 0.5
+		prop_sprite.flip_h = pick.flip
+		prop_sprite.self_modulate = pick.tone
 		prop_sprite.z_index = 0
 
 		if prop_id.begins_with("decal_"):
@@ -418,7 +496,10 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 			shadow.visible = prop_id != "prop_lily" and prop_id != "prop_sunken_gear"
 		elif solid.x > 0.0:
 			shadow.scale = Vector2(solid.x / 14.0, 1.0)
+		shadow.scale = PropVariants.option(prop_id, pick.variant, "shadow", shadow.scale) as Vector2
 		prop_sprite.add_child(shadow)
+		if own:
+			_dress_tall(prop_sprite, pick)
 
 		if is_animated_type and frames.size() > 1:
 			var anim_entry: _AnimatedPropEntry = _AnimatedPropEntry.new()
@@ -437,6 +518,7 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 					anim_entry.fps = 4.0
 				_:
 					anim_entry.fps = BiomeArt.fps_of(prop_id, 6.5)
+			anim_entry.fps = float(PropVariants.option(prop_id, pick.variant, "fps", anim_entry.fps))
 			anim_entry.phase_frames = fposmod(phase_seed, float(frames.size()))
 			var initial_idx: int = int(floor(anim_entry.phase_frames)) % frames.size()
 			anim_entry.current_idx = initial_idx
@@ -446,12 +528,38 @@ func _spawn_props(zone: ZoneData, props_container: Node2D) -> void:
 		_attach_prop_glows(prop_sprite, prop_id, float(tex.get_height()), phase_seed)
 		var source: LightSources.Source = LightSources.of_prop(prop_id, prop_sprite.position, float(tex.get_height()), phase_seed)
 		if source != null:
+			var light: Vector2 = PropVariants.option(prop_id, pick.variant, "light", Vector2.INF) as Vector2
+			if light != Vector2.INF:
+				source.tip = prop_sprite.position + _from_pixel(prop_sprite, light)
+				source.at = Vector2(source.tip.x, maxf(source.tip.y, prop_sprite.position.y - 12.0))
 			_sources.append(source)
-		if FLAMES.has(prop_id):
-			_attach_flame(prop_sprite, FLAMES[prop_id] as Array, phase_seed)
+		var flame: Array = PropVariants.option(prop_id, pick.variant, "flame", FLAMES.get(prop_id, [])) as Array
+		if not flame.is_empty():
+			_attach_flame(prop_sprite, flame, phase_seed)
 
 		props_container.add_child(prop_sprite)
 		_spawned_props.append(prop_sprite)
+
+
+## Punto del dibujo (en píxeles) respecto a la base del prop, contando el volteo.
+func _from_pixel(prop: Sprite2D, at: Vector2) -> Vector2:
+	var out: Vector2 = at - prop.texture.get_size() * 0.5
+	return Vector2(-out.x if prop.flip_h else out.x, out.y + prop.offset.y)
+
+
+func _dress_tall(prop: Sprite2D, pick: PropVariants.Pick) -> void:
+	if bool(PropVariants.option(pick.prop_id, pick.variant, "sway", false)):
+		if _sway_material == null:
+			_sway_material = ShaderMaterial.new()
+			_sway_material.shader = SWAY
+		prop.material = _sway_material
+	if not bool(PropVariants.option(pick.prop_id, pick.variant, "tall", false)):
+		return
+	var tall := _Tall.new()
+	tall.sprite = prop
+	tall.cover = PropVariants.cover(pick.prop_id, pick.variant)
+	tall.cover.position += prop.position
+	_talls.append(tall)
 
 
 func _attach_flame(prop: Sprite2D, data: Array, phase: float) -> void:
@@ -463,6 +571,8 @@ func _attach_flame(prop: Sprite2D, data: Array, phase: float) -> void:
 	flame.sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var top: float = prop.offset.y - float(prop.texture.get_height()) * 0.5
 	flame.sprite.position = Vector2(0.0, roundf(top) + float(data[2]) - float(data[1]) * 0.5)
+	if data.size() > 4:
+		flame.sprite.position.x = _from_pixel(prop, Vector2(float(data[4]), 0.0)).x
 	prop.add_child(flame.sprite)
 	_flames.append(flame)
 

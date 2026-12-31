@@ -5,7 +5,6 @@ extends PanelContainer
 signal closed()
 
 const PANEL_SIZE: Vector2 = Vector2(456.0, 248.0)
-const JOURNAL_BG: Color = Color(0.052, 0.048, 0.062, 0.97)
 const SUB_BG: Color = Color(0.066, 0.062, 0.082, 0.94)
 const READY_COL: Color = Color("#7CFF9E")
 
@@ -25,9 +24,8 @@ func _ready() -> void:
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
-	clip_contents = true
 	var accent: Color = NpcSpeechStrip.accent(NpcDialogue.JUAN)
-	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, JOURNAL_BG, 8, 6))
+	FolkPanelKit.frame(self, accent, 9, 7)
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, accent)
 	_build()
 	EventBus.quests_changed.connect(_refresh_if_visible)
@@ -88,7 +86,7 @@ func _build() -> void:
 		close_panel()
 	)
 	header.add_child(close_btn)
-	root.add_child(UiTheme.make_divider())
+	root.add_child(FolkPanelKit.rule(NpcSpeechStrip.accent(NpcDialogue.JUAN)))
 
 	root.add_child(_lbl("Encargo activo", 9, NpcSpeechStrip.accent(NpcDialogue.JUAN)))
 
@@ -146,6 +144,7 @@ func _build() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	FolkPanelKit.style_scroll(scroll)
 	root.add_child(scroll)
 
 	_history_box = VBoxContainer.new()

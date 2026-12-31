@@ -51,7 +51,7 @@ func _ready() -> void:
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
-	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, Color(0.050, 0.046, 0.082, 0.97), 8, 6))
+	FolkPanelKit.frame(self, NpcSpeechStrip.accent(NpcDialogue.MERCHANT), 8, 6)
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, UiTheme.VOID_VIOLET)
 	_build()
 	EventBus.shards_changed.connect(_on_state_changed.unbind(1))
@@ -268,7 +268,7 @@ func refresh() -> void:
 		var on: bool = i == bet
 		_bet_btns[i].text = "%d Esq." % SlotMachine.price(i, GameState.level)
 		_bet_btns[i].disabled = _spinning and not on
-		UiTheme.style_button(_bet_btns[i], UiTheme.BRASS_BRIGHT if on else UiTheme.BRASS_BORDER, on, 4, 2)
+		UiTheme.skin_tab(_bet_btns[i], on, UiTheme.BRASS_BRIGHT, 4, 2)
 	_spin_btn.text = "Parar" if _spinning else "Tirar · %d Esquirlas" % cost
 	var o: Dictionary = SlotMachine.odds(bet)
 	for row: Dictionary in _pay_rows:
@@ -342,7 +342,7 @@ func _build() -> void:
 	var close_btn: Button = UiTheme.make_close_button()
 	close_btn.pressed.connect(close_panel)
 	header.add_child(close_btn)
-	root.add_child(UiTheme.make_divider())
+	root.add_child(FolkPanelKit.rule(NpcSpeechStrip.accent(NpcDialogue.MERCHANT)))
 
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 8)

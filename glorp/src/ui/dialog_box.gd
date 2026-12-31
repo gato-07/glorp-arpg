@@ -6,10 +6,13 @@ extends Control
 signal closed()
 signal quest_panel_requested()
 
-const BOX: Vector2 = Vector2(304.0, 98.0)
-const PORTRAIT_POS: Vector2 = Vector2(8.0, 13.0)
-const TEXT_X: float = 90.0
-const SAFE: Rect2 = Rect2(6.0, 40.0, 628.0, 230.0) # deja libre la fila superior y la consola
+const BOX: Vector2 = Vector2(300.0, 106.0) # cabe entero a un lado de quien está en el centro
+const PORTRAIT: Rect2i = Rect2i(12, 17, 72, 72)
+const TEXT_X: float = 92.0
+const TEXT_W: float = 200.0
+const RULE: Rect2i = Rect2i(92, 27, 198, 1)
+const FACE_FPS: float = 8.0
+const SAFE: Rect2 = Rect2(3.0, 40.0, 634.0, 230.0) # deja libre la fila superior y la consola
 const PAGE_CHARS: int = 116
 const OPTION_LABELS: Dictionary = {
 	"shop": "Comerciar",
@@ -51,6 +54,10 @@ var _leaving: bool = false
 var _leave_timer: float = 0.0
 var _time: float = 0.0
 var _tween: Tween = null
+var _face: Control
+var _more: Control
+var _face_key: int = -1
+var _tip_seen: Vector2 = Vector2.INF
 
 
 func _ready() -> void:
@@ -60,22 +67,36 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	z_index = 40
-	_name_label = _label(10, UiTheme.BRASS_BRIGHT, Rect2(TEXT_X, 7.0, 206.0, 14.0))
-	_text_label = _label(9, UiTheme.TEXT_PARCHMENT, Rect2(TEXT_X, 23.0, 206.0, 48.0))
+	_name_label = _label(11, UiTheme.BRASS_BRIGHT, Rect2(TEXT_X, 9.0, TEXT_W, 16.0))
+	_name_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+	_text_label = _label(9, UiTheme.TEXT_PARCHMENT, Rect2(TEXT_X, 31.0, TEXT_W, 46.0))
 	_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_text_label.add_theme_constant_override("line_spacing", 0)
+	_face = _canvas(_draw_face)
+	_face.position = Vector2(PORTRAIT.position)
+	_more = _canvas(_draw_more)
+	_more.position = BOX - Vector2(23.0, 20.0)
+	DialogFrameArt.warm(Vector2i(BOX))
 	for i: int in range(3):
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_font_size_override("font_size", 8)
-		btn.position = Vector2(TEXT_X + 69.0 * float(i), 74.0)
-		btn.size = Vector2(66.0, 17.0)
+		btn.position = Vector2(TEXT_X + 67.0 * float(i), 79.0)
+		btn.size = Vector2(64.0, 17.0)
 		btn.pressed.connect(choose.bind(i))
 		btn.mouse_entered.connect(_select.bind(i))
 		add_child(btn)
 		_buttons.append(btn)
 	if not EventBus.player_died.is_connected(NpcDialogue.notify_player_died):
 		EventBus.player_died.connect(NpcDialogue.notify_player_died)
+
+
+func _canvas(painter: Callable) -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(painter)
+	add_child(c)
+	return c
 
 
 func _label(font_size: int, color: Color, r: Rect2) -> Label:
@@ -95,6 +116,8 @@ func open(p_npc_id: String) -> void:
 	_release_npc()
 	npc_id = p_npc_id if NpcDialogue.NAMES.has(p_npc_id) else NpcDialogue.MERCHANT
 	_npc = _find_npc()
+	_face_key = -1
+	_tip_seen = Vector2.INF
 	_leaving = false
 	_name_label.text = str(NpcDialogue.NAMES[npc_id])
 	_name_label.add_theme_color_override("font_color", NpcSpeechStrip.accent(npc_id))
@@ -167,7 +190,7 @@ static func paginate(text: String) -> Array[String]:
 	if cur != "":
 		pages.append(cur)
 	# Una última página de dos palabras queda ridícula: se une si cabe
-	if pages.size() > 1 and pages[-1].length() + pages[-2].length() + 1 <= PAGE_CHARS + 14:
+	if pages.size() > 1 and pages[-1].length() + pages[-2].length() + 1 <= PAGE_CHARS + 6:
 		var tail: String = pages.pop_back()
 		pages[-1] += " " + tail
 	return pages
@@ -191,7 +214,7 @@ func _refresh_options() -> void:
 	var on: bool = _choosing()
 	for i: int in range(_buttons.size()):
 		_buttons[i].visible = on
-	queue_redraw()
+	_more.visible = not _voice.talking and (not _pages.is_empty() or _leaving)
 
 
 ## Pulsar completa el texto; con el texto completo, pasa de página.
@@ -213,8 +236,14 @@ func _on_page_done() -> void:
 
 func _select(i: int) -> void:
 	_selected = posmod(i, _buttons.size())
+	var accent: Color = NpcSpeechStrip.accent(npc_id)
 	for k: int in range(_buttons.size()):
-		UiTheme.style_button(_buttons[k], NpcSpeechStrip.accent(npc_id) if k == _selected else UiTheme.IRON_MID, k == _selected, 3, 1)
+		var btn: Button = _buttons[k]
+		var on: bool = k == _selected
+		UiTheme.skin_button(btn, UiTheme.ButtonLevel.NORMAL, accent if on else UiTheme.IRON_MID, 3, 1)
+		btn.add_theme_color_override("font_color", UiTheme.BRASS_BRIGHT if on else UiTheme.TEXT_PARCHMENT)
+		if on: # la elegida se queda con el marco encendido
+			btn.add_theme_stylebox_override("normal", btn.get_theme_stylebox("hover"))
 
 
 func choose(i: int) -> void:
@@ -302,7 +331,17 @@ func _process(delta: float) -> void:
 			return
 	if is_instance_valid(_npc):
 		_npc.talking = _voice.talking
-	queue_redraw()
+		# La cola sigue al personaje: solo se repinta si se ha movido
+		var tip: Vector2 = _npc_screen().round()
+		if tip != _tip_seen:
+			_tip_seen = tip
+			queue_redraw()
+	var face: int = int(_time * FACE_FPS) * 2 + int(_voice.talking)
+	if face != _face_key:
+		_face_key = face
+		_face.queue_redraw()
+	if _more.visible:
+		_more.position.y = BOX.y - 20.0 + roundf(1.5 * sin(_time * 7.0))
 
 
 # --- Colocación y dibujo ----------------------------------------------------------
@@ -317,52 +356,62 @@ func _place() -> void:
 		pivot_offset = Vector2(BOX.x * 0.5, BOX.y)
 		return
 	var head: Vector2 = _npc_screen()
-	var on_right: bool = head.x < 320.0
-	var pos := Vector2(head.x + 36.0 if on_right else head.x - 36.0 - BOX.x, head.y - BOX.y * 0.5)
-	pos = pos.clamp(SAFE.position, SAFE.end - BOX)
+	var taken: Array[Rect2] = [Rect2(head - Vector2(15.0, 16.0), Vector2(30.0, 48.0))]
 	var player: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 	if player != null:
-		var feet: Vector2 = get_viewport().get_canvas_transform() * player.global_position
-		if Rect2(pos, BOX).intersects(Rect2(feet - Vector2(16.0, 34.0), Vector2(32.0, 40.0))):
-			var above: float = feet.y - 40.0 - BOX.y
-			pos.y = above if above >= SAFE.position.y else minf(feet.y + 10.0, SAFE.end.y - BOX.y)
+		taken.append(Rect2(get_viewport().get_canvas_transform() * player.global_position - Vector2(15.0, 34.0), Vector2(30.0, 40.0)))
+	var on_right: bool = head.x < 320.0
+	var pos: Vector2 = _beside(head, on_right)
+	if _covers(pos, taken) and not _covers(_beside(head, not on_right), taken):
+		on_right = not on_right
+		pos = _beside(head, on_right)
 	position = pos.round()
 	pivot_offset = Vector2(0.0 if on_right else BOX.x, clampf(head.y - position.y, 12.0, BOX.y - 12.0))
 
 
+# Junto al personaje, tan lejos como deje la pantalla (36 px como mucho).
+func _beside(head: Vector2, on_right: bool) -> Vector2:
+	var x: float = head.x + 36.0 if on_right else head.x - 36.0 - BOX.x
+	return Vector2(x, head.y - BOX.y * 0.5).clamp(SAFE.position, SAFE.end - BOX)
+
+
+func _covers(pos: Vector2, taken: Array[Rect2]) -> bool:
+	return taken.any(func(r: Rect2) -> bool: return Rect2(pos, BOX).intersects(r))
+
+
 func _draw() -> void:
-	var col: Color = NpcSpeechStrip.accent(npc_id)
-	var bg: Color = BOX_BG.get(npc_id, BOX_BG[NpcDialogue.MERCHANT]) as Color
-	var box := Rect2(Vector2.ZERO, BOX)
-	# Sombra y marco doble con esquinas recortadas
 	draw_rect(Rect2(3.0, 4.0, BOX.x, BOX.y), Color(0.0, 0.0, 0.0, 0.35))
+	var bg: Color = BOX_BG.get(npc_id, BOX_BG[NpcDialogue.MERCHANT]) as Color
+	draw_texture(DialogFrameArt.box(Vector2i(BOX), npc_id, NpcSpeechStrip.accent(npc_id), bg, PORTRAIT, RULE), Vector2.ZERO)
 	if is_instance_valid(_npc):
 		_draw_tail(bg)
-	draw_rect(box.grow_individual(-2.0, 0.0, -2.0, 0.0), UiTheme.BRASS_BORDER)
-	draw_rect(box.grow_individual(0.0, -2.0, 0.0, -2.0), UiTheme.BRASS_BORDER)
-	draw_rect(box.grow(-1.0), UiTheme.BRASS_DARK)
-	draw_rect(box.grow(-2.0), bg)
-	draw_rect(Rect2(4.5, 4.5, BOX.x - 9.0, BOX.y - 9.0), Color(col, 0.28), false, 1.0)
-	for c: Vector2 in [Vector2(4.0, 4.0), Vector2(BOX.x - 7.0, 4.0), Vector2(4.0, BOX.y - 7.0), BOX - Vector2(7.0, 7.0)]:
-		draw_rect(Rect2(c, Vector2(3.0, 3.0)), UiTheme.BRASS_BRIGHT)
-	# Retrato
-	draw_rect(Rect2(PORTRAIT_POS - Vector2(2.0, 2.0), Vector2(76.0, 76.0)), UiTheme.BRASS_BORDER)
-	draw_rect(Rect2(PORTRAIT_POS - Vector2(1.0, 1.0), Vector2(74.0, 74.0)), Color("#0c0a12"))
-	draw_texture(NpcArt.get_portrait(npc_id, int(_time * 8.0), _voice.talking), PORTRAIT_POS)
-	draw_rect(Rect2(TEXT_X, 21.0, 206.0, 1.0), Color(col, 0.35))
-	if not _voice.talking and (not _pages.is_empty() or _leaving):
-		var y: float = BOX.y - 17.0 + 1.5 * sin(_time * 7.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(BOX.x - 20.0, y), Vector2(BOX.x - 10.0, y), Vector2(BOX.x - 15.0, y + 6.0)]), UiTheme.BRASS_BRIGHT)
 
 
+func _draw_face() -> void:
+	_face.draw_texture(NpcArt.get_portrait(npc_id, int(_time * FACE_FPS), _voice.talking), Vector2.ZERO)
+
+
+# Flecha de «hay más»
+func _draw_more() -> void:
+	for i: int in range(5):
+		_more.draw_rect(Rect2(float(i), float(i), float(9 - i * 2), 2.0), UiTheme.BRASS_BRIGHT)
+
+
+# Pico de hierro que sale del marco hacia quien habla, a escalones
 func _draw_tail(bg: Color) -> void:
 	var tip: Vector2 = _npc_screen() - position
-	var side: float = 0.0 if tip.x < BOX.x * 0.5 else BOX.x
-	var dir: float = -1.0 if side == 0.0 else 1.0
-	var y: float = clampf(tip.y, 14.0, BOX.y - 14.0)
-	var reach: float = clampf((tip.x - side) * dir - 12.0, 0.0, 16.0)
-	if reach < 5.0:
+	var left: bool = tip.x < BOX.x * 0.5
+	var side: float = 0.0 if left else BOX.x
+	var dir: float = -1.0 if left else 1.0
+	var reach: int = int(clampf((tip.x - side) * dir - 12.0, 0.0, 14.0))
+	if reach < 5:
 		return
-	var end := Vector2(side + dir * reach, clampf(tip.y, y - 8.0, y + 8.0))
-	draw_colored_polygon(PackedVector2Array([Vector2(side, y - 8.0), end, Vector2(side, y + 8.0)]), UiTheme.BRASS_BORDER)
-	draw_colored_polygon(PackedVector2Array([Vector2(side - dir * 3.0, y - 6.0), end - Vector2(dir * 3.0, 0.0), Vector2(side - dir * 3.0, y + 6.0)]), bg)
+	var y: float = roundf(clampf(tip.y, 26.0, BOX.y - 26.0))
+	for i: int in range(-6, reach):
+		var half: float = ceilf(9.0 * (1.0 - float(maxi(i, 0)) / float(reach)))
+		var x: float = side + float(i) if not left else side - float(i) - 1.0
+		draw_rect(Rect2(x, y - half, 1.0, half * 2.0), MenuFrameArt.INK)
+		if half > 1.0:
+			draw_rect(Rect2(x, y - half + 1.0, 1.0, half * 2.0 - 2.0), MenuFrameArt.IRON[3])
+		if half > 3.0:
+			draw_rect(Rect2(x, y - half + 3.0, 1.0, half * 2.0 - 6.0), Color(bg, 1.0))

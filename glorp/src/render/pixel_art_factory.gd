@@ -17,7 +17,7 @@ static func get_sprite(sprite_id: String) -> Texture2D:
 		return _cache[key] as Texture2D
 
 	# El sprite suelto de una criatura es el primer frame de su reposo
-	if sid == "adventurer" or sid == "shadow_clone" or CreatureArt.has_sprite(sid) or BiomeArt.has_sprite(sid) or CodexArt.has_sprite(sid) or RoomArt.has_sprite(sid) or LoreArt.has_sprite(sid) or MoragaArt.has_sprite(sid) or JuanArt.has_sprite(sid) or SlotMachineArt.has_sprite(sid):
+	if sid == "adventurer" or sid == "shadow_clone" or PropVariants.has_sprite(sid) or CreatureArt.has_sprite(sid) or BiomeArt.has_sprite(sid) or CodexArt.has_sprite(sid) or RoomArt.has_sprite(sid) or LoreArt.has_sprite(sid) or MoragaArt.has_sprite(sid) or JuanArt.has_sprite(sid) or SlotMachineArt.has_sprite(sid):
 		_cache[key] = get_animation_frames(sid, "idle")[0]
 		return _cache[key] as Texture2D
 
@@ -43,7 +43,9 @@ static func get_animation_frames(sprite_id: String, anim_name: String) -> Array[
 		return get_shadow_frames(HeroArt.default_appearance(), anim_name)
 
 	var images: Array[Image] = []
-	if NpcArt.has_sprite(sid):
+	if PropVariants.has_sprite(sid):
+		images = PropVariants.build(sid)
+	elif NpcArt.has_sprite(sid):
 		images = NpcArt.build_animation(sid, anim_name)
 	elif CreatureArt.has_sprite(sid):
 		images = CreatureArt.build_animation(sid, anim_name)
@@ -71,6 +73,18 @@ static func get_animation_frames(sprite_id: String, anim_name: String) -> Array[
 			frames.append(ImageTexture.create_from_image(img))
 	_cache[key] = frames
 	return frames
+
+
+static func has_frames(sprite_id: String) -> bool:
+	return _cache.has("anim:%s:idle" % sprite_id)
+
+
+## Guarda un reposo ya dibujado fuera (PropVariants.warm lo hace en hilos).
+static func store_frames(sprite_id: String, images: Array[Image]) -> void:
+	var frames: Array[Texture2D] = []
+	for img: Image in images:
+		frames.append(ImageTexture.create_from_image(img))
+	_cache["anim:%s:idle" % sprite_id] = frames
 
 
 static func get_item_icon(icon_id: String) -> Texture2D:

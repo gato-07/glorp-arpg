@@ -27,6 +27,8 @@ var waypoint_modal: WaypointModal
 var shop_panel: ShopPanel
 var trainer_panel: TrainerPanel
 var slot_machine_panel: SlotMachinePanel
+var blackjack_panel: BlackjackPanel
+var roulette_panel: RoulettePanel
 var dialog_box: DialogBox
 var codex_panel: CodexPanel
 var room_panel: RoomPanel
@@ -310,6 +312,12 @@ func _ready() -> void:
 
 	_connect_signals()
 	_sync_from_game_state()
+	SoundManager.warm(["ui_open", "ui_hover", "ui_press"])
+
+
+# El roce de los botones solo suena si el jugador mueve el ratón o navega
+func _input(event: InputEvent) -> void:
+	TitleButton.note_input(event)
 
 
 func _exit_tree() -> void:
@@ -424,7 +432,7 @@ func bind_world(zone: ZoneData, player: Node2D, memory: ZoneMemory = null) -> vo
 
 
 func _panels() -> Array[Control]:
-	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel, meal_panel, trade_panel, quest_panel, quest_journal_panel, slot_machine_panel]
+	return [inventory_panel, character_panel, skill_tree_panel, waypoint_modal, shop_panel, trainer_panel, dialog_box, codex_panel, room_panel, meal_panel, trade_panel, quest_panel, quest_journal_panel, slot_machine_panel, blackjack_panel, roulette_panel]
 
 
 # Un panel alto ocupa la franja superior: se oculta para no dejar iconos a medias.
@@ -477,6 +485,7 @@ func busy_rects() -> Array[Rect2]:
 func _close_panel(p: Control) -> void:
 	if p == null or not p.visible:
 		return
+	PanelReveal.stop(p)
 	if p.has_method("close_panel"):
 		p.call("close_panel")
 	elif p.has_method("close_modal"):
@@ -508,6 +517,16 @@ func _open_panel(p: Control) -> void:
 	_place_panel.call_deferred(p)
 	if not p.minimum_size_changed.is_connected(_on_panel_resized.bind(p)):
 		p.minimum_size_changed.connect(_on_panel_resized.bind(p), CONNECT_DEFERRED)
+	_reveal(p)
+
+
+# Entrada visual y un sonido suave, salvo que quien lo abrió ya haya sonado.
+func _reveal(p: Control) -> void:
+	if not p.visible:
+		return
+	PanelReveal.play(p)
+	if SoundManager.last_sfx_frame != Engine.get_process_frames():
+		SoundManager.play_sfx("ui_open", 0.04, -19.0)
 
 
 func _on_panel_resized(p: Control) -> void:
@@ -575,6 +594,10 @@ func _set_paused(paused: bool) -> void:
 		settings_panel.close_panel()
 	_pause_backdrop.visible = paused
 	_pause_panel.visible = paused
+	if paused:
+		_reveal(_pause_panel)
+	else:
+		PanelReveal.stop(_pause_panel)
 	item_tooltip.hide_tooltip()
 	_hide_skill_tooltip()
 	# En una sala el mundo no espera: el menú se abre con la partida en marcha.
@@ -586,6 +609,7 @@ func _open_settings() -> void:
 	settings_panel.open_panel()
 	settings_panel.reset_size()
 	settings_panel.position = ((Vector2(640.0, 360.0) - settings_panel.get_combined_minimum_size()) * 0.5).round()
+	_reveal(settings_panel)
 
 
 func _outlined(font_size: int, color: Color, text: String = "") -> Label:
@@ -867,7 +891,7 @@ func _build_skill_tooltip() -> void:
 	_skill_tip_panel.z_index = 90
 	_skill_tip_panel.add_theme_stylebox_override(
 		"panel",
-		UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, Color(0.042, 0.050, 0.080, 0.97), 6, 4)
+		UiTheme.make_tooltip(UiTheme.BRASS_BORDER, 6, 4)
 	)
 	_root.add_child(_skill_tip_panel)
 
@@ -915,6 +939,8 @@ func _build_overlays_and_modals() -> void:
 	shop_panel = ShopPanel.new()
 	trainer_panel = TrainerPanel.new()
 	slot_machine_panel = SlotMachinePanel.new()
+	blackjack_panel = BlackjackPanel.new()
+	roulette_panel = RoulettePanel.new()
 	dialog_box = DialogBox.new()
 	codex_panel = CodexPanel.new()
 	room_panel = RoomPanel.new()
@@ -971,7 +997,7 @@ func _build_pause_menu() -> void:
 	_pause_panel.visible = false
 	_pause_panel.custom_minimum_size = Vector2(184.0, 0.0)
 	_pause_panel.add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, UiTheme.PANEL_BG, 18, 12))
-	UiTheme.attach_corner_rivets(_pause_panel)
+	UiTheme.attach_corner_rivets(_pause_panel, UiTheme.BRASS_BRIGHT, UiTheme.TESLA_CYAN, "Pausa")
 	_root.add_child(_pause_panel)
 
 	var box := VBoxContainer.new()
@@ -1047,6 +1073,10 @@ func _connect_signals() -> void:
 		EventBus.shop_requested.connect(_on_shop_requested)
 	if not EventBus.slot_machine_requested.is_connected(_on_slot_machine_requested):
 		EventBus.slot_machine_requested.connect(_on_slot_machine_requested)
+	if not EventBus.blackjack_requested.is_connected(_on_blackjack_requested):
+		EventBus.blackjack_requested.connect(_on_blackjack_requested)
+	if not EventBus.roulette_requested.is_connected(_on_roulette_requested):
+		EventBus.roulette_requested.connect(_on_roulette_requested)
 	if not EventBus.trainer_requested.is_connected(_on_trainer_requested):
 		EventBus.trainer_requested.connect(_on_trainer_requested)
 	if not EventBus.boss_spawned.is_connected(_on_boss_spawned):
@@ -1099,6 +1129,10 @@ func _disconnect_signals() -> void:
 		EventBus.shop_requested.disconnect(_on_shop_requested)
 	if EventBus.slot_machine_requested.is_connected(_on_slot_machine_requested):
 		EventBus.slot_machine_requested.disconnect(_on_slot_machine_requested)
+	if EventBus.blackjack_requested.is_connected(_on_blackjack_requested):
+		EventBus.blackjack_requested.disconnect(_on_blackjack_requested)
+	if EventBus.roulette_requested.is_connected(_on_roulette_requested):
+		EventBus.roulette_requested.disconnect(_on_roulette_requested)
 	if EventBus.trainer_requested.is_connected(_on_trainer_requested):
 		EventBus.trainer_requested.disconnect(_on_trainer_requested)
 	if EventBus.boss_spawned.is_connected(_on_boss_spawned):
@@ -1248,6 +1282,14 @@ func _on_slot_machine_requested() -> void:
 	_open_panel(slot_machine_panel)
 
 
+func _on_blackjack_requested() -> void:
+	_open_panel(blackjack_panel)
+
+
+func _on_roulette_requested() -> void:
+	_open_panel(roulette_panel)
+
+
 func _on_trainer_requested() -> void:
 	_open_panel(trainer_panel)
 
@@ -1290,7 +1332,7 @@ func _on_toast_message(text: String, color: Color) -> void:
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var border_col := Color(color.r, color.g, color.b, 0.85)
-	pill.add_theme_stylebox_override("panel", UiTheme.make_sub_panel(border_col, Color(0.044, 0.052, 0.084, 0.94), 6, 3))
+	pill.add_theme_stylebox_override("panel", UiTheme.make_tooltip(border_col, 7, 3))
 
 	var lbl := Label.new()
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1538,12 +1580,12 @@ func _get_inv_item(idx: int) -> ItemInstance:
 
 func _make_icon_btn(glyph_id: String, key: String, tip: String, callback: Callable) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(21.0, 24.0)
+	btn.custom_minimum_size = Vector2(21.0, 25.0)
 	btn.tooltip_text = "%s [%s]" % [tip, key]
-	UiTheme.style_button(btn, UiTheme.BRASS_BORDER, false, 0, 0)
-	_art(UiArt.glyph(glyph_id), btn, Vector2(3.0, 1.0))
-	var kl: Label = _outlined(6, UiTheme.TEXT_MUTED, key)
-	_place(kl, btn, Rect2(0.0, 15.0, 21.0, 8.0))
+	UiTheme.skin_button(btn, UiTheme.ButtonLevel.NORMAL, UiTheme.BRASS_BORDER, 0, 0)
+	_art(UiArt.glyph(glyph_id), btn, Vector2(3.0, 2.0))
+	var kl: Label = _outlined(6, UiTheme.TEXT_PARCHMENT, key)
+	_place(kl, btn, Rect2(0.0, 14.0, 21.0, 8.0))
 	btn.pressed.connect(func() -> void:
 		SoundManager.play_sfx("ui_click")
 		callback.call()

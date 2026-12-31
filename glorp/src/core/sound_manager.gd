@@ -13,6 +13,8 @@ const SAME_SFX_WINDOW_MS: int = 40
 const SAME_SFX_MAX: int = 3
 
 var muted: bool = false
+## Último cuadro en que se pidió un efecto: los botones no repiten el clic si la acción ya suena
+var last_sfx_frame: int = -1
 
 var _volumes: Dictionary = DEFAULT_VOLUMES.duplicate()
 var _streams: Dictionary = {}
@@ -152,6 +154,7 @@ func has_sfx(sfx_id: String) -> bool:
 
 
 func play_sfx(sfx_id: String, pitch_jitter: float = 0.06, volume_db: float = -7.0, pitch: float = 1.0) -> void:
+	last_sfx_frame = Engine.get_process_frames()
 	if muted or not is_inside_tree() or not has_sfx(sfx_id) or _is_throttled(sfx_id):
 		return
 	var voice: AudioStreamPlayer = _get_voice()

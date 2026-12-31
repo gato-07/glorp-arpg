@@ -34,7 +34,7 @@ func _ready() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.position = Vector2(-220.0, -143.0)
 	panel.size = Vector2(440.0, 286.0)
-	panel.add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, UiTheme.PANEL_BG, 12, 10))
+	FolkPanelKit.frame(panel, UiTheme.BRASS_BORDER, 13, 10)
 	UiTheme.attach_corner_rivets(panel, UiTheme.BRASS_BRIGHT, UiTheme.TESLA_CYAN)
 	add_child(panel)
 	var box := VBoxContainer.new()
@@ -43,6 +43,7 @@ func _ready() -> void:
 	var title := UiTheme.make_title("Historia de origen", 13)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
+	box.add_child(FolkPanelKit.rule(UiTheme.TESLA_CYAN))
 	var help := Label.new()
 	help.text = "Escribe lo que recuerdes. El pasado del protagonista es tuyo."
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -57,10 +58,8 @@ func _ready() -> void:
 	_edit.add_theme_font_size_override("font_size", 9)
 	_edit.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
 	_edit.add_theme_color_override("caret_color", UiTheme.TESLA_CYAN)
-	_edit.add_theme_stylebox_override("normal", UiTheme.make_slot_style(UiTheme.BRASS_BORDER, Color("#0b0812")))
-	var ring_style: StyleBoxFlat = UiTheme.make_slot_style(UiTheme.TESLA_CYAN, Color.TRANSPARENT, 1)
-	ring_style.draw_center = false
-	_edit.add_theme_stylebox_override("focus", ring_style)
+	_edit.add_theme_stylebox_override("normal", UiTheme.make_field(false, 7, 5))
+	_edit.add_theme_stylebox_override("focus", UiTheme.make_flat_slot(UiTheme.TESLA_CYAN, Color.TRANSPARENT))
 	_edit.tab_input_mode = false # Tab pasa a los botones
 	_edit.text_changed.connect(_on_text_changed)
 	box.add_child(_edit)
@@ -86,7 +85,10 @@ func _ready() -> void:
 	buttons.add_theme_constant_override("separation", 8)
 	box.add_child(buttons)
 	var cancel: Button = TitleScreen.make_button("Cancelar", false, _cancel, 86.0, 9)
-	var save: Button = TitleScreen.make_button("Guardar", true, _save, 92.0, 9)
+	var save: Button = TitleScreen.make_button("Guardar", true, _save, 104.0, 10)
+	save.custom_minimum_size.y = 24.0
+	UiTheme.skin_button(save, UiTheme.ButtonLevel.IMPORTANT, UiTheme.BRASS_BRIGHT, 6, 2)
+	save.focus_mode = Control.FOCUS_ALL
 	buttons.add_child(cancel)
 	buttons.add_child(save)
 	# Con teclado, el foco da la vuelta dentro del editor y no se escapa a la pantalla de debajo.

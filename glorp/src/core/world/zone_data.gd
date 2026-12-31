@@ -32,6 +32,10 @@ var cook_tile: Vector2i = Vector2i(-1, -1)
 var table_tile: Vector2i = Vector2i(-1, -1)
 var juan_tile: Vector2i = Vector2i(-1, -1)
 var slot_tile: Vector2i = Vector2i(-1, -1)
+var blackjack_tile: Vector2i = Vector2i(-1, -1)
+var roulette_tile: Vector2i = Vector2i(-1, -1)
+## Salón de juego: mientras el jugador está dentro, Bibb atiende la mesa y no el puesto.
+var casino_rect: Rect2i = Rect2i()
 ## Muñecos de prácticas (TrainingDummy).
 var dummy_tiles: Array[Vector2i] = []
 ## Boca de la caverna de esta zona (o de la planta siguiente, dentro de una caverna).

@@ -212,7 +212,7 @@ func _build_form() -> void:
 	_name_edit.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
 	_name_edit.add_theme_color_override("caret_color", UiTheme.TESLA_CYAN)
 	for s: Array in [["normal", UiTheme.BRASS_BORDER], ["focus", UiTheme.TESLA_CYAN]]:
-		var sb: StyleBoxFlat = UiTheme.make_slot_style(s[1], Color("#0b0812"))
+		var sb: StyleBoxFlat = UiTheme.make_flat_slot(s[1], Color("#0b0812"))
 		sb.set_corner_radius_all(0)
 		sb.content_margin_left = 6.0
 		sb.content_margin_top = 0.0

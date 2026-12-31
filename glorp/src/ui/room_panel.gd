@@ -66,7 +66,7 @@ func _ready() -> void:
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
-	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, UiTheme.PANEL_BG, 12, 8))
+	FolkPanelKit.frame(self, ROOM_ACCENT, 12, 8)
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, ROOM_ACCENT)
 
 	var root := VBoxContainer.new()
@@ -76,7 +76,7 @@ func _ready() -> void:
 	add_child(root)
 
 	_build_header(root)
-	root.add_child(UiTheme.make_divider())
+	root.add_child(FolkPanelKit.rule(ROOM_ACCENT))
 	_build_error_bar(root)
 	_build_offline_view(root)
 	_build_connecting_view(root)
@@ -376,6 +376,7 @@ func _build_offline_view(parent: VBoxContainer) -> void:
 	_lan_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lan_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_lan_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	FolkPanelKit.style_scroll(_lan_scroll)
 	join_col.add_child(_lan_scroll)
 
 	_lan_list = VBoxContainer.new()
@@ -411,7 +412,7 @@ func _build_offline_view(parent: VBoxContainer) -> void:
 	_join_code_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
 	join_row.add_child(_join_code_edit)
 
-	_paste_btn = _make_action_btn("Pegar", UiTheme.BRASS_BORDER, false, 44.0, 22.0, 8, _on_paste_pressed)
+	_paste_btn = _make_action_btn("Pegar", UiTheme.BRASS_BORDER, false, 44.0, 22.0, 8, _on_paste_pressed, true)
 	_paste_btn.name = "PasteButton"
 	join_row.add_child(_paste_btn)
 
@@ -518,12 +519,7 @@ func _build_in_room_view(parent: VBoxContainer) -> void:
 
 	var code_well := PanelContainer.new()
 	code_well.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var well_sb: StyleBoxFlat = UiTheme.make_slot_style(UiTheme.BRASS_DARK, Color("#0a0811"), 1)
-	well_sb.content_margin_left = 6.0
-	well_sb.content_margin_right = 6.0
-	well_sb.content_margin_top = 1.0
-	well_sb.content_margin_bottom = 1.0
-	code_well.add_theme_stylebox_override("panel", well_sb)
+	code_well.add_theme_stylebox_override("panel", UiTheme.make_field(false, 6, 1))
 	code_row.add_child(code_well)
 
 	_code_label = _make_clipped_label(11, UiTheme.BRASS_BRIGHT)
@@ -651,12 +647,12 @@ func _build_member_card(idx: int) -> Dictionary:
 	action_slot.custom_minimum_size = Vector2(0.0, 17.0)
 	occupied.add_child(action_slot)
 
-	var kick_btn := _make_action_btn("Expulsar", ERROR_COLOR, false, 48.0, 16.0, 7, func() -> void: _on_kick_slot(idx))
+	var kick_btn := _make_action_btn("Expulsar", ERROR_COLOR, false, 48.0, 16.0, 7, func() -> void: _on_kick_slot(idx), true)
 	kick_btn.name = "KickButton_%d" % idx
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 3)
 	action_slot.add_child(actions)
-	var trade_btn := _make_action_btn("Comerciar", UiTheme.BRASS_BORDER, false, 48.0, 16.0, 7, func() -> void: EventBus.trade_requested.emit(int(_slot_cards[idx].get("peer_id", -1))))
+	var trade_btn := _make_action_btn("Comerciar", UiTheme.BRASS_BORDER, false, 48.0, 16.0, 7, func() -> void: EventBus.trade_requested.emit(int(_slot_cards[idx].get("peer_id", -1))), true)
 	trade_btn.name = "TradeButton_%d" % idx
 	actions.add_child(trade_btn)
 	actions.add_child(kick_btn)
@@ -729,13 +725,14 @@ func _refresh_lan_rooms() -> void:
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.disabled = not can_join
 		if can_join:
-			_style_focus_btn(btn, UiTheme.BRASS_BORDER, false, 4, 1)
+			FolkPanelKit.skin_row(btn, false, UiTheme.BRASS_BORDER, 4, 1)
+			_enable_focus(btn)
 			btn.pressed.connect(func() -> void:
 				SoundManager.play_sfx("ui_click")
 				_join_address(addr)
 			)
 		else:
-			UiTheme.style_button(btn, Color(0.28, 0.30, 0.36, 0.65), false, 4, 1)
+			FolkPanelKit.skin_row(btn, false, UiTheme.IRON_MID, 4, 1)
 			btn.modulate = Color(0.72, 0.74, 0.80, 0.85)
 			btn.tooltip_text = "Versión incompatible" if not compat else "La sala está llena"
 
@@ -1034,14 +1031,8 @@ func _make_line_edit(max_len: int, placeholder: String) -> LineEdit:
 	le.add_theme_color_override("font_color", UiTheme.TEXT_PARCHMENT)
 	le.add_theme_color_override("font_placeholder_color", Color(0.55, 0.59, 0.68, 0.72))
 	le.add_theme_color_override("caret_color", UiTheme.TESLA_CYAN)
-	for pair: Array in [["normal", UiTheme.BRASS_BORDER], ["focus", UiTheme.TESLA_CYAN]]:
-		var sb: StyleBoxFlat = UiTheme.make_slot_style(pair[1] as Color, Color("#0b0812"), 1)
-		sb.set_corner_radius_all(0)
-		sb.content_margin_left = 5.0
-		sb.content_margin_right = 5.0
-		sb.content_margin_top = 1.0
-		sb.content_margin_bottom = 1.0
-		le.add_theme_stylebox_override(str(pair[0]), sb)
+	le.add_theme_stylebox_override("normal", UiTheme.make_field(false, 6, 1))
+	le.add_theme_stylebox_override("focus", UiTheme.make_field(true, 6, 1))
 	return le
 
 
@@ -1052,7 +1043,8 @@ func _make_action_btn(
 	min_w: float,
 	min_h: float,
 	font_size: int,
-	callback: Callable
+	callback: Callable,
+	quiet: bool = false
 ) -> Button:
 	var btn := Button.new()
 	btn.text = text
@@ -1060,6 +1052,9 @@ func _make_action_btn(
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.add_theme_font_size_override("font_size", font_size)
 	_style_focus_btn(btn, accent, primary, 6, 1)
+	if quiet:
+		UiTheme.skin_button(btn, UiTheme.ButtonLevel.QUIET, accent, 4, 0)
+		_enable_focus(btn)
 	btn.pressed.connect(func() -> void:
 		SoundManager.play_sfx("ui_click")
 		callback.call()
@@ -1074,7 +1069,7 @@ func _style_focus_btn(btn: Button, accent: Color, primary: bool, pad_h: int, pad
 
 func _enable_focus(btn: Button) -> void:
 	btn.focus_mode = Control.FOCUS_ALL
-	var ring: StyleBoxFlat = UiTheme.make_slot_style(UiTheme.TESLA_CYAN, Color.TRANSPARENT, 1)
+	var ring: StyleBoxFlat = UiTheme.make_flat_slot(UiTheme.TESLA_CYAN, Color.TRANSPARENT, 1)
 	ring.draw_center = false
 	ring.set_corner_radius_all(0)
 	btn.add_theme_stylebox_override("focus", ring)

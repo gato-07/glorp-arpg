@@ -36,8 +36,6 @@ func _ready() -> void:
 	_compare_box.add_theme_constant_override("separation", 1)
 	columns.add_child(_compare_box)
 
-	UiTheme.attach_corner_rivets(self)
-
 
 func show_item(item: ItemInstance, screen_pos: Vector2) -> void:
 	if item == null:
@@ -144,5 +142,4 @@ func _clamp_to_viewport(screen_pos: Vector2) -> void:
 
 
 func _apply_border_color(border_col: Color) -> void:
-	var sb := UiTheme.make_ornate_panel(border_col, UiTheme.PANEL_BG, 8, 6)
-	add_theme_stylebox_override("panel", sb)
+	add_theme_stylebox_override("panel", UiTheme.make_tooltip(border_col))

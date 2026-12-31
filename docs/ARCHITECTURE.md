@@ -58,7 +58,7 @@ La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo
 
 ## Lobby, comercio y maestra
 
-- `hub` (48×32): bazar de **Bibb Tresbolsas** (`Kind.MERCHANT` → `ShopPanel`) y patio de **Orvelia, la Séptima Mano** (`Kind.TRAINER` → `TrainerPanel`, único lugar donde se gastan puntos de atributo).
+- `hub` (66×32; `ZoneGenerator.CASINO_WIDTH` columnas al oeste son el salón de juego): bazar de **Bibb Tresbolsas** (`Kind.MERCHANT` → `ShopPanel`) y patio de **Orvelia, la Séptima Mano** (`Kind.TRAINER` → `TrainerPanel`, único lugar donde se gastan puntos de atributo).
 - **Reinicios por Esquirlas:** atributos en `TrainerPanel` y habilidades en `SkillTreePanel` (`GameState.respec_attributes` y `respec_skills`). El primero de cada uno es gratis hasta el nivel 5. **Una habilidad con estado propio debe limpiarse en `respec_skills`.**
 - Cámara de la **Sala cooperativa** al noreste (`Kind.ROOM` → `RoomPanel`, arte en `room_art.gd`): crear, buscar en la red local o entrar con código.
 - Cocina de **Moraga** al suroeste (`Kind.COOK` y la mesa redonda, `Kind.TABLE`). Ver «Cocina».
@@ -68,6 +68,10 @@ La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo
 - **Bibb** (`src/core/shop/merchant_stock.gd`): vende a `stock_gear_level()` (un nivel menos que la zona más avanzada), sin únicos y con un raro como mucho. La tienda tapa huecos; mejorar es cosa de la élite. Se repone al subir de nivel, derrotar un jefe o salir de expedición, pero el raro no se puede volver a tirar entrando y saliendo.
 - **Mercado bizarro** (`bizarre_market.gd`): se abre tras el primer jefe. Tres ofertas por expedición, la exclusiva y dos distintas, al nivel del jugador; si sube, `_relevel` rehace las mismas piezas con su semilla. Un bono propio del mercado tiene que conocerlo `TradeItem`, o la pieza no se podrá comerciar.
 - **Tragaperras de Bibb** (`Kind.SLOT` → `SlotMachinePanel`, casilla `ZoneData.slot_tile`): reglas en `slot_machine.gd`, tres tiras de 60 paradas y pagos en `TRIPLES` y `PAIRS`. `SlotMachine.odds(apuesta)` enumera todas las combinaciones y el panel enseña esas cifras; `slot_machine_suite` exige un retorno del 80 % ± 2. `spin()` cobra, decide, entrega y guarda antes de volver: el panel solo anima. Nada viaja por la red.
+- **Salón de juego** (`ZoneData.casino_rect`, arte en `casino_room_art.gd`): `ZoneGenerator._add_casino` corre el Bastión hacia el este y añade la sala con la tragaperras y las mesas (`Kind.BLACKJACK`, `Kind.ROULETTE`). Mientras el jugador está dentro, `WorldRoot._place_bibb` esconde a Bibb del puesto y lo muestra tras la mesa; es solo dibujo, cada jugador ve el suyo.
+- **Caja común** (`casino.gd`): fichas y tope por nivel. `charge` y `pay` guardan al momento; `settle(cobro, premio)` hace las dos cosas con un solo guardado.
+- **Blackjack** (`blackjack.gd`): reglas y dinero, sin interfaz. Cada jugada cobra antes de sacar carta; `_finish` pasa a `DONE` antes de pagar, así que no se cobra dos veces. Las seis barajas se mezclan enteras en cada mano (contar cartas no sirve). `simulate()` mide el retorno sin tocar la partida: 99,5 % con estrategia básica. `BlackjackPanel` solo anima `game.events`; `close_panel` y `_exit_tree` plantan y resuelven la mano, y cerrar la ventana la pierde. `BibbDealerArt.warm()` dibuja a Bibb en un hilo y `settle()` lo espera al salir.
+- **Ruleta** (`roulette.gd`): una apuesta es la lista de números que cubre (`Roulette.spots()`) y paga `36 / cuántos - 1`; `roulette_suite` exige 36/37 exactos en todas. `spin()` valida, cobra, sortea, paga y guarda antes de volver. `RouletteWheel` calcula la bola como función del tiempo y hacia atrás desde su casilla: no acumula error. `RouletteTable` traduce ratón y cursor a apuestas y no sabe de dinero. `RouletteArt.warm()` pinta en otro hilo y `roulette_wheel.gdshader` gira el rotor.
 - `SlotMachineArt` no puede nombrar a `SlotMachine`: `PixelArtFactory` se carga en las pruebas antes que los autoloads.
 - `MoragaLoungeArt`: Moraga recostado en la esquina del panel de la tragaperras. Usa `MoragaArt.draw_face`, la misma cara que su retrato. `ANIMS` lista sus animaciones: pasatiempos cuando nadie juega (beber, bostezar, lavarse) y reacciones a la tirada, que elige `SlotMachinePanel._Moraga`. No recibe clics y `slot_machine_suite` exige que no pise nada.
 - Un `WorldInteractable` solo enseña su rótulo si es el que respondería a [E] (el más cercano).
@@ -89,6 +93,20 @@ La lógica de las habilidades vive en `src/entities/skills/`; las que dejan algo
 - `FoeLooks` y `src/render/foes/`: aspecto de cada enemigo según su zona. Ver «Enemigos».
 - `ItemArt` (`item_art_recipes.gd`): un icono por objeto base; `PixelArtFactory.get_instance_icon(item)` añade variaciones por rareza, afijos y `visual_seed`.
 - Un consumible nuevo se define con `ItemData.use_effect` / `use_params`, que interpreta `ConsumableEffects`.
+
+### Variantes de props
+
+- `PropVariants` reparte los dibujos de cada prop: `prop_x#n` es la variante n y `prop_x` a secas, la 0. `assign(zone)` depende solo de la zona y las casillas: es igual en todos los equipos y no toca `ZoneData`. Evita vecinos iguales y dibujos altos que tapen cofres, portales, bocas o personajes.
+- Para añadir: `PropVariants.register(id, cantidad, dibujar, opciones)` desde un archivo de `PROVIDERS` (`tree_art.gd`, `common_prop_art.gd`, `biome_art_variants.gd` → `biome_art_surface.gd` y `biome_art_deep.gd`). `dibujar` se llama desde varios hilos: nada de variables estáticas. Una entrada de `zone.props` puede fijar `variant` y `flip`.
+- Con `tall` y `size`, `ZoneRenderer` vuelve translúcido lo que tapa a un jugador, un enemigo o botín. `PropSculpt` es el taller de los dibujos grandes: ramas, hojas, bloques y cristales con una sola luz, arriba a la izquierda.
+- Los dibujos se adelantan en segundo plano desde el Bastión (`warm_rest`) y los proveedores se compilan desde la portada (`prepare`).
+
+### Marcos y botones de los paneles
+
+- Los paneles no dibujan marcos: pasan por `UiTheme`, que usa `PanelFrameArt` (cajas de nueve trozos hermanas de `MenuFrameArt`). La textura se dibuja una vez y se comparte; cada llamada devuelve su propia caja. El marco grande sobresale 4 px con `expand_margin`.
+- **Tres niveles de botón** (`UiTheme.skin_button`): IMPORTANT, uno o dos por panel, con destello y chispas solo al pulsar; NORMAL, con clic; QUIET (cerrar, +/−, filas), solo color. Las pestañas usan `skin_tab`. Nada se anima en bucle.
+- `make_slot_style` es compartida: no se modifica. Para animar color, `make_flat_slot`.
+- `FolkPanelKit` aplica lo anterior a los paneles de los vecinos, teñidos con el color de cada personaje. `DialogFrameArt` compone la placa del diálogo y `DialogBox._place()` elige el lado que no tape ni a quien habla ni al héroe.
 
 ## Historia y textos
 

@@ -35,7 +35,7 @@ func _ready() -> void:
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
-	add_theme_stylebox_override("panel", UiTheme.make_ornate_panel(UiTheme.BRASS_BORDER, Color(0.070, 0.044, 0.056, 0.97), 10, 6))
+	FolkPanelKit.frame(self, NpcSpeechStrip.accent(NpcDialogue.TRAINER), 10, 6)
 	UiTheme.attach_corner_rivets(self, UiTheme.BRASS_BRIGHT, UiTheme.TESLA_CYAN)
 	_build()
 	EventBus.player_stats_changed.connect(_refresh_if_visible)
@@ -115,7 +115,7 @@ func _build() -> void:
 	var close_btn: Button = UiTheme.make_close_button()
 	close_btn.pressed.connect(close_panel)
 	header.add_child(close_btn)
-	root.add_child(UiTheme.make_divider())
+	root.add_child(FolkPanelKit.rule(NpcSpeechStrip.accent(NpcDialogue.TRAINER)))
 
 	var rows := VBoxContainer.new()
 	rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -245,7 +245,7 @@ func _make_button(row: HBoxContainer, text: String, key: String, amount: int) ->
 	btn.text = text
 	btn.custom_minimum_size = Vector2(28.0, 18.0)
 	btn.add_theme_font_size_override("font_size", 9)
-	UiTheme.style_button(btn, UiTheme.BRASS_BRIGHT if amount == 1 else UiTheme.BRASS_BORDER, false, 2, 0)
+	UiTheme.skin_button(btn, UiTheme.ButtonLevel.QUIET, UiTheme.BRASS_BRIGHT if amount == 1 else UiTheme.BRASS_BORDER, 2, 0)
 	btn.pressed.connect(train.bind(key, amount))
 	row.add_child(btn)
 	return btn
