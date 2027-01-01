@@ -129,6 +129,9 @@ var _target: Node2D = null
 var _anim_names: Array = []
 var _shown_anim: String = "idle"
 var _shown_frame: int = 0
+var _gait: Footsteps.Gait = Footsteps.Gait.new()
+var _trod_anim: String = ""
+var _trod_frame: int = -1
 var _glide: Glide = null
 var _glow: float = 0.0
 ## Marioneta que este jugador ya dio por muerta, a la espera de que el anfitrión lo confirme.
@@ -283,6 +286,7 @@ func _apply_visuals() -> void:
 		return
 	look = FoeLooks.sprite_for(enemy_type, GameState.current_zone_id, is_guardian())
 	_look_colors = FoeLooks.palette(look)
+	_gait.set_up(StepBook.of_foe(look), Footsteps.beats_of_foe(look))
 	# De entrada solo el reposo: lo demás lo va dejando listo _load_step, para que llegar a una zona
 	# llena no dé un tirón.
 	_anims.clear()
@@ -409,7 +413,20 @@ func _animate(delta: float, move_ratio: float) -> void:
 		_show_frame("walk", int(_walk_phase * 8.0))
 	else:
 		_show_frame("idle", int(_anim_time * CreatureArt.loop_fps(enemy_type, false)) % 8)
+	_tread(move_ratio > 0.05)
 	_pose_sprite(delta)
+
+
+# Su pisada, cuando el cuadro dibujado apoya. La sanguijuela nada también parada: ahí manda moving.
+# El deslizamiento del tomo ya trae su sonido.
+func _tread(moving: bool) -> void:
+	if _shown_frame == _trod_frame and _shown_anim == _trod_anim:
+		return # el mismo dibujo que antes: casi siempre
+	_trod_frame = _shown_frame
+	_trod_anim = _shown_anim
+	var walking: bool = _shown_anim == "walk" or (moving and _shown_anim == "swim") or _shown_anim == "roll"
+	if _gait.lands(walking, _shown_frame):
+		SoundManager.steps.foe(self, _gait.id, Footsteps.GUARDIAN_PITCH if is_guardian() else 1.0)
 
 
 # Aplastado, retroceso, inclinación y aparición, sea cual sea el cuadro.
@@ -1129,6 +1146,8 @@ func net_read(buf: StreamPeerBuffer) -> void:
 		if _state == "" and _anim_names[anim] == "act" and frame >= CreatureArt.RELEASE_FRAME and not (_shown_anim == "act" and _shown_frame >= CreatureArt.RELEASE_FRAME):
 			_near_sfx(_attack_id())
 		_show_frame(_anim_names[anim], frame)
+		if process_mode != Node.PROCESS_MODE_DISABLED: # dormido sigue recibiendo fotos
+			_tread(_glide.velocity.length_squared() > 25.0)
 	var bits: int = buf.get_u8()
 	_sprite.flip_h = (bits & 1) != 0
 	status.mirror((bits & 2) != 0, (bits & 4) != 0, bits >> 3)

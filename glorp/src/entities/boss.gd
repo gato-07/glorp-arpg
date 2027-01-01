@@ -106,6 +106,7 @@ var _walled: bool = false
 var _glide: Glide = null
 var _shown_anim: String = "sleep"
 var _shown_frame: int = 0
+var _gait: Footsteps.Gait = Footsteps.Gait.new()
 
 
 func _ready() -> void:
@@ -192,6 +193,7 @@ func _apply_visuals() -> void:
 	if _sprite == null:
 		return
 	_anims.clear()
+	_gait.set_up(StepBook.of_boss(boss_type), Footsteps.beats_of_boss(boss_type))
 	var minions: Array[String] = []
 	for type: String in _data["minions"]: # con el aspecto de esta zona
 		minions.append(FoeLooks.sprite_for(type, GameState.current_zone_id))
@@ -478,7 +480,13 @@ func _animate(delta: float, move_ratio: float) -> void:
 		_show_frame("walk", int(_walk_phase * 8.0))
 	else:
 		_show_frame("idle", int(_anim_time * CreatureArt.loop_fps(boss_type, false)) % 8)
+	_tread()
 	_pose_sprite(delta)
+
+
+func _tread() -> void:
+	if _gait.lands(_shown_anim == "walk", _shown_frame):
+		SoundManager.steps.boss(self, _gait.id)
 
 
 func _pose_sprite(delta: float) -> void:
@@ -1031,6 +1039,7 @@ func net_apply(d: Array) -> void:
 		EventBus.toast_message.emit(_phase2_toast, _phase2_color)
 	_second_look = d[8] == true
 	_show_frame(d[1], d[2])
+	_tread()
 	_sprite.flip_h = d[3] == true
 	_height = d[4]
 	if d[5] != hp:

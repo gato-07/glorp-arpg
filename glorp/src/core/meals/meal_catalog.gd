@@ -192,7 +192,7 @@ static func why_not_pay(price: int) -> String:
 	return "" if short <= 0 else ("Te falta 1 Esquirla" if short == 1 else "Te faltan %d Esquirlas" % short)
 
 
-## El plato que saldría: {"id", "name", "text", "price", "is_recipe": bool, "bonuses": StatBlock}. {} si no se puede.
+## El plato que saldría: {"id", "name", "text", "price", "is_recipe": bool, "bonuses": StatBlock, "made": {"ids", "level"}}. {} si no se puede.
 static func cook(ids: Array, level: int) -> Dictionary:
 	if why_not(ids, level) != "":
 		return {}
@@ -201,10 +201,11 @@ static func cook(ids: Array, level: int) -> Dictionary:
 		total.add_inplace(bonuses_of(get_ingredient(id), level))
 	var price: int = price_of(ids, level)
 	var recipe: Dictionary = find_recipe(ids)
+	var made: Dictionary = {"ids": ids.duplicate(), "level": level}
 	if recipe.is_empty():
-		return {"id": HOUSE_DISH, "name": "Plato de la Casa", "text": "No figura en la carta. Moraga tampoco lo comenta.", "price": price, "is_recipe": false, "bonuses": total}
+		return {"id": HOUSE_DISH, "name": "Plato de la Casa", "text": "No figura en la carta. Moraga tampoco lo comenta.", "price": price, "is_recipe": false, "bonuses": total, "made": made}
 	total.add_inplace(bonuses_of(recipe, level))
-	return {"id": recipe["id"], "name": recipe["name"], "text": recipe["text"], "price": price, "is_recipe": true, "bonuses": total}
+	return {"id": recipe["id"], "name": recipe["name"], "text": recipe["text"], "price": price, "is_recipe": true, "bonuses": total, "made": made}
 
 
 ## Cobra y sirve en el mismo paso, con un solo guardado: nunca queda cobrado sin servir ni al revés.
@@ -227,4 +228,33 @@ static func eat(dish: Dictionary) -> void:
 	if dish.is_empty():
 		return
 	GameState.buffs.add(BUFF_ID, dish["bonuses"] as StatBlock, DURATION, str(dish["name"]), str(dish["id"]))
+	GameState.buffs.note(BUFF_ID, dish.get("made", {}), DURATION)
 	GameState.full_heal()
+
+
+# --- Guardado ---
+
+## La comida en curso: con qué se hizo, a qué nivel y cuánto le queda. {} si no hay.
+static func to_save() -> Dictionary:
+	var made: Dictionary = GameState.buffs.recipe_of(BUFF_ID)
+	if made.is_empty():
+		return {}
+	return {"ids": (made["ids"] as Array).duplicate(), "level": int(made["level"]), "left": GameState.buffs.remaining_of(BUFF_ID)}
+
+
+## Rehace el plato con la carta de ahora: los bonos nunca se leen de la partida. Lo que no cuadre se
+## descarta. Se llama con el personaje ya cargado.
+static func restore(raw: Variant) -> void:
+	if not raw is Dictionary:
+		return
+	var d: Dictionary = raw
+	var level: Variant = d.get("level")
+	var left: Variant = d.get("left")
+	if not d.get("ids") is Array or not (level is float or level is int) or not (left is float or left is int):
+		return
+	var time: float = float(left)
+	var dish: Dictionary = cook(d["ids"] as Array, clampi(int(level), 1, GameState.level))
+	if dish.is_empty() or not time > 0.0: # tampoco vale NaN
+		return
+	GameState.buffs.add(BUFF_ID, dish["bonuses"] as StatBlock, minf(time, DURATION), str(dish["name"]), str(dish["id"]))
+	GameState.buffs.note(BUFF_ID, dish["made"], DURATION)

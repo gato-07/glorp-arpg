@@ -1,8 +1,9 @@
 class_name BizarreMarket
 extends RefCounted
-## Trastienda del mercader: tres ofertas por expedición, que se abren tras derrotar al primer jefe.
+## Trastienda del mercader: tres ofertas que cambian cada RESTOCK segundos de juego, se compren o no, y
+## que se abren tras derrotar al primer jefe. Entrar y salir de expedición no las renueva.
 ## Siempre hay una pieza exclusiva y dos más distintas entre caja sorpresa, pacto, reforja y saldo.
-## Todo va al nivel del JUGADOR: si sube durante la expedición, las mismas ofertas se ponen al día en
+## Todo va al nivel del JUGADOR: si sube mientras tanto, las mismas ofertas se ponen al día en
 ## pieza y precio, sin volver a tirar nada.
 
 enum Kind {
@@ -14,7 +15,9 @@ enum Kind {
 }
 
 ## Versión de precios y género que se guarda con las ofertas: las de otra versión se rehacen.
-const VERSION: int = 2
+const VERSION: int = 3
+## Segundos de juego (GameState.play_time) que dura cada tanda; con el juego cerrado no corren.
+const RESTOCK: float = 1800.0
 const OFFER_COUNT: int = 3
 const EXTRA_KINDS: Array[int] = [Kind.MYSTERY_BOX, Kind.PACT, Kind.REFORGE, Kind.CURSED_BARGAIN]
 
@@ -98,7 +101,10 @@ class Offer:
 var offers: Array[Offer] = []
 
 var _seed: int = 0
-var _stock_expedition: int = -1
+## Número de tanda: con la semilla decide qué sale. -1 = aún ninguna.
+var _round: int = -1
+## play_time al que toca cambiar.
+var _renew_at: float = 0.0
 var _stock_level: int = -1
 
 
@@ -108,7 +114,8 @@ static func is_unlocked() -> bool:
 
 func reset(seed_value: int) -> void:
 	_seed = seed_value
-	_stock_expedition = -1
+	_round = -1
+	_renew_at = 0.0
 	_stock_level = -1
 	offers.clear()
 
@@ -132,7 +139,8 @@ func to_dict() -> Dictionary:
 	return {
 		"v": VERSION,
 		"seed": _seed,
-		"stock_expedition": _stock_expedition,
+		"round": _round,
+		"renew_at": _renew_at,
 		"stock_level": _stock_level,
 		"offers": list,
 	}
@@ -142,11 +150,19 @@ func to_dict() -> Dictionary:
 ## otra versión (o lo roto) se rehace a tres ofertas, y lo que ya se había comprado sigue agotado.
 func load_dict(d: Dictionary) -> void:
 	reset(_int_of(d, "seed", 0))
-	_stock_expedition = _int_of(d, "stock_expedition", -1)
 	_stock_level = _int_of(d, "stock_level", -1)
+	var version: int = _int_of(d, "v", 1)
 	var raw_offers: Variant = d.get("offers", [])
-	if _stock_expedition != GameState.expedition or not (raw_offers is Array):
-		_stock_expedition = -1
+	if version < 3: # hasta la 2 cambiaban en cada expedición: las de la actual estrenan reloj
+		_round = _int_of(d, "stock_expedition", -1)
+		_renew_at = GameState.play_time + RESTOCK
+		if _round != GameState.expedition:
+			_round = -1
+	else:
+		_round = maxi(-1, _int_of(d, "round", -1))
+		var at: Variant = d.get("renew_at")
+		_renew_at = minf(float(at), GameState.play_time + RESTOCK) if (at is float or at is int) and is_finite(float(at)) else 0.0
+	if _round < 0 or not (raw_offers is Array):
 		return
 	var sold: Array[int] = []
 	for raw: Variant in (raw_offers as Array):
@@ -173,7 +189,7 @@ func load_dict(d: Dictionary) -> void:
 			continue
 		offers.append(o)
 	var whole: bool = offers.size() == OFFER_COUNT and offers[0].kind == Kind.EXCLUSIVE and offers[1].kind != offers[2].kind
-	if _int_of(d, "v", 1) != VERSION or not whole:
+	if version < 2 or not whole:
 		_stock_level = GameState.level
 		_roll_offers(sold)
 		return
@@ -181,17 +197,29 @@ func load_dict(d: Dictionary) -> void:
 		_describe(o)
 
 
-## Tira otras ofertas únicamente al iniciar una nueva expedición; recargar no renueva. Al subir de nivel
+## Segundos de juego que faltan para que cambien.
+func seconds_left() -> float:
+	return maxf(0.0, _renew_at - GameState.play_time)
+
+
+## "29:07"
+static func clock(seconds: float) -> String:
+	var total: int = ceili(maxf(0.0, seconds))
+	return "%d:%02d" % [total / 60, total % 60]
+
+
+## Tira otras ofertas únicamente cuando se acaba su tiempo; recargar no renueva. Al subir de nivel
 ## pone al día las que hay. Devuelve si algo cambió.
 func refresh_if_needed() -> bool:
-	if _stock_expedition == GameState.expedition and not offers.is_empty():
+	if not offers.is_empty() and seconds_left() > 0.0:
 		if _stock_level == GameState.level:
 			return false
 		_stock_level = GameState.level
 		for o: Offer in offers:
 			_relevel(o)
 	else:
-		_stock_expedition = GameState.expedition
+		_round += 1
+		_renew_at = GameState.play_time + RESTOCK
 		_stock_level = GameState.level
 		_roll_offers()
 	if GameState.is_inside_tree():
@@ -275,7 +303,7 @@ func buy(index: int, target_inv_slot: int = -1) -> Dictionary:
 		return {"ok": false, "locked": false, "poor": false, "message": "Esa oferta ya no existe"}
 	var offer: Offer = offers[index]
 	if offer.sold:
-		return {"ok": false, "locked": false, "poor": false, "message": "Agotado hasta la próxima expedición"}
+		return {"ok": false, "locked": false, "poor": false, "message": "Agotado: Bibb repone en %s" % clock(seconds_left())}
 
 	match offer.kind:
 		Kind.EXCLUSIVE, Kind.CURSED_BARGAIN:
@@ -314,7 +342,7 @@ func _buy_mystery_box(offer: Offer) -> Dictionary:
 		return {"ok": false, "locked": false, "poor": false, "message": "Caja dañada"}
 
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([offer.box_seed, _stock_expedition, "mystery_roll"])
+	rng.seed = hash([offer.box_seed, _round, "mystery_roll"])
 	var roll: float = rng.randf()
 	var rarity: int = GameEnums.ItemRarity.MAGIC
 	if roll < BOX_UNIQUE:
@@ -406,7 +434,7 @@ func _buy_reforge(offer: Offer, target_inv_slot: int) -> Dictionary:
 	var tree_points: Dictionary = GameState.skill_tree.get_all_tree_points() if GameState.skill_tree != null else {}
 	var preferred_school: int = LootGenerator._dominant_school(tree_points)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([_seed, _stock_expedition, target.uid, old_sig, "reforge"])
+	rng.seed = hash([_seed, _round, target.uid, old_sig, "reforge"])
 	for _try: int in range(6):
 		LootGenerator._apply_affixes(target, rng, preferred_school)
 		if _affix_signature(target) != old_sig:
@@ -434,13 +462,13 @@ static func _affix_signature(item: ItemInstance) -> String:
 	return "|".join(parts)
 
 
-## sold: tipos ya comprados en esta expedición; entran los primeros y siguen agotados.
+## sold: tipos ya comprados en esta tanda; entran los primeros y siguen agotados.
 func _roll_offers(sold: Array[int] = []) -> void:
 	offers.clear()
 	if _stock_level < 1:
 		_stock_level = GameState.level
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([_seed, _stock_expedition, "bizarre_market_v2"])
+	rng.seed = hash([_seed, _round, "bizarre_market_v2"])
 	var tree_points: Dictionary = GameState.skill_tree.get_all_tree_points() if GameState.skill_tree != null else {}
 
 	var gear_pool: Array[ItemData] = []
@@ -578,7 +606,7 @@ func _describe(o: Offer) -> void:
 			o.tag = "Servicio · Afijos nuevos"
 			o.blurb = "Vuelve a tirar los afijos de un Raro tuyo."
 			o.condition_text = "Elige un objeto Raro de tu mochila: vuelve a tirar todos sus afijos (3-5) al nivel de la pieza."
-			o.warning_text = "Sustituye los afijos anteriores por otros nuevos. Un uso por expedición."
+			o.warning_text = "Sustituye los afijos anteriores por otros nuevos. Un solo uso hasta que Bibb reponga."
 		Kind.CURSED_BARGAIN:
 			var summary: String = ""
 			for a: AffixData in o.item.affixes:

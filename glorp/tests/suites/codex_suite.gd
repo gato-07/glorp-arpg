@@ -13,6 +13,7 @@ func run(tree: SceneTree, check: Callable) -> void:
 	await _test_panel_undiscovered_and_live_unlock(tree)
 	await _test_save_and_load(tree)
 	await _test_world_interact_size_and_overflow(tree)
+	await _test_no_drawing_without_world(tree)
 
 
 func _world_entries() -> Array[Dictionary]:
@@ -425,3 +426,22 @@ func _test_world_interact_size_and_overflow(tree: SceneTree) -> void:
 	await tree.process_frame
 	await tree.process_frame
 	tree.paused = false
+
+
+## Volver a la portada antes de WARM_DELAY no puede dejar hilos dibujando criaturas: nadie los espera, y
+## salir del juego con ellos en marcha lo cuelga o lo tira.
+func _test_no_drawing_without_world(tree: SceneTree) -> void:
+	CreatureArt.finish()
+	var gone := CodexPanel.new()
+	tree.root.add_child(gone)
+	await tree.process_frame
+	gone.queue_free()
+	await tree.create_timer(CodexPanel.WARM_DELAY + 0.3).timeout
+	_check.call(CreatureArt._tasks.is_empty(), "Sin mundo no se queda nadie dibujando (%d tareas)" % CreatureArt._tasks.size())
+	var stays := CodexPanel.new()
+	tree.root.add_child(stays)
+	await tree.create_timer(CodexPanel.WARM_DELAY + 0.3).timeout
+	_check.call(not CreatureArt._tasks.is_empty(), "Con la partida en marcha sí se adelantan las criaturas")
+	CreatureArt.finish()
+	stays.queue_free()
+	await tree.process_frame

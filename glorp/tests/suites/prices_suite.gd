@@ -38,7 +38,7 @@ func _shop() -> MerchantStock:
 ## Avanza expediciones hasta que sale una oferta que cumpla; devuelve su posición.
 func _find(test: Callable) -> int:
 	for i: int in range(200):
-		_gs.call("begin_expedition")
+		_gs.play_time += BizarreMarket.RESTOCK
 		var offers: Array[BizarreMarket.Offer] = _market().get_offers()
 		for k: int in range(offers.size()):
 			if test.call(offers[k]):
@@ -142,7 +142,7 @@ func _three_offers() -> void:
 	var kinds: Dictionary = {}
 	var fine: bool = true
 	for i: int in range(200):
-		_gs.call("begin_expedition")
+		_gs.play_time += BizarreMarket.RESTOCK
 		var o: Array[BizarreMarket.Offer] = _market().get_offers()
 		fine = fine and o.size() == 3 and o[0].kind == K.EXCLUSIVE and o[1].kind != K.EXCLUSIVE and o[2].kind != K.EXCLUSIVE and o[1].kind != o[2].kind
 		if not fine:
@@ -164,7 +164,7 @@ func _market_prices() -> void:
 	_start(6100, 9, "ashen_foundry")
 	var denied: Dictionary = {}
 	for i: int in range(60):
-		_gs.call("begin_expedition")
+		_gs.play_time += BizarreMarket.RESTOCK
 		_gs.set("shards", 536)
 		var offers: Array[BizarreMarket.Offer] = _market().get_offers()
 		for k: int in range(3):
@@ -390,7 +390,7 @@ func _panel(tree: SceneTree) -> void:
 	_ok.call(panel._action_btn.text.contains("1372") and panel._action_btn.text.contains("Faltan 836"), "El botón dice lo que falta (%s)" % panel._action_btn.text)
 	var cut: Array[String] = []
 	for e: int in range(40):
-		_gs.call("begin_expedition")
+		_gs.play_time += BizarreMarket.RESTOCK
 		_gs.set("level", 14 if e % 2 == 0 else 40)
 		for i: int in range(3):
 			panel._bizarre_idx = i

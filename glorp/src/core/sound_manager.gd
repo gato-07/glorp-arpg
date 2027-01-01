@@ -16,6 +16,8 @@ const SAME_SFX_MAX: int = 3
 var muted: bool = false
 ## Último cuadro en que se pidió un efecto: los botones no repiten el clic si la acción ya suena
 var last_sfx_frame: int = -1
+## Pisadas de todos, con sus propias voces
+var steps: Footsteps = Footsteps.new()
 
 var _volumes: Dictionary = DEFAULT_VOLUMES.duplicate()
 var _streams: Dictionary = {}
@@ -40,6 +42,9 @@ func _ready() -> void:
 	_load_settings()
 	for _i: int in range(POOL_SIZE):
 		_add_voice()
+	steps.name = "Footsteps"
+	steps.bank = _bank
+	add_child(steps)
 	warm(SfxSynth.IDS)
 
 
@@ -109,9 +114,11 @@ func toggle_mute() -> bool:
 
 func set_muted(val: bool) -> void:
 	muted = val
+	steps.muted = val
 	_apply_volumes()
 	_queue_save()
 	if muted:
+		steps.hush()
 		for p: AudioStreamPlayer in _pool:
 			if p.playing:
 				p.stop()
@@ -148,6 +155,7 @@ func _load_settings() -> void:
 			if raw is float or raw is int:
 				_volumes[bus] = clampf(float(raw), 0.0, 1.0)
 		muted = bool(cfg.get_value("audio", "muted", false))
+		steps.muted = muted
 	_saved_state = _current_state()
 	_apply_volumes()
 

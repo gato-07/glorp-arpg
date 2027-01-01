@@ -179,8 +179,8 @@ func _finish_reset() -> void:
 
 # --- Guardado ---
 
-## Todo el progreso en tipos de JSON. No incluye vida, maná ni mejoras temporales: al cargar se
-## vuelve al lobby con la vida llena, así que nunca se guarda un estado a medio morir.
+## Todo el progreso en tipos de JSON. No incluye vida, maná ni mejoras temporales, salvo la comida de
+## Moraga, que se paga: al cargar se vuelve al lobby con la vida llena, así que nunca se guarda un estado a medio morir.
 func to_dict() -> Dictionary:
 	var inv: Dictionary = {}
 	for i: int in range(Inventory.CAPACITY):
@@ -203,6 +203,7 @@ func to_dict() -> Dictionary:
 		"codex": codex.keys(), "legend_pity": LegendaryOdds.pity,
 		"merchant": merchant.to_dict(), "bizarre_market": bizarre_market.to_dict(), "quests": quests.to_dict(), "trades": trades.to_dict(), "expedition": expedition, "appearance": appearance.duplicate(),
 		"origin_story": origin_story,
+		"meal": MealCatalog.to_save(),
 		"play_time": play_time, "deaths": deaths, "atlas": atlas.to_list(),
 	}
 
@@ -276,13 +277,15 @@ func load_dict(d: Dictionary) -> void:
 		merchant.load_dict(d["merchant"] as Dictionary)
 	else:
 		merchant.reset(run_seed)
-	bizarre_market = BizarreMarket.new()
+	var played: Variant = d.get("play_time")
+	play_time = maxf(0.0, float(played)) if (played is float or played is int) and is_finite(float(played)) else 0.0
+	bizarre_market = BizarreMarket.new() # su reloj cuenta en play_time
 	if d.get("bizarre_market") is Dictionary:
 		bizarre_market.load_dict(d["bizarre_market"] as Dictionary)
 	else:
 		bizarre_market.reset(run_seed)
+	MealCatalog.restore(d.get("meal"))
 	_finish_reset()
-	play_time = maxf(0.0, float(d.get("play_time", 0.0)))
 	deaths = maxi(0, _int_of(d, "deaths", 0))
 
 

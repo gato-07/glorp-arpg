@@ -373,8 +373,15 @@ func _ready() -> void:
 	if not EventBus.codex_entry_unlocked.is_connected(_on_entry_unlocked):
 		EventBus.codex_entry_unlocked.connect(_on_entry_unlocked)
 	refresh()
-	# Con la partida ya en marcha, para que la primera visita a Criaturas no la pare
-	get_tree().create_timer(WARM_DELAY).timeout.connect(CreatureArt.warm_idles.bind(CodexData.creature_sprites()))
+	# Con la partida ya en marcha, para que la primera visita a Criaturas no la pare. Va por un método
+	# suyo a propósito: si el mundo se cierra antes, el aviso muere con él. Hilos dibujando sin un mundo
+	# que los espere (WorldRoot -> CreatureArt.finish) cuelgan o tiran el juego al salir.
+	get_tree().create_timer(WARM_DELAY).timeout.connect(_warm_creatures)
+
+
+func _warm_creatures() -> void:
+	if is_inside_tree():
+		CreatureArt.warm_idles(CodexData.creature_sprites())
 
 
 func _exit_tree() -> void:
@@ -384,7 +391,7 @@ func _exit_tree() -> void:
 
 func open_panel() -> void:
 	_opened_frame = Engine.get_process_frames()
-	CreatureArt.warm_idles(CodexData.creature_sprites())
+	_warm_creatures()
 	if _selected_category == "" and not CodexData.CATEGORIES.is_empty():
 		_selected_category = CodexData.CATEGORIES[0]
 	visible = true

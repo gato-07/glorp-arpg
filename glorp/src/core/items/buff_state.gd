@@ -64,6 +64,21 @@ func drop(id: String) -> void:
 	_active.erase(id)
 
 
+## Apunta en una mejora activa cómo rehacerla al cargar la partida y cuánto duraba entera.
+func note(id: String, recipe: Dictionary, whole: float) -> void:
+	if _active.has(id):
+		_active[id]["recipe"] = recipe
+		_active[id]["duration"] = whole
+
+
+func recipe_of(id: String) -> Dictionary:
+	return (_active.get(id, {}) as Dictionary).get("recipe", {})
+
+
+func remaining_of(id: String) -> float:
+	return float((_active.get(id, {}) as Dictionary).get("remaining", 0.0))
+
+
 func get_total() -> StatBlock:
 	var total := StatBlock.new()
 	for b: Dictionary in _active.values():

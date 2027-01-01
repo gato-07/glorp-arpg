@@ -285,7 +285,7 @@ func _test_bizarre_market_offers(gs: Node, check: Callable) -> void:
 	var tested_cursed: bool = false
 
 	for exp_i: int in range(60):
-		gs.call("begin_expedition")
+		gs.play_time += BizarreMarket.RESTOCK
 		gs.set("shards", 5000)
 		var inv: Inventory = gs.get("inventory")
 		for k: int in range(4, Inventory.CAPACITY):
@@ -293,7 +293,9 @@ func _test_bizarre_market_offers(gs: Node, check: Callable) -> void:
 		var offers: Array[BizarreMarket.Offer] = bm.get_offers()
 		if exp_i == 0:
 			check.call(offers.size() == 3, "Mercado bizarro tiene 3 ofertas (%d)" % offers.size())
-			check.call(not bm.refresh_if_needed(), "Mercado bizarro no renueva sin cambiar expedición")
+			check.call(not bm.refresh_if_needed(), "Mercado bizarro no renueva antes de tiempo")
+			gs.call("begin_expedition")
+			check.call(not bm.refresh_if_needed(), "Salir de expedición no renueva el Mercado bizarro")
 		for idx: int in range(offers.size()):
 			var o: BizarreMarket.Offer = offers[idx]
 			match o.kind:

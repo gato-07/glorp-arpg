@@ -701,7 +701,7 @@ func _update_character_animation(delta: float, move_vec: Vector2, tint: Color) -
 
 # El paso avanza con la velocidad real y retrocede si camina de espaldas a donde mira.
 func _advance_walk(delta: float, move_vec: Vector2, side: float) -> void:
-	if move_vec == Vector2.ZERO or _dash_timer > 0.0:
+	if move_vec == Vector2.ZERO or _dash_timer > 0.0 or _forced_time > 0.0:
 		_walk_phase = 0.0
 		_last_step = 0
 		return
@@ -711,6 +711,8 @@ func _advance_walk(delta: float, move_vec: Vector2, side: float) -> void:
 	if foot != _last_step:
 		_last_step = foot
 		_trail.step(global_position + Vector2(side * (3.0 if foot == 0 else -1.0), 0.0), -move_vec)
+		if _jump_height() <= 0.0:
+			SoundManager.steps.hero(StepBook.ground_of(GameState.current_zone_id), is_stealthed())
 
 
 func _leave_echo(delta: float) -> void:

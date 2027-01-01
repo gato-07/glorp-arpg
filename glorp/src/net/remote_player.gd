@@ -43,6 +43,7 @@ var _look: Dictionary = {}
 var _pose := PackedFloat32Array()
 var _before := PackedFloat32Array()
 var _glide := Glide.new()
+var _gait := Footsteps.Gait.new()
 var _time: float = 0.0
 var _echo_left: float = 0.0
 var _echo_color: Color = Color.WHITE
@@ -143,6 +144,18 @@ func apply_pose(data: PackedFloat32Array) -> void:
 	if not is_node_ready():
 		return
 	global_position = _glide.at
+	_tread()
+
+
+# Sus pasos salen del cuadro que manda: en "walk" hay ocho y en "<acción>_run", cuatro por fase.
+func _tread() -> void:
+	var names: Array[String] = HeroMotion.names()
+	var anim: String = names[clampi(int(_pose[ANIM]), 0, names.size() - 1)]
+	var frame: int = maxi(0, int(_pose[FRAME]))
+	var run: bool = anim.ends_with("_run")
+	var walking: bool = (run or anim == "walk") and lift <= 0.0 and (int(_pose[FLAGS]) & (F_DASH | F_SEATED | F_DOWN)) == 0
+	if _gait.lands(walking, frame % HeroMotion.RUN_LEGS * 2 if run else frame):
+		SoundManager.steps.ally(self, StepBook.ground_of(GameState.current_zone_id), _flag(F_HIDDEN))
 
 
 func _flag(bit: int) -> bool:

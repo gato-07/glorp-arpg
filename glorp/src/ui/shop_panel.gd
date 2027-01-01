@@ -319,7 +319,29 @@ func _style_tabs() -> void:
 		var accent: Color = UiTheme.VOID_VIOLET if i == Tab.BIZARRE else UiTheme.BRASS_BRIGHT
 		UiTheme.skin_tab(_tab_btns[i], active, accent, 7, 2)
 		if i == Tab.BIZARRE:
-			_tab_btns[i].text = "Mercado bizarro" if unlocked else "M. bizarro (Cerrado)"
+			_tab_btns[i].text = _market_tab_text() if unlocked else "M. bizarro (Cerrado)"
+
+
+func _market_tab_text() -> String:
+	return "Mercado bizarro · %s" % BizarreMarket.clock(GameState.bizarre_market.seconds_left())
+
+
+## El reloj del mercado corre con la tienda abierta; al agotarse entra la tanda nueva a la vista.
+func _process(_delta: float) -> void:
+	if not visible or not BizarreMarket.is_unlocked():
+		return
+	if GameState.bizarre_market.seconds_left() <= 0.0:
+		_clear_confirmations()
+		if _tab == Tab.BIZARRE:
+			_hide_tooltip()
+			_bizarre_idx = 0
+			_rare_pick_idx = 0
+		refresh()
+		if _tab == Tab.BIZARRE:
+			_set_status("Bibb acaba de cambiar las ofertas", UiTheme.TEXT_MUTED)
+	var text: String = _market_tab_text()
+	if _tab_btns[Tab.BIZARRE].text != text:
+		_tab_btns[Tab.BIZARRE].text = text
 
 
 # ---------------------------------------------------------------- Pestaña Comprar
@@ -792,7 +814,7 @@ func _build_bizarre_locked() -> void:
 	_detail_name.text = "Mercado bizarro"
 	_detail_name.add_theme_color_override("font_color", UiTheme.VOID_VIOLET)
 	var desc := ShopViews.make_label(
-		"Trastienda con tres ofertas por expedición:\n• Objetos exclusivos que no salen en botín\n• Cajas sorpresa con rareza oculta\n• Pactos: se paga con vida o con un Raro\n• Reforja de objetos Raros\n• Saldos sospechosos con pega clara",
+		"Trastienda con tres ofertas que cambian cada 30 min:\n• Objetos exclusivos que no salen en botín\n• Cajas sorpresa con rareza oculta\n• Pactos: se paga con vida o con un Raro\n• Reforja de objetos Raros\n• Saldos sospechosos con pega clara",
 		8, UiTheme.TEXT_MUTED
 	)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1133,7 +1155,7 @@ func _reset_status() -> void:
 		Tab.SELL:
 			_set_status("Raros/únicos piden confirmación · Recompra hasta salir", UiTheme.TEXT_MUTED)
 		Tab.BIZARRE:
-			_set_status("Cambia por expedición · Sube con tu nivel", UiTheme.TEXT_MUTED)
+			_set_status("Cambian cada %d min de juego · Suben con tu nivel" % int(BizarreMarket.RESTOCK / 60.0), UiTheme.TEXT_MUTED)
 
 
 func _set_status(text: String, color: Color) -> void:
